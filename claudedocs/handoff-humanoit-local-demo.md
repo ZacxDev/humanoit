@@ -34,7 +34,7 @@ Get azakhary/humanoit (3D character editor) running as a playable local demo on 
 - **Sources:** this session; captured received PNGs in `/tmp/opencode/humanoit-failed-outputs/` (may not persist).
 
 ## Next steps (ranked)
-1. humanoit: decide disposition of the 4 local patches — keep local-only, or upstream a PR for the `managed-python.mjs` tar/gzip PATH fix (the PNG re-pin is local-only by construction). forcing: user
+1. DONE 2026-12-16 — disposition of the 4 local patches: operator chose "make our own fork". Committed on branch `local/nixos-demo` (f5c8494), pushed to https://github.com/ZacxDev/humanoit (remote `fork`, branch tracks it). Nothing sent upstream. Work from `local/nixos-demo`, not `main`; pull upstream via `git fetch origin && git rebase origin/main` on that branch. forcing: none
 2. humanoit: if Companion is restarted, relaunch it with `HUMANOIT_CHARACTER_PYTHON` set (see How to verify) or the Python setup fails again on NixOS. forcing: none
 3. humanoit: optional — chase the true PNG encoder difference so upstream pins verify unmodified on Linux. forcing: none
 
