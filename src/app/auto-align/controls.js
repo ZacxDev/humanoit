@@ -94,10 +94,47 @@ export function bodyControls(ctx,state,model,views){
     }}
 }
 
+// Photo fits (a visibleJoints set) keep the arms anatomical and in front.
+// A front photo cannot see depth: upper-arm axis 2 swings the arm forward
+// (< 0) or back (> 0) with the same 2D image, so little backward swing is
+// allowed. The elbow flexes on lowerarm axis 2 (< 0, hand comes forward);
+// lowerarm axis 1 bends the forearm within the frontal plane, which from a
+// hanging arm drives the hand into the torso, so it stays small. Absolute
+// local degrees on the Epic rig, measured by probing the joints.
+export const photoArmRanges={upperarm:[null,null,[-90,20]],lowerarm:[null,[-15,15],[-150,5]]}
+const armSides=['_l','_r']
+
+// Front surface of the torso (max z per 5 cm height band, |x| < 0.12 m) of a
+// model, so a hand can be kept in front of it. Read at once: models share
+// buffers.
+export function torsoFront(m){
+  const bands=new Map(),positions=m.positions??[]
+  for(let i=0;i<positions.length;i+=3){
+    const x=positions[i],y=positions[i+1],z=positions[i+2]
+    if(Math.abs(x)>=.12)continue
+    const k=Math.round(y/.05)
+    if(!(bands.get(k)>=z))bands.set(k,z)
+  }
+  return y=>bands.get(Math.round(y/.05))
+}
+// Residuals for hands behind the torso surface while inside its width.
+export function handDepth(ctx,m,front,sides,margin=.03){
+  const out=[]
+  for(const side of sides){
+    const j=3*ctx.body.jointNames.indexOf('hand'+side)
+    if(j<0)continue
+    const x=m.joints[j],y=m.joints[j+1],z=m.joints[j+2],f=front(y)
+    out.push(f==null||Math.abs(x)>=.16?0:Math.max(0,f+margin-z)*400)
+  }
+  return out
+}
+
 export function poseControls(ctx,state,views,support,visibleJoints){
   const params=[],epic=state.engine==='epic'
   const seen=observedKeys(views,visibleJoints)
-  const mirror=epic&&ctx.poseMirror
+  // Mirrored edits suit hand posing; a photo's two arms differ.
+  const photo=!!visibleJoints
+  const mirror=epic&&ctx.poseMirror&&!photo
   // Unobserved depth can trade against projected limb length. Penalize
   // introducing a depth difference between ankles in a standing pose.
   const names=ctx.body.jointNames
@@ -109,11 +146,12 @@ export function poseControls(ctx,state,views,support,visibleJoints){
     return v.angle!=='Side'&&ankle(27)&&ankle(28)&&Math.abs(ankle(27).y-ankle(28).y)<.035
   })&&Math.abs(initialStride)<.08&&feet.every(i=>i>=0)
 
-  function add(id,limit){
+  function add(id,limit,ranges){
     const keys=mirror&&id.endsWith('_l')?[id,id.slice(0,-1)+'r']:[id]
     for(let axis=0;axis<3;axis++){
       const start=keys.map(k=>state.angles[k]?.[axis]??0)
-      const lo=Math.max(-limit,...start.map(v=>-180-v)),hi=Math.min(limit,...start.map(v=>180-v))
+      const [min,max]=ranges?.[axis]??[-180,180]
+      const lo=Math.max(-limit,...start.map(v=>min-v)),hi=Math.min(limit,...start.map(v=>max-v))
       if(lo<=0&&hi>=0)params.push({lo,hi,set(angles,d){
         keys.forEach(k=>{
           const a=angles[k]=[...(angles[k]??[0,0,0])]
@@ -144,8 +182,8 @@ export function poseControls(ctx,state,views,support,visibleJoints){
     for(const [i,suffix] of ['_l','_r'].entries()){
       if(mirror&&i)continue
       const has=k=>seen.has(k+i)||mirror&&seen.has(k+1)
-      if(has(13))add('upperarm'+suffix,95)
-      if(has(15)&&has(13))add('lowerarm'+suffix,80)
+      if(has(13))add('upperarm'+suffix,95,photo&&photoArmRanges.upperarm)
+      if(has(15)&&has(13))add('lowerarm'+suffix,80,photo&&photoArmRanges.lowerarm)
       if(has(25))add('thigh'+suffix,55)
       if(has(27)&&has(25)){
         add('calf'+suffix,55)
@@ -159,8 +197,10 @@ export function poseControls(ctx,state,views,support,visibleJoints){
     const param=bounded(state.angles[id]??0,-90,90,1,id<34?18:80)
     params.push({...param,set:(a,d)=>a[id]=param.value(d)})
   }
+  const fitted=photo&&epic?armSides.filter((_,i)=>seen.has(13+i)):[]
+  const front=fitted.length?torsoFront(ctx.fitIdentity(false,state)):null
   return {params,probe:2,penalty:.025,iterations:7,quantum:epic?.1:1,
-    prior:m=>standing?[(stride(m)-initialStride)*65]:[],
+    prior:m=>[...standing?[(stride(m)-initialStride)*65]:[],...front?handDepth(ctx,m,front,fitted):[]],
     change(x){
       const angles={...state.angles}
       x.forEach((d,i)=>{if(d)params[i].set(angles,d)})
@@ -189,32 +229,47 @@ export function seedPose(ctx,state,views){
 }
 
 // A head-and-shoulders photo cannot use a standard stance (it moves the
-// hidden legs too), and from a T stance the local fit stalls: the first
-// step barely changes the outline and the next linearization makes no
-// progress. Start the visible upper arms from the best of a few lowered
-// candidates instead; the fit then refines them. Only visible sides move
-// (both when edits are mirrored, as poseControls couples them).
-export const armSeeds=[[0,30],[0,60],[30,0],[60,0],[30,30],[45,45],[60,30],[30,60],[60,60]]
+// hidden legs too), and from a T stance the local fit stalls: the first step
+// barely changes the outline and the next linearization makes no progress.
+// Seed each visible arm instead, scored by the photo's own 2D arm residual
+// (the shoulder→elbow→wrist directions in view.measure) plus the hand-depth
+// prior, in stages: lower and swing the upper arm (forward or neutral only),
+// then, when the wrist is visible, twist the upper arm and flex the elbow,
+// then refine the upper arm again. Only visible arms move.
+export const armSeeds={lower:[30,50,70,85],swing:[-40,-20,0,15],twist:[-60,-30,0,30,60],flex:[0,-40,-80,-120]}
 export function seedArms(ctx,state,views,visibleJoints){
   if(state.engine!=='epic')return state
   const seen=observedKeys(views,visibleJoints)
-  const mirror=ctx.poseMirror
-  const sides=['_l','_r'].filter((_,i)=>seen.has(13+i)||mirror&&seen.has(14-i))
+  const sides=armSides.filter((_,i)=>seen.has(13+i))
   if(!sides.length)return state
+  const front=torsoFront(ctx.fitIdentity(false,state))
   const cost=s=>{
     const m=ctx.fitIdentity(false,s)
-    return views.flatMap(v=>v.measure(m,'pose').residual).reduce((n,r)=>n+r*r,0)
+    let n=0
+    for(const v of views)for(const r of v.measure(m,'pose').residual)n+=r*r
+    for(const r of handDepth(ctx,m,front,sides))n+=r*r
+    return n
   }
+  const clamp=v=>Math.max(-180,Math.min(180,v))
   const start=cost(state)
   let best=state,lowest=start
-  for(const [a,b] of armSeeds){
-    const angles={...state.angles}
-    for(const side of sides){
-      const v=angles['upperarm'+side]??[0,0,0]
-      angles['upperarm'+side]=[v[0],Math.max(-180,Math.min(180,v[1]+a)),Math.max(-180,Math.min(180,v[2]+b))]
-    }
-    const candidate={...state,angles},loss=cost(candidate)
+  const tryAngles=changes=>{
+    const angles={...best.angles}
+    for(const [id,values] of Object.entries(changes))angles[id]=values.map(clamp)
+    const candidate={...best,angles},loss=cost(candidate)
     if(loss<lowest){best=candidate;lowest=loss}
+  }
+  for(const side of sides){
+    const upper='upperarm'+side,lower='lowerarm'+side
+    const u0=state.angles[upper]??[0,0,0],l0=state.angles[lower]??[0,0,0]
+    for(const a of armSeeds.lower)for(const b of armSeeds.swing)tryAngles({[upper]:[u0[0],u0[1]+a,b]})
+    if(seen.has(15+armSides.indexOf(side))){
+      const [,u1,u2]=best.angles[upper]??u0
+      for(const t of armSeeds.twist)for(const f of armSeeds.flex)
+        tryAngles({[upper]:[u0[0]+t,u1,u2],[lower]:[l0[0],l0[1],l0[2]+f]})
+    }
+    const u=best.angles[upper]??u0
+    for(const da of [-15,0,15])for(const db of [-15,0,15])tryAngles({[upper]:[u[0],u[1]+da,Math.min(20,u[2]+db)]})
   }
   return lowest<start*.6?best:state
 }

@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {register,meshSpan,maskSpan,section} from '../../src/app/auto-align/geometry.js'
 import {solve} from '../../src/app/auto-align/solve.js'
-import {bodyControls,poseControls} from '../../src/app/auto-align/controls.js'
+import {bodyControls,poseControls,handDepth,torsoFront} from '../../src/app/auto-align/controls.js'
 import {validateReference} from '../../src/app/reference-data.js'
 import {faceMarks} from '../../src/app/auto-align/features.js'
 
@@ -61,7 +61,9 @@ test('a visible-joint filter keeps a detected but hidden leg out of the pose fit
   assert.equal(poseControls(ctx,state,views).params.length,6)
   const pose=poseControls(ctx,state,views,undefined,new Set([13]))
   assert.equal(pose.params.length,3)
-  assert.deepEqual(Object.keys(pose.change([1,0,0]).angles),['upperarm_l','upperarm_r'])
+  // A photo fit (visibleJoints given) never couples the arms, even with mirrored edits on.
+  assert.deepEqual(Object.keys(pose.change([1,0,0]).angles),['upperarm_l'])
+  assert.deepEqual(Object.keys(poseControls(ctx,state,views).change([1,0,0]).angles),['upperarm_l','upperarm_r'])
 })
 test('a posed mouth scales lip, chin and lower-jaw landmarks in the face fit; the rest keep their weight',()=>{
   const body={head:{mirrorVertex:id=>id+100000}}
@@ -77,4 +79,30 @@ test('a posed mouth scales lip, chin and lower-jaw landmarks in the face fit; th
   const none=faceMarks(body,'Front',{points},0)
   assert.equal(none.length,Object.keys(full).length-Object.keys(full).filter(k=>[61,291,0,13,14,17,175,152,136,365,148,377].includes(parseInt(k))).length)
   assert.ok(none.every(r=>r.weight>0))
+})
+test('photo fits bound the arms anatomically; the Reference board keeps its wide limits',()=>{
+  const ctx={body:{controls:[],jointNames:[]},bounds:[],fitIdentity:()=>({joints:[]}),poseMirror:false}
+  const state={engine:'epic',targets:{},angles:{}}
+  const views=[{angle:'Front',marks:[{key:13},{key:15}],spans:[]}]
+  const bounds=c=>c.params.map(p=>[p.lo,p.hi])
+  // upperarm x3 then lowerarm x3.
+  assert.deepEqual(bounds(poseControls(ctx,state,views)),[[-95,95],[-95,95],[-95,95],[-80,80],[-80,80],[-80,80]])
+  assert.deepEqual(bounds(poseControls(ctx,state,views,undefined,new Set([13,15]))),
+    [[-95,95],[-95,95],[-90,20],[-80,80],[-15,15],[-80,5]])
+})
+test('hand depth: a hand behind the torso surface and inside its width is penalised, nowhere else',()=>{
+  const ctx={body:{jointNames:['hand_l','hand_r']}}
+  const front=torsoFront({positions:[0,1.2,.15, .05,1.2,.12, 0,1.0,.1, .3,1.2,.4]})
+  assert.equal(front(1.21),.15)   // the |x|>=.12 vertex is not torso
+  const m=(l,r)=>({joints:[...l,...r]})
+  assert.deepEqual(handDepth(ctx,m([.05,1.2,-.1],[-.1,1.2,.25]),front,['_l','_r']).map(v=>+v.toFixed(3)),[112,0])
+  assert.deepEqual(handDepth(ctx,m([.2,1.2,-.3],[0,1.6,-.3]),front,['_l','_r']),[0,0])
+})
+test('photo pose controls carry the hand-depth prior for the fitted arms',()=>{
+  const torso={positions:new Float32Array([0,1.2,.15]),joints:[]}
+  const ctx={body:{controls:[],jointNames:['hand_l','hand_r']},bounds:[],fitIdentity:()=>torso,poseMirror:true}
+  const views=[{angle:'Front',marks:[{key:13},{key:14}],spans:[]}]
+  const c=poseControls(ctx,{engine:'epic',targets:{},angles:{}},views,undefined,new Set([13,14]))
+  assert.deepEqual(c.prior({joints:[.05,1.2,-.1,-.05,1.2,.3]}).map(v=>+v.toFixed(3)),[112,0])
+  assert.deepEqual(poseControls(ctx,{engine:'epic',targets:{},angles:{}},views).prior({joints:[.05,1.2,-.1,-.05,1.2,.3]}),[])
 })

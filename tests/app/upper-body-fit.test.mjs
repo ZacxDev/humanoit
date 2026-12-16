@@ -9,7 +9,7 @@ import {cameraForReference} from '../../src/app/reference-camera.js'
 import {cameraDefaults} from '../../src/app/reference-data.js'
 import {createView} from '../../src/app/auto-align/features.js'
 import {fitBody} from '../../src/app/auto-align/fit-body.js'
-import {seedArms} from '../../src/app/auto-align/controls.js'
+import {seedArms,torsoFront} from '../../src/app/auto-align/controls.js'
 import {petiteCard} from '../../src/survey/petite-fit.js'
 import {classify} from '../../src/app/match-image/classify.js'
 import {planMatch} from '../../src/app/match-image/plan.js'
@@ -21,9 +21,9 @@ const model=s=>calculate(body,s)
 const petite=()=>petiteCard({...project('asian'),head:faceSettings()})
 const ctx=mirror=>({body,fitIdentity:(_,s)=>model(s),bounds:body.native.ranges(petite().ranges),poseMirror:mirror,
   stage:{figure:{group:{position:new Vector3()},geometry:{boundingBox:{max:{y:1.69}}}}}})
-// The photo frames head and shoulders: 0.6 m tall from 1.15 m, hips and
-// hands below the edge (on the old code the fit stalled about half-way here).
-const height=.6,y=1.15
+// The photo frames head and shoulders: 0.62 m tall from 0.98 m, hips and
+// hanging hands below the edge.
+const height=.62,y=.98
 function photo(m){
   const camera=cameraForReference()('Front',cameraDefaults,1000,1000,1000,500,500)
   const pixel=(array,id)=>{
@@ -53,22 +53,37 @@ function photo(m){
 const joint=(m,name)=>new Vector3().fromArray(m.joints,3*body.jointNames.indexOf(name))
 // What the plan passes for a head-and-shoulders photo (no hips): head + arms.
 const visibleJoints=planMatch(classify({pose:pose({regions:{legs:0,feet:0},conf:{23:0,24:0}}),face:face({height:.27,cy:.3})})).visibleJoints
-const target={...petite(),angles:{upperarm_l:[0,72,52],upperarm_r:[0,72,52]}}
+// Arms lowered and swung slightly forward (axis 2 < 0 is forward).
+const target={...petite(),angles:{upperarm_l:[0,72,-20],upperarm_r:[0,72,-20]}}
+// The photo's pose: right hand raised to the chest (forearm across the front),
+// left arm hanging loosely.
+const chest={...petite(),angles:{upperarm_r:[-30,88,-25],lowerarm_r:[0,0,-100],upperarm_l:[0,85,-10]}}
+const item=()=>({name:'p',height:1.69,x:0,y:0,flip:false})
+// Image-plane error of a joint against its photo landmark, in image heights,
+// through the view's own registration.
+function error2d(view,s,name,key,points){
+  const m=model(s),{placement}=view.measure(m,'photo')
+  const q=view.pointFor(m)(m.joints,body.jointNames.indexOf(name)),p=points[key]
+  return Math.hypot(q.x-(placement.x+p.x*placement.height),q.y-(placement.y+(p.y+.5)*placement.height))/placement.height
+}
+// Depth of a hand in front of the start model's torso surface (m).
+function ahead(start,s,name){
+  const front=torsoFront(model(start)),h=joint(model(s),name).clone()
+  return h.z-front(h.y)
+}
 
 for(const mirror of [true,false])test('head-and-shoulders photo lowers the visible arms from the Fitted T (mirror '+mirror+'); hips and legs untouched',async()=>{
   const c=ctx(mirror),start=petite()
   const detection=photo(model(target))
   const seen=detection.points.map((p,i)=>p.confidence?i:null).filter(v=>v!=null)
   assert.ok([11,12,13,14].every(k=>seen.includes(k))&&![23,24,25,26].some(k=>seen.includes(k)),seen.join(','))
-  const view=createView(c,{angle:'Front',item:()=>({name:'p',height:1.69,x:0,y:0,flip:false})},detection,false,'pose')
+  const view=createView(c,{angle:'Front',item},detection,false,'pose')
   const {state,results}=await fitBody(c,start,[view],['pose'],async()=>{},{visibleJoints})
   assert.equal(results[0].mode,'pose')
   assert.ok(results[0].changed>0,'pose unchanged')
-  // calculate() reuses its output buffers: read each model's joints at once.
-  const at=(s,name)=>joint(model(s),name).clone()
-  for(const name of ['hand_l','hand_r']){
-    const g=at(target,name),d0=at(start,name).distanceTo(g),d1=at(state,name).distanceTo(g)
-    assert.ok(d0>.2&&d1<d0*.35,name+' '+d0.toFixed(3)+' → '+d1.toFixed(3))
+  for(const [name,key] of [['lowerarm_l',13],['lowerarm_r',14]]){
+    const e0=error2d(view,start,name,key,detection.points),e1=error2d(view,state,name,key,detection.points)
+    assert.ok(e0>.1&&e1<e0*.3,name+' '+e0.toFixed(3)+' → '+e1.toFixed(3))
   }
   const moved=Object.keys(state.angles)
   assert.deepEqual(moved.filter(k=>!/^(head|upperarm_[lr]|lowerarm_[lr])$/.test(k)),[],moved.join(','))
@@ -77,13 +92,33 @@ for(const mirror of [true,false])test('head-and-shoulders photo lowers the visib
 
 test('arm seed: moves only visible sides, keeps the stance, and declines without arm evidence',()=>{
   const c=ctx(false),start=petite()
-  const view=createView(c,{angle:'Front',item:()=>({name:'p',height:1.69,x:0,y:0,flip:false})},photo(model(target)),false,'pose')
+  const view=createView(c,{angle:'Front',item},photo(model(target)),false,'pose')
   const seeded=seedArms(c,start,[view],visibleJoints)
-  assert.deepEqual(Object.keys(seeded.angles).sort(),['upperarm_l','upperarm_r'])
+  const keys=Object.keys(seeded.angles)
+  assert.ok(keys.includes('upperarm_l')&&keys.includes('upperarm_r'),keys.join(','))
+  assert.deepEqual(keys.filter(k=>!/^(upper|lower)arm_[lr]$/.test(k)),[])
+  // Never swung back past 20 degrees: depth the photo cannot show.
+  assert.ok(keys.filter(k=>k.startsWith('upperarm')).every(k=>seeded.angles[k][2]<=20))
   assert.equal(seeded.pose,start.pose)
   // Right arm not visible and edits not mirrored: the left arm alone.
   const left=seedArms(c,start,[view],new Set([...visibleJoints].filter(k=>k!==14&&k!==16)))
-  assert.deepEqual(Object.keys(left.angles),['upperarm_l'])
+  assert.deepEqual(Object.keys(left.angles).filter(k=>k.endsWith('_r')),[])
   // No arm landmark among the visible joints: unchanged.
   assert.equal(seedArms(c,start,[view],new Set([0,1,2])),start)
+})
+
+for(const mirror of [true,false])test('hand raised to the chest ends IN FRONT of the torso at its photo position (mirror '+mirror+')',async()=>{
+  const c=ctx(mirror),start=petite()
+  assert.ok(ahead(start,chest,'hand_r')>.05,'fixture: the target hand is in front of the chest')
+  const detection=photo(model(chest))
+  assert.ok(detection.points[16].confidence&&detection.points[14].confidence,'wrist and elbow visible')
+  const view=createView(c,{angle:'Front',item},detection,false,'pose')
+  const {state}=await fitBody(c,start,[view],['pose'],async()=>{},{visibleJoints})
+  const depth=ahead(start,state,'hand_r'),err=error2d(view,state,'hand_r',16,detection.points)
+  assert.ok(depth>0,'right hand behind the torso by '+(-depth).toFixed(3)+' m')
+  assert.ok(err<.03,'right wrist 2D error '+err.toFixed(3))
+  assert.ok(ahead(start,state,'hand_l')>-.02||Math.abs(joint(model(state),'hand_l').x)>=.16,'left hand inside the torso')
+  // Photo fits do not couple the arms even when edits are mirrored.
+  assert.notDeepEqual(state.angles.upperarm_l,state.angles.upperarm_r)
+  assert.deepEqual(Object.keys(state.angles).filter(k=>!/^(head|upperarm_[lr]|lowerarm_[lr])$/.test(k)),[])
 })
