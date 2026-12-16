@@ -3,7 +3,7 @@ import {fitGlutes} from './fit-glutes.js'
 import {fitNeck} from './fit-neck.js'
 import {supportFeet} from './contact.js'
 import {improvesOutline} from './silhouette.js'
-import {bodyControls,poseControls,seedPose} from './controls.js'
+import {bodyControls,poseControls,seedPose,seedArms} from './controls.js'
 import {solve} from './solve.js'
 import {coversLimbs} from './visible.js'
 
@@ -15,8 +15,10 @@ export async function fitBody(ctx,original,views,modes,progress,{visibleJoints}=
   const model=s=>ctx.fitIdentity(false,s)
   await progress('Checking stance and projection',true)
   const support=supportFeet(ctx.body,model(original),views)
-  // A standard stance moves every limb. Skip it when some are hidden.
-  let state=modes.includes('pose')&&coversLimbs(visibleJoints)?seedPose(ctx,original,views):original
+  // A standard stance moves every limb. Skip it when some are hidden and
+  // seed only the visible upper arms instead.
+  let state=!modes.includes('pose')?original:coversLimbs(visibleJoints)?seedPose(ctx,original,views):
+    seedArms(ctx,original,views,visibleJoints)
   if(!support.valid(model(state)))state=original
   async function calibrate(){
     const m=model(state)
@@ -75,7 +77,10 @@ export async function fitBody(ctx,original,views,modes,progress,{visibleJoints}=
     },(pass,i,n)=>progress('Fitting '+mode+' · pass '+(pass+1)+(n?' · '+(i+1)+'/'+n:'')))
     const {start,count}=result
     const {end=start,after=before}=best??{}
-    const changed=(best?.changed??0)+Number(pose&&state.pose!==original.pose)
+    // A kept arm seed is a change even when no later step was accepted.
+    const seeded=pose&&!best?Object.keys(state.angles).filter(k=>
+      JSON.stringify(state.angles[k])!==JSON.stringify(original.angles[k])).length:0
+    const changed=(best?.changed??0)+Number(pose&&state.pose!==original.pose)+seeded
     results.push({mode,changed,start,end,count,before,after})
     if(best)state=best.state
   }

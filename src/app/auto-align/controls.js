@@ -188,6 +188,37 @@ export function seedPose(ctx,state,views){
   return lowest<start*.6?best:state
 }
 
+// A head-and-shoulders photo cannot use a standard stance (it moves the
+// hidden legs too), and from a T stance the local fit stalls: the first
+// step barely changes the outline and the next linearization makes no
+// progress. Start the visible upper arms from the best of a few lowered
+// candidates instead; the fit then refines them. Only visible sides move
+// (both when edits are mirrored, as poseControls couples them).
+export const armSeeds=[[0,30],[0,60],[30,0],[60,0],[30,30],[45,45],[60,30],[30,60],[60,60]]
+export function seedArms(ctx,state,views,visibleJoints){
+  if(state.engine!=='epic')return state
+  const seen=observedKeys(views,visibleJoints)
+  const mirror=ctx.poseMirror
+  const sides=['_l','_r'].filter((_,i)=>seen.has(13+i)||mirror&&seen.has(14-i))
+  if(!sides.length)return state
+  const cost=s=>{
+    const m=ctx.fitIdentity(false,s)
+    return views.flatMap(v=>v.measure(m,'pose').residual).reduce((n,r)=>n+r*r,0)
+  }
+  const start=cost(state)
+  let best=state,lowest=start
+  for(const [a,b] of armSeeds){
+    const angles={...state.angles}
+    for(const side of sides){
+      const v=angles['upperarm'+side]??[0,0,0]
+      angles['upperarm'+side]=[v[0],Math.max(-180,Math.min(180,v[1]+a)),Math.max(-180,Math.min(180,v[2]+b))]
+    }
+    const candidate={...state,angles},loss=cost(candidate)
+    if(loss<lowest){best=candidate;lowest=loss}
+  }
+  return lowest<start*.6?best:state
+}
+
 export function extremityControls(state,views,mode){
   const sides=new Set(views.flatMap(v=>v.marks.map(m=>m.side).filter(Boolean)))
   const params=[]
