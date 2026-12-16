@@ -7,6 +7,7 @@ import {headlessPair,withPhotoReference} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
 import {applyExpression} from './expression.js'
 import {scleraWhite,balance} from './skin.js'
+import {freckleScore,freckleLook} from './freckles.js'
 import {sampleHair,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 
 const TOAST_MS=8000
@@ -121,7 +122,11 @@ function applyStep(s,{step,applied}){
     s.angles={...s.angles,head:[applied.yaw,applied.roll,s.angles.head?.[2]??0]}
     return s
   }
-  if(step.region==='appearance')return applyAppearance(s,applied)
+  if(step.region==='appearance'){
+    applyAppearance(s,applied)
+    if(applied.freckles?.values)s.look={...s.look,...applied.freckles.values}
+    return s
+  }
   if(step.region==='hair'){
     const {color,style}=applied
     if(color)s.look.hairColor=color
@@ -153,6 +158,8 @@ function summary(run){
       parts.push('Appearance'+(fitted.length?' · '+fitted.join(', '):' unchanged'))
       if(applied.white)parts.push('White balance ×'+applied.white.map(g=>g.toFixed(2)).join('/'))
       if(applied.browsHidden)parts.push('Brows skipped · '+Math.round(100*applied.browsHidden)+'% hidden by hair')
+      const f=applied.freckles
+      if(f)parts.push(f.values?'Freckles · '+f.count+(f.count===1?' spot':' spots'):'Freckles skipped · '+f.reason)
     }else if(step.region==='hair'){
       const {color,style,measure,why,colorWhy}=applied
       if(style){
@@ -239,7 +246,11 @@ export async function matchImage(ctx,file,deps=defaults){
             const data={...found.face,...(white?{photo:balance(found.face.photo,white.gains)}:{}),...(hidden?{browsHidden:true}:{})}
             const fit=await deps.appearance(ctx,withPhotoReference(state,pair),pair,data,step.mode,watch.progress)
             if(stopped())return {cancelled:true}
-            done(step,{...fit,browsHidden:hidden,white:white?.gains??null})
+            // Freckles from the unbalanced photo (the measure compares each
+            // spot with its own surroundings), written only above threshold.
+            const shot=found.face.photo
+            const freckles=shot?.data?freckleLook(freckleScore(shot,found.face.points)):null
+            done(step,{...fit,browsHidden:hidden,white:white?.gains??null,freckles})
             continue
           }
           const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
