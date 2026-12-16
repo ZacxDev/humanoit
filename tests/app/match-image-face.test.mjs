@@ -138,3 +138,13 @@ test('real Mona Lisa crop: the gaze and squint reach the expression step before 
   assert.ok(e.lookX<-.6&&e.squint>.4&&e.browDown>.2,JSON.stringify(e))
   assert.ok(p.allowedPaths.includes('head.expression')&&p.allowedPaths.includes('head.rawExpression'))
 })
+
+test('no plan ever allows an attachments path (the photo is transient; references stay the user\'s)',()=>{
+  const cases=[{face:face()},{pose:pose(),face:face({height:.3,cy:.3})},{pose:pose({view:'back'})},
+    {pose:pose({regions:{legs:0,feet:0},conf:{23:0,24:0}}),face:face({height:.27,cy:.3})},detected('face'),detected('david'),detected('back')]
+  for(const found of cases)for(const options of [{},{locked:true},{fixed:true},{engine:'momentum'}]){
+    const p=planMatch(classify(found),options)
+    assert.ok(p.steps.length>0||p.notes.length>0)
+    assert.deepEqual(p.allowedPaths.filter(a=>a==='attachments'||a.startsWith('attachments.')),[],JSON.stringify(options))
+  }
+})

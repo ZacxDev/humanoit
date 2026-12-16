@@ -3,7 +3,7 @@ import {applyAppearance} from '../appearance/apply.js'
 import {cancellable} from '../auto-align/progress.js'
 import {classify} from './classify.js'
 import {planMatch} from './plan.js'
-import {headlessPair} from './pair.js'
+import {headlessPair,withPhotoReference} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
 import {applyExpression} from './expression.js'
 import {sampleHair} from './hair.js'
@@ -111,38 +111,46 @@ export async function matchImage(ctx,file,deps=defaults){
       }
       const stopped=()=>watch.cancelled||ctx.s!==original
       for(const step of plan.steps){
-        if(step.region==='expression'){done(step,step.values);continue}
-        if(step.region==='hair'){
-          const hair=sampleHair(deps.pixels(photo.image),found.face.points,{inside:found.pose?.inside})
-          if(hair?.uniform)done(step,hair.color)
-          else steps.push({step,skipped:hair?'mixed colours around the head':'too little hair in view'})
-          continue
-        }
-        if(step.region==='appearance'){
-          if(found.face.crop){steps.push({step,skipped:'face too small'});continue}
-          let placement=facePlacement
-          if(!placement){
-            const pair=headlessPair(photo.image,'Front',true)
-            const fit=await deps.compute(ctx,[pair],true,'photo',{base:state,progress:watch.progress})
-            if(stopped())return {cancelled:true}
-            placement=fit?.outcome?.placements?.[0]?.[1]
+        try{
+          if(step.region==='expression'){done(step,step.values);continue}
+          if(step.region==='hair'){
+            const hair=sampleHair(deps.pixels(photo.image),found.face.points,{inside:found.pose?.inside})
+            if(hair?.uniform)done(step,hair.color)
+            else steps.push({step,skipped:hair?'mixed colours around the head':'too little hair in view'})
+            continue
           }
-          if(!placement){steps.push({step,skipped:'face not registered'});continue}
-          const pair=headlessPair(photo.image,'Front',true,{placement})
-          const fit=await deps.appearance(ctx,state,pair,found.face,step.mode,watch.progress)
+          if(step.region==='appearance'){
+            if(found.face.crop){steps.push({step,skipped:'face too small'});continue}
+            let placement=facePlacement
+            if(!placement){
+              const pair=headlessPair(photo.image,'Front',true)
+              const fit=await deps.compute(ctx,[pair],true,'photo',{base:state,progress:watch.progress})
+              if(stopped())return {cancelled:true}
+              placement=fit?.outcome?.placements?.[0]?.[1]
+            }
+            if(!placement){steps.push({step,skipped:'face not registered'});continue}
+            const pair=headlessPair(photo.image,'Front',true,{placement})
+            // The appearance readers find the registration in the Reference
+            // board's front slot; give them the photo's own on a working copy.
+            const fit=await deps.appearance(ctx,withPhotoReference(state,pair),pair,found.face,step.mode,watch.progress)
+            if(stopped())return {cancelled:true}
+            done(step,fit)
+            continue
+          }
+          const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
+          const fit=await deps.compute(ctx,[pair],step.face,step.scope,
+            {base:state,progress:watch.progress,visibleJoints:plan.visibleJoints,mouthAware:!!step.mouthAware})
           if(stopped())return {cancelled:true}
-          done(step,fit)
-          continue
+          const {outcome,results=[]}=fit??{}
+          if(!outcome?.state){steps.push({step,skipped:outcome?.error||outcome?.unchanged||'no result'});continue}
+          if(step.face&&step.angle==='Front')facePlacement=outcome.placements?.[0]?.[1]
+          // The photo is transient: never write a reference placement.
+          done(step,{...outcome,placements:[]},results)
+        }catch(e){
+          if(e?.name==='AbortError')throw e
+          // Name the step; nothing has been committed yet.
+          return {error:regionNames[step.region]+' failed: '+(e?.message||String(e))+'. Nothing was applied.'}
         }
-        const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
-        const fit=await deps.compute(ctx,[pair],step.face,step.scope,
-          {base:state,progress:watch.progress,visibleJoints:plan.visibleJoints,mouthAware:!!step.mouthAware})
-        if(stopped())return {cancelled:true}
-        const {outcome,results=[]}=fit??{}
-        if(!outcome?.state){steps.push({step,skipped:outcome?.error||outcome?.unchanged||'no result'});continue}
-        if(step.face&&step.angle==='Front')facePlacement=outcome.placements?.[0]?.[1]
-        // The photo is transient: never write a reference placement.
-        done(step,{...outcome,placements:[]},results)
       }
       const outside=outsidePaths(base,state,plan.allowedPaths,plan.deniedPaths)
       if(outside.length)return {error:'Photo match stopped: a fit changed '+outside.slice(0,3).join(', ')+
