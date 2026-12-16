@@ -110,6 +110,18 @@ function segments(rows,field){
 // options.mouthAware (photo match): read the mouth pose from the detection's
 // blendshapes and down-weight the lips, chin and jaw so a smile or an open
 // mouth is not fitted as face shape.
+// A front outline is one 'jaw' chain from cheek to cheek. Only its part
+// below the mouth corners (61, 291) follows the mouth pose; the cheeks and
+// upper jaw above that line keep full weight, so a smile does not leave the
+// face width unconstrained. Null when nothing is down-weighted.
+export function outlineWeights(angle,samples,points,mouth){
+  if(!(mouth<1)||angle!=='Front'||!samples)return null
+  const corners=[61,291].map(i=>points[i]).filter(p=>p?.confidence)
+  if(corners.length!==2)return null
+  const line=(corners[0].y+corners[1].y)/2
+  return samples.map(s=>s.y>line?1:mouth)
+}
+
 export function createView(ctx,pair,detection,portrait,scope,{mouthAware=false}={}){
   const {body}=ctx,{angle,key}=pair
   const face=portrait||['face','eyes','mouth'].includes(scope)
@@ -157,7 +169,8 @@ export function createView(ctx,pair,detection,portrait,scope,{mouthAware=false}=
       }
     }
     const regionWeights=mouth<1?Object.fromEntries(mouthRegions.map(r=>[r,mouth])):null
-    return {key,angle,marks,outline,regionWeights,mouth,rotation:item.rotation??0,spans:[],
+    const sampleWeights=outlineWeights(angle,outline?.samples,detection.points,mouth)
+    return {key,angle,marks,outline,regionWeights,sampleWeights,mouth,rotation:item.rotation??0,spans:[],
       frame:item.camera?null:item.height*detection.ratio,pixels:detection.photo?.height,
       landmarks(m,camera){
         const point=(camera?projector(camera):project)(m)

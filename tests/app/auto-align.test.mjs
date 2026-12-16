@@ -4,7 +4,7 @@ import {register,meshSpan,maskSpan,section} from '../../src/app/auto-align/geome
 import {solve} from '../../src/app/auto-align/solve.js'
 import {bodyControls,poseControls,handDepth,torsoFront} from '../../src/app/auto-align/controls.js'
 import {validateReference} from '../../src/app/reference-data.js'
-import {faceMarks} from '../../src/app/auto-align/features.js'
+import {faceMarks,outlineWeights} from '../../src/app/auto-align/features.js'
 
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,x+' vs '+y)
 test('registers the face about centre and body about bottom, including signed roll',()=>{
@@ -105,4 +105,12 @@ test('photo pose controls carry the hand-depth prior for the fitted arms',()=>{
   const c=poseControls(ctx,{engine:'epic',targets:{},angles:{}},views,undefined,new Set([13,14]))
   assert.deepEqual(c.prior({joints:[.05,1.2,-.1,-.05,1.2,.3]}).map(v=>+v.toFixed(3)),[112,0])
   assert.deepEqual(poseControls(ctx,{engine:'epic',targets:{},angles:{}},views).prior({joints:[.05,1.2,-.1,-.05,1.2,.3]}),[])
+})
+test('front outline: only samples below the mouth corners take the mouth weight',()=>{
+  const points=[];points[61]={x:-.1,y:-.2,confidence:1};points[291]={x:.1,y:-.22,confidence:1}
+  const samples=[{y:.05},{y:-.205},{y:-.215},{y:-.25},{y:-.4}]
+  assert.deepEqual(outlineWeights('Front',samples,points,.25),[1,1,.25,.25,.25])
+  assert.equal(outlineWeights('Front',samples,points,1),null)
+  assert.equal(outlineWeights('Left',samples,points,.25),null)
+  assert.equal(outlineWeights('Front',samples,[],.25),null)
 })

@@ -47,7 +47,7 @@ export function portraitResidual(view,m,offset,tilt){
     const {observed}=outline.samples[i]
     const confidence=observed==null?1:observed?1.35:.55
     residual.push(confidence*robust(d,3)*({brow:.75,mouth:.65,nose:1.1,jaw:.95,chin:1,under:1}[region])*
-      (view.regionWeights?.[region]??1))
+      (view.sampleWeights?.[i]??view.regionWeights?.[region]??1))
   }
   // Match the direction of the edge as well as its location. Average
   // over a short arc to avoid fitting individual pixel steps.

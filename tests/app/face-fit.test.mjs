@@ -82,3 +82,13 @@ test('outline region weights scale only the named regions of the outline residua
   const scaled=tail(portraitResidual(view({mouth:0,jaw:.5,chin:0}),{},[0,0,0]))
   assert.deepEqual(scaled.map((v,i)=>+(v/plain[i]).toFixed(6)),[1,0,.5,0,1])
 })
+
+test('per-sample outline weights take precedence over region weights',()=>{
+  const rows=[[-.02,.03],[.02,.03],[0,-.03]].map(([x,y],id)=>({id,weight:1,photo:{x,y},model:{x,y}}))
+  const outline={samples:[{region:'jaw'},{region:'jaw'},{region:'jaw'}],measure:()=>[2,2,2]}
+  const view=(regionWeights,sampleWeights)=>({angle:'Front',frame:.3,outline,regionWeights,sampleWeights,landmarks:()=>({rows,point:()=>({})})})
+  const tail=r=>r.residual.slice(-3)
+  const plain=tail(portraitResidual(view(null,null),{},[0,0,0]))
+  const w=tail(portraitResidual(view({jaw:0},[1,.5,0]),{},[0,0,0]))
+  assert.deepEqual(w.map((v,i)=>+(v/plain[i]).toFixed(6)),[1,.5,0])
+})
