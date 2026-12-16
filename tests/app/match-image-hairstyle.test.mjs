@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {measureHair,pickHairStyle,epicStyleAttributes,FRINGE,HAIR_MIN_AREA} from '../../src/app/match-image/hair.js'
+import {measureHair,pickHairStyle,epicStyleAttributes,FRINGE,HAIR_MIN_AREA,browCover,BROW_HIDDEN} from '../../src/app/match-image/hair.js'
 import {matchImage} from '../../src/app/match-image/index.js'
 import {planMatch} from '../../src/app/match-image/plan.js'
 import {classify} from '../../src/app/match-image/classify.js'
@@ -147,3 +147,48 @@ function maskFor(pts){
   }
   return {width,height,data}
 }
+
+test('brow cover: fraction of each padded brow band under hair',()=>{
+  const pts=[];pts[33]={x:-.1,y:.1};pts[263]={x:.1,y:.1}
+  ;[70,63,105,66,107].forEach((i,k)=>pts[i]={x:-.12+k*.02,y:.15});[336,296,334,293,300].forEach((i,k)=>pts[i]={x:.04+k*.02,y:.15})
+  // Hair down to y .15 (the brow line) on the subject's right only.
+  const width=200,height=200,data=new Uint8Array(width*height)
+  for(let v=0;v<height;v++)for(let u=0;u<width;u++){const x=(u+.5)/width-.5,y=.5-(v+.5)/height;data[v*width+u]=x<0&&y>.15?1:0}
+  const [right,left]=browCover({width,height,data},pts)
+  assert.ok(right>BROW_HIDDEN&&right<.7,String(right))
+  assert.equal(left,0)
+  assert.equal(browCover({width,height,data},[]),null)
+})
+
+test('brows covered by bangs are skipped (flag to the appearance fit), with a reason in the toast',async()=>{
+  const t=run(null)
+  const found=await t.deps.detect()
+  const pts=found.face.points
+  // Hair everywhere above the lower edge of the brows: full bangs.
+  const browBottom=Math.min(...[70,63,105,66,107,336,296,334,293,300].map(i=>pts[i].y))
+  const width=200,height=200,data=new Uint8Array(width*height)
+  for(let v=0;v<height;v++)for(let u=0;u<width;u++)data[v*width+u]=.5-(v+.5)/height>browBottom-.02?1:0
+  t.deps.detect=async()=>({...found,hair:{width,height,data}})
+  let flag
+  t.deps.appearance=async(_,state,pair,data)=>{flag=data.browsHidden;return {state,info:{skin:{changed:0}}}}
+  await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
+  assert.equal(flag,true)
+  assert.match(t.log.toasts[0][0],/ · Appearance unchanged · Brows skipped · \d+% hidden by hair · /)
+  // One brow covered is enough: the fit reads both together.
+  const o=run(null),cx=(pts[234].x+pts[454].x)/2
+  const split=pts.slice()
+  ;[70,63,105,66,107].forEach((i,k)=>split[i]={...pts[i],x:cx-.1+k*.015});[336,296,334,293,300].forEach((i,k)=>split[i]={...pts[i],x:cx+.04+k*.015})
+  const half=new Uint8Array(width*height)
+  for(let v=0;v<height;v++)for(let u=0;u<width;u++)half[v*width+u]=(u+.5)/width-.5<cx&&.5-(v+.5)/height>browBottom-.02?1:0
+  o.deps.detect=async()=>({...found,face:{...found.face,points:split},hair:{width,height,data:half}})
+  let one
+  o.deps.appearance=async(_,state,pair,data)=>{one=data.browsHidden;return {state,info:{skin:{changed:0}}}}
+  await matchImage(o.ctx,{name:'p.jpg',type:'image/jpeg'},o.deps)
+  assert.equal(one,true)
+  // Without hair over the brows the flag is not set.
+  const u=run(null)
+  let none='unset'
+  u.deps.appearance=async(_,state,pair,data)=>{none=data.browsHidden;return {state,info:{skin:{changed:0}}}}
+  await matchImage(u.ctx,{name:'p.jpg',type:'image/jpeg'},u.deps)
+  assert.equal(none,undefined)
+})

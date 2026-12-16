@@ -6,7 +6,7 @@ import {planMatch} from './plan.js'
 import {headlessPair,withPhotoReference} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
 import {applyExpression} from './expression.js'
-import {sampleHair,measureHair,pickHairStyle,epicStyleAttributes,FRINGE} from './hair.js'
+import {sampleHair,measureHair,pickHairStyle,epicStyleAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 
 const TOAST_MS=8000
 
@@ -96,6 +96,7 @@ function summary(run){
     else if(step.region==='appearance'){
       const fitted=Object.keys(applied.info).filter(k=>applied.info[k].changed)
       parts.push('Appearance'+(fitted.length?' · '+fitted.join(', '):' unchanged'))
+      if(applied.browsHidden)parts.push('Brows skipped · '+Math.round(100*applied.browsHidden)+'% hidden by hair')
     }else if(step.region==='hair'){
       const {color,style,measure,why,colorWhy}=applied
       if(style){
@@ -171,9 +172,12 @@ export async function matchImage(ctx,file,deps=defaults){
             const pair=headlessPair(photo.image,'Front',true,{placement})
             // The appearance readers find the registration in the Reference
             // board's front slot; give them the photo's own on a working copy.
-            const fit=await deps.appearance(ctx,withPhotoReference(state,pair),pair,found.face,step.mode,watch.progress)
+            const cover=found.hair?.data?browCover(found.hair,found.face.points):null
+            const hidden=cover?.some(c=>c>=BROW_HIDDEN)?Math.max(...cover):null
+            const data=hidden?{...found.face,browsHidden:true}:found.face
+            const fit=await deps.appearance(ctx,withPhotoReference(state,pair),pair,data,step.mode,watch.progress)
             if(stopped())return {cancelled:true}
-            done(step,fit)
+            done(step,{...fit,browsHidden:hidden})
             continue
           }
           const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})

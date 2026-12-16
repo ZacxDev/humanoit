@@ -139,3 +139,28 @@ export function epicStyleAttributes(cut){
   const m=/^Hair_([SML])_/.exec(cut)
   return m?{length:{S:'short',M:'medium',L:'long'}[m[1]],fringe:null}:null
 }
+
+// ---- Brow occlusion ----
+// Fraction of each brow band (the brow landmarks, padded by a tenth of the
+// eye-to-eye width above and below) covered by hair. Bangs over the brows
+// otherwise get sampled as brow hair (dark, thick, straight).
+export const BROW_HIDDEN=.35
+const browSides=[[70,63,105,66,107],[336,296,334,293,300]]
+export function browCover(mask,points){
+  const {width,height,data}=mask,ratio=width/height
+  if(!points[33]||!points[263])return null
+  const pad=.1*Math.abs(points[263].x-points[33].x)
+  return browSides.map(ids=>{
+    const ps=ids.map(i=>points[i]).filter(Boolean)
+    if(ps.length<3)return null
+    const x0=Math.min(...ps.map(p=>p.x)),x1=Math.max(...ps.map(p=>p.x))
+    const y0=Math.min(...ps.map(p=>p.y))-pad,y1=Math.max(...ps.map(p=>p.y))+pad
+    let n=0,hair=0
+    for(let v=Math.floor((.5-y1)*height);v<=Math.ceil((.5-y0)*height);v++)
+      for(let u=Math.floor((.5+x0/ratio)*width);u<=Math.ceil((.5+x1/ratio)*width);u++){
+        if(u<0||v<0||u>=width||v>=height)continue
+        n++;if(data[v*width+u])hair++
+      }
+    return n?+(hair/n).toFixed(3):null
+  })
+}

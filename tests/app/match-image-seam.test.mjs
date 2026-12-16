@@ -82,3 +82,17 @@ test('an exception inside a step is a readable toast naming the step, and nothin
   assert.equal(edits.length,0)
   assert.deepEqual(ctx.s,before)
 })
+
+test('the real brow fit skips when the photo match marks brows hidden by hair',async()=>{
+  const {ctx,deps,seen}=setup({})
+  const inner=deps.appearance
+  let reason
+  deps.appearance=async(ctx,state,pair,data,mode,step)=>{
+    const r=await computeAppearance(ctx,state,pair,{...data,browsHidden:true},'brows',step)
+    reason=r.info.brows.reason
+    return inner(ctx,state,pair,data,mode,step)
+  }
+  await matchImage(ctx,{name:'me.jpg',type:'image/jpeg'},deps)
+  assert.equal(reason,'Brows hidden by hair.')
+  assert.equal(seen.length,1)
+})
