@@ -265,3 +265,17 @@ test('hair colour is skipped, not guessed, when the band around the head is mixe
   assert.equal(ctx.s.look.hairColor,undefined)
   assert.match(log.toasts[0][0],/ · Hair colour skipped · mixed colours around the head · Nothing changed$/)
 })
+
+test('head tilt from the photo is applied as head pose in the same single edit, keeping pitch',async()=>{
+  const {ctx,log}=editor({...project(),angles:{head:[3,-2,6],upperarm_l:[5,0,0]}})
+  const t=-8*Math.PI/180,base=face()
+  const found={pose:null,face:{...base,matrix:[Math.cos(t),Math.sin(t),0,0,-Math.sin(t),Math.cos(t),0,0,0,0,1,0,0,0,0,1]}}
+  const seen=[]
+  const {deps:d}=deps(found,(state,pair)=>{seen.push(structuredClone(state.angles.head))
+    return {results:[{mode:'face',changed:1}],outcome:{state:{...state,head:{...state.head,jaw:3}},placements:[[pair.key,{x:0,height:.3}]],changed:[{mode:'face',changed:1}]}}})
+  await matchImage(ctx,{name:'me.jpg',type:'image/jpeg'},d)
+  assert.deepEqual(seen[0],[0,8,6],'the face fit sees the tilted head')
+  assert.equal(log.edits.length,1)
+  assert.deepEqual(ctx.s.angles,{head:[0,8,6],upperarm_l:[5,0,0]})
+  assert.match(log.toasts[0][0],/^Close-up · Head · tilt 8° · Face · 1 control/)
+})

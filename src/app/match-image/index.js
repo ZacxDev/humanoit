@@ -54,13 +54,18 @@ export const defaults={
 // Replays one applied step onto a state. The guard diffs exactly this.
 function applyStep(s,{step,applied}){
   if(step.region==='expression')return applyExpression(s,applied)
+  if(step.region==='head'){
+    // Turn and tilt only; keep the pitch the pose fit left.
+    s.angles={...s.angles,head:[applied.yaw,applied.roll,s.angles.head?.[2]??0]}
+    return s
+  }
   if(step.region==='appearance')return applyAppearance(s,applied)
   if(step.region==='hair'){s.look.hairColor=applied;return s}
   return applyAlign(s,applied)
 }
 
 const viewNames={Front:'Front photo',Back:'Back photo',Side:'Side photo'}
-const regionNames={body:'Body',face:'Face',expression:'Expression',appearance:'Appearance',hair:'Hair colour'}
+const regionNames={body:'Body',head:'Head',face:'Face',expression:'Expression',appearance:'Appearance',hair:'Hair colour'}
 
 function summary(run){
   const {classified,plan,steps,changed}=run
@@ -68,6 +73,7 @@ function summary(run){
   for(const {step,applied,results,skipped} of steps){
     if(skipped){parts.push(regionNames[step.region]+' skipped · '+skipped);continue}
     if(step.region==='expression')parts.push('Expression · '+Object.keys(applied).join(', '))
+    else if(step.region==='head')parts.push('Head · '+[applied.roll&&'tilt '+applied.roll+'°',applied.yaw&&'turn '+applied.yaw+'°'].filter(Boolean).join(', '))
     else if(step.region==='appearance'){
       const fitted=Object.keys(applied.info).filter(k=>applied.info[k].changed)
       parts.push('Appearance'+(fitted.length?' · '+fitted.join(', '):' unchanged'))
@@ -112,7 +118,7 @@ export async function matchImage(ctx,file,deps=defaults){
       const stopped=()=>watch.cancelled||ctx.s!==original
       for(const step of plan.steps){
         try{
-          if(step.region==='expression'){done(step,step.values);continue}
+          if(step.region==='expression'||step.region==='head'){done(step,step.values??step.angles);continue}
           if(step.region==='hair'){
             const hair=sampleHair(deps.pixels(photo.image),found.face.points,{inside:found.pose?.inside})
             if(hair?.uniform)done(step,hair.color)

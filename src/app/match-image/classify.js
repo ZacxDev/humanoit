@@ -56,6 +56,17 @@ export function faceYaw(face){
   return +yaw.toFixed(1)
 }
 
+// Head roll in degrees: the image angle of the eye line from the subject's
+// right eye (33) to the left (263), y up. From the matrix (atan2(R10,R00);
+// measured equal to the eye line within 1.5-2.3 deg on real photos), sign
+// reversed for a mirrored retry; the eye line itself without a matrix.
+export function faceRoll(face){
+  const m=face?.matrix
+  if(m?.length===16)return +(Math.atan2(m[1],m[0])*180/Math.PI*(face.retry?-1:1)).toFixed(1)
+  const a=face?.points?.[33],b=face?.points?.[263]
+  return a&&b?+(Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI).toFixed(1):null
+}
+
 function faceInfo(face){
   const points=face?.points
   if(!points?.length)return null
@@ -66,7 +77,7 @@ function faceInfo(face){
   const band=turn<FRONT_YAW?'front':turn>PROFILE_YAW?'profile':'three-quarter'
   const height=Math.abs(points[10].y-points[152].y)
   const shapes=blendshapesOf(face)
-  return {yaw,band,side:band==='profile'?(yaw<0?'Left':'Right'):null,height:+height.toFixed(3),confidence:+seen.toFixed(3),
+  return {yaw,roll:faceRoll(face),band,side:band==='profile'?(yaw<0?'Left':'Right'):null,height:+height.toFixed(3),confidence:+seen.toFixed(3),
     expression:expressionFromBlendshapes(shapes),mouth:mouthActivation(shapes)}
 }
 

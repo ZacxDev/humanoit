@@ -18,6 +18,18 @@ const names={head:'Head',torso:'Torso',arms:'Arms',legs:'Legs',feet:'Feet'}
 // Regions → steps (in order) and the state paths they may change.
 // Order: body/pose; then, for a close-up face: expression (so the shape fit
 // compares like with like), face shape, appearance, hair colour.
+// Head joint axes on the Epic rig (probed): 0 = yaw (+ turns the nose to the
+// subject's left), 1 = roll (+ lowers the subject's left eye: the eye line
+// turns by -angle), 2 = pitch. Photo yaw < 0 means the nose points to image
+// left, i.e. the subject's right. Below the dead band it is detector noise.
+export const HEAD_DEADBAND=2,HEAD_LIMIT=30
+export function headPose(face){
+  const clamp=v=>Math.max(-HEAD_LIMIT,Math.min(HEAD_LIMIT,v))
+  const yaw=Math.abs(face.yaw)>=HEAD_DEADBAND?clamp(face.yaw):0
+  const roll=face.roll!=null&&Math.abs(face.roll)>=HEAD_DEADBAND?clamp(-face.roll):0
+  return yaw||roll?{yaw:+yaw.toFixed(1),roll:+roll.toFixed(1)}:null
+}
+
 export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}){
   const {regions,view,face,closeUp}=classified
   const steps=[],allowed=new Set(),denied=new Set(['look.hairColor']),notes=[]
@@ -44,6 +56,14 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
   if(face){
     if(!closeUp)notes.push('Face shape skipped (needs a close-up)')
     else{
+      // Head turn and tilt as pose (not shape). Pitch is not used: the
+      // matrix reads about +11 deg on level faces (Mona Lisa 11.4).
+      // A profile is fitted as a side camera on a straight head: no pose.
+      const head=face.band==='profile'?null:headPose(face)
+      if(engine==='epic'&&head){
+        steps.push({region:'head',angles:head})
+        allowed.add('angles.head')
+      }
       const expression=face.expression??{}
       if(engine==='epic'&&Object.keys(expression).length){
         steps.push({region:'expression',values:expression})

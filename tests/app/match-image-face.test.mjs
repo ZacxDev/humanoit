@@ -133,8 +133,10 @@ test('merge guard: appearance may change look but not hair colour unless hair is
 test('real Mona Lisa crop: the gaze and squint reach the expression step before the shape fit',()=>{
   const c=classify(detected('face'))
   const p=planMatch(c)
-  assert.deepEqual(p.steps.map(s=>s.region),['expression','face','appearance','hair'])
-  const e=p.steps[0].values
+  assert.deepEqual(p.steps.map(s=>s.region),['head','expression','face','appearance','hair'])
+  // Turned 14.5 deg to the subject's right, level (roll 0.0 is inside the dead band).
+  assert.deepEqual(p.steps[0].angles,{yaw:-14.5,roll:0})
+  const e=p.steps[1].values
   assert.ok(e.lookX<-.6&&e.squint>.4&&e.browDown>.2,JSON.stringify(e))
   assert.ok(p.allowedPaths.includes('head.expression')&&p.allowedPaths.includes('head.rawExpression'))
 })
@@ -147,4 +149,20 @@ test('no plan ever allows an attachments path (the photo is transient; reference
     assert.ok(p.steps.length>0||p.notes.length>0)
     assert.deepEqual(p.allowedPaths.filter(a=>a==='attachments'||a.startsWith('attachments.')),[],JSON.stringify(options))
   }
+})
+
+test('head pose: turn and tilt from the face matrix, dead band, limit, none for a profile',async()=>{
+  const {headPose,HEAD_LIMIT}=await import('../../src/app/match-image/plan.js')
+  const tilted=m=>({...face(),matrix:m})
+  const rollMatrix=deg=>{const t=deg*Math.PI/180;return [Math.cos(t),Math.sin(t),0,0,-Math.sin(t),Math.cos(t),0,0,0,0,1,0,0,0,0,1]}
+  // Image eye line falling to the right (roll -8) → head axis 1 = +8.
+  const c=classify({face:tilted(rollMatrix(-8))})
+  assert.equal(c.face.roll,-8)
+  assert.deepEqual(planMatch(c).steps.find(s=>s.region==='head'),{region:'head',angles:{yaw:0,roll:8}})
+  assert.equal(classify({face:{...tilted(rollMatrix(-8)),retry:true}}).face.roll,8)
+  assert.equal(headPose({yaw:1.5,roll:-1.9}),null)
+  assert.deepEqual(headPose({yaw:-45,roll:40}),{yaw:-HEAD_LIMIT,roll:-HEAD_LIMIT})
+  assert.equal(planMatch(classify({face:face({yaw:-60})})).steps.some(s=>s.region==='head'),false)
+  // Real David head crop: roll -22.1 → tilt 22.1; turned 46.2 → limited to 30.
+  assert.deepEqual(headPose(classify(detected('david')).face),{yaw:30,roll:22.1})
 })

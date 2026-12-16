@@ -139,7 +139,7 @@ test('plan: face-only close-up fits face shape only',()=>{
 })
 
 test('plan: a profile close-up fits the matching face board angle',()=>{
-  assert.equal(planMatch(classify({face:face({yaw:-60})})).steps[0].angle,'Left')
+  assert.equal(planMatch(classify({face:face({yaw:-60})})).steps.find(s=>s.region==='face').angle,'Left')
   assert.deepEqual(planMatch(classify({face:face({yaw:30})})).notes,['Face shape skipped (turned 30°)'])
 })
 
