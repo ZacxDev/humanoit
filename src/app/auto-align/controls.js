@@ -236,6 +236,10 @@ export function seedPose(ctx,state,views){
 // prior, in stages: lower and swing the upper arm (forward or neutral only),
 // then, when the wrist is visible, twist the upper arm and flex the elbow,
 // then refine the upper arm again. Only visible arms move.
+// Cost per squared degree of upper-arm swing while seeding an arm whose
+// wrist is not visible (40 deg costs about 100, a few percent of a typical
+// starting residual).
+export const SWING_PRIOR=.06
 export const armSeeds={lower:[30,50,70,85],swing:[-40,-20,0,15],twist:[-60,-30,0,30,60],flex:[0,-40,-80,-120]}
 export function seedArms(ctx,state,views,visibleJoints){
   if(state.engine!=='epic')return state
@@ -251,12 +255,16 @@ export function seedArms(ctx,state,views,visibleJoints){
     return n
   }
   const clamp=v=>Math.max(-180,Math.min(180,v))
-  const start=cost(state)
+  // Forward swing is nearly invisible from the front. Where the wrist is not
+  // seen either, nothing constrains it: prefer neutral for those arms.
+  const unseen=sides.filter(side=>!seen.has(15+armSides.indexOf(side)))
+  const swing=angles=>SWING_PRIOR*unseen.reduce((n,side)=>n+(angles['upperarm'+side]?.[2]??0)**2,0)
+  const start=cost(state)+swing(state.angles)
   let best=state,lowest=start
   const tryAngles=changes=>{
     const angles={...best.angles}
     for(const [id,values] of Object.entries(changes))angles[id]=values.map(clamp)
-    const candidate={...best,angles},loss=cost(candidate)
+    const candidate={...best,angles},loss=cost(candidate)+swing(angles)
     if(loss<lowest){best=candidate;lowest=loss}
   }
   for(const side of sides){

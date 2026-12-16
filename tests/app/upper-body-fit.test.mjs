@@ -122,3 +122,14 @@ for(const mirror of [true,false])test('hand raised to the chest ends IN FRONT of
   assert.notDeepEqual(state.angles.upperarm_l,state.angles.upperarm_r)
   assert.deepEqual(Object.keys(state.angles).filter(k=>!/^(head|upperarm_[lr]|lowerarm_[lr])$/.test(k)),[])
 })
+
+test('an arm whose wrist is out of frame is not swung forward (shoulders stay square)',async()=>{
+  const c=ctx(true),start=petite()
+  const detection=photo(model(chest))
+  detection.points[15].confidence=0   // the left wrist is out of frame, as in the operator photo
+  const view=createView(c,{angle:'Front',item},detection,false,'pose')
+  const {state}=await fitBody(c,start,[view],['pose'],async()=>{},{visibleJoints})
+  const swing=state.angles.upperarm_l?.[2]??0
+  assert.ok(Math.abs(swing)<15,'left upper arm swung '+swing+' deg')
+  assert.ok(ahead(start,state,'hand_r')>0)
+})
