@@ -6,6 +6,7 @@ import {planMatch} from './plan.js'
 import {headlessPair,withPhotoReference} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
 import {applyExpression} from './expression.js'
+import {scleraWhite,balance} from './skin.js'
 import {sampleHair,measureHair,pickHairStyle,epicStyleAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 
 const TOAST_MS=8000
@@ -96,6 +97,7 @@ function summary(run){
     else if(step.region==='appearance'){
       const fitted=Object.keys(applied.info).filter(k=>applied.info[k].changed)
       parts.push('Appearance'+(fitted.length?' · '+fitted.join(', '):' unchanged'))
+      if(applied.white)parts.push('White balance ×'+applied.white.map(g=>g.toFixed(2)).join('/'))
       if(applied.browsHidden)parts.push('Brows skipped · '+Math.round(100*applied.browsHidden)+'% hidden by hair')
     }else if(step.region==='hair'){
       const {color,style,measure,why,colorWhy}=applied
@@ -174,10 +176,12 @@ export async function matchImage(ctx,file,deps=defaults){
             // board's front slot; give them the photo's own on a working copy.
             const cover=found.hair?.data?browCover(found.hair,found.face.points):null
             const hidden=cover?.some(c=>c>=BROW_HIDDEN)?Math.max(...cover):null
-            const data=hidden?{...found.face,browsHidden:true}:found.face
+            // White-balance the face photo on the sclera before skin sampling.
+            const white=found.face.photo?.data?scleraWhite(found.face.photo,found.face.points):null
+            const data={...found.face,...(white?{photo:balance(found.face.photo,white.gains)}:{}),...(hidden?{browsHidden:true}:{})}
             const fit=await deps.appearance(ctx,withPhotoReference(state,pair),pair,data,step.mode,watch.progress)
             if(stopped())return {cancelled:true}
-            done(step,{...fit,browsHidden:hidden})
+            done(step,{...fit,browsHidden:hidden,white:white?.gains??null})
             continue
           }
           const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
