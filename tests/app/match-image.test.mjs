@@ -6,6 +6,8 @@ import {headlessPair} from '../../src/app/match-image/pair.js'
 import {viewportPhotoDrop,isImageFile} from '../../src/app/match-image/drop.js'
 import {applyAlign} from '../../src/app/auto-align/apply.js'
 import {observedKeys,coversLimbs} from '../../src/app/auto-align/visible.js'
+import {planMatch} from '../../src/app/match-image/plan.js'
+import {classify} from '../../src/app/match-image/classify.js'
 import {pose,face,fullBodyFace,scene} from './fixtures/match-image.mjs'
 
 globalThis.window??=new EventTarget()
@@ -278,4 +280,23 @@ test('head tilt from the photo is applied as head pose in the same single edit, 
   assert.equal(log.edits.length,1)
   assert.deepEqual(ctx.s.angles,{head:[0,8,6],upperarm_l:[5,0,0]})
   assert.match(log.toasts[0][0],/^Close-up · Head · tilt 8° · Face · 1 control/)
+})
+
+test('detected hands go to the body fit only; the plan lets the arms turn the wrists',async()=>{
+  const {ctx}=editor()
+  const hands=[{side:'r',score:.99,points:Array.from({length:21},()=>({x:0,y:0,z:0}))}]
+  const found={pose:pose(),face:face({height:.3,cy:.3}),hands}
+  const {deps:d,calls}=deps(found,(base,pair)=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}))
+  const seen=[]
+  const compute=d.compute
+  d.compute=async(ctx,pairs,isFace,scope,options)=>{seen.push([isFace,scope,options.hands]);return compute(ctx,pairs,isFace,scope,options)}
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.deepEqual(seen.map(([f,s,h])=>[f,s,h===hands]),[[false,'both',true],[true,'face',false]])
+  const p=planMatch(classify(found))
+  assert.ok(p.allowedPaths.includes('angles.hand_r')&&p.allowedPaths.includes('angles.hand_l'))
+  // No hands detected: none passed.
+  const {ctx:c2}=editor(),{deps:d2}=deps({...found,hands:[]},(base,pair)=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}))
+  const seen2=[];const c=d2.compute;d2.compute=async(...a)=>{seen2.push(a[4].hands);return c(...a)}
+  await matchImage(c2,{name:'p.jpg',type:'image/jpeg'},d2)
+  assert.equal(seen2[0],undefined)
 })

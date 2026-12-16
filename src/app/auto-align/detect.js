@@ -1,5 +1,5 @@
 import {modelBytes} from '../package-install.js'
-import {FaceLandmarker,PoseLandmarker,ImageSegmenter} from '@mediapipe/tasks-vision'
+import {FaceLandmarker,PoseLandmarker,ImageSegmenter,HandLandmarker} from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
 
@@ -123,4 +123,27 @@ export async function segmentHair(image){
     for(let i=0;i<values.length;i++)data[i]=values[i]>.5?1:0
     return {width:mask.width,height:mask.height,data}
   }finally{result.close?.()}
+}
+
+// Hand landmarks for the viewport photo match (package 'hand'): up to two
+// hands with the subject's side ('l'/'r', from MediaPipe handedness, which
+// names the subject's hands), a score and 21 points in detect()'s frame.
+let handModel
+export async function detectHands(image){
+  handModel??=modelBytes('hand').then(modelAssetBuffer=>HandLandmarker.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
+    baseOptions:{modelAssetBuffer,delegate:'CPU'},runningMode:'IMAGE',numHands:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5
+  })).catch(e=>{handModel=null;throw e})
+  const model=await handModel
+  await image.decode?.()
+  const w0=image.naturalWidth||image.width,h0=image.naturalHeight||image.height
+  const scale=Math.min(1,1280/Math.max(w0,h0)),ratio=w0/h0
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(w0*scale));canvas.height=Math.max(1,Math.round(h0*scale))
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
+  const result=model.detect(canvas)
+  return result.landmarks.map((points,i)=>{
+    const label=result.handednesses?.[i]?.[0]
+    return {side:label?.categoryName==='Left'?'l':'r',score:label?.score??0,
+      points:points.map(({x,y,z})=>({x:(x-.5)*ratio,y:.5-y,z}))}
+  })
 }

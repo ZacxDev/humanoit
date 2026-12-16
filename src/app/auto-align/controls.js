@@ -117,6 +117,23 @@ export function torsoFront(m){
   }
   return y=>bands.get(Math.round(y/.05))
 }
+// A detected hand over the torso rests on it: its knuckles may not float
+// more than REST in front of the surface (0.05 m; the knuckle joints sit
+// about 1-2 cm inside the back of the hand).
+export const REST=.05
+// A hand on the chest reaches the shoulder side: wider than the torso band.
+export const REST_WIDTH=.25
+export function handRest(ctx,m,front,sides){
+  const out=[]
+  for(const side of sides)for(const name of ['index_01','pinky_01','middle_03']){
+    const j=3*ctx.body.jointNames.indexOf(name+side)
+    if(j<0)continue
+    const x=m.joints[j],y=m.joints[j+1],z=m.joints[j+2],f=front(y)
+    out.push(f==null||Math.abs(x)>=REST_WIDTH?0:Math.max(0,z-f-REST)*400)
+  }
+  return out
+}
+
 // Residuals for hands behind the torso surface while inside its width.
 export function handDepth(ctx,m,front,sides,margin=.03){
   const out=[]
@@ -135,6 +152,8 @@ export function poseControls(ctx,state,views,support,visibleJoints){
   // Mirrored edits suit hand posing; a photo's two arms differ.
   const photo=!!visibleJoints
   const mirror=epic&&ctx.poseMirror&&!photo
+  // Sides with detected hand knuckles (photo match).
+  const handed=new Set(views.flatMap(v=>v.marks.filter(m=>m.hand).map(m=>'_'+m.hand)))
   // Unobserved depth can trade against projected limb length. Penalize
   // introducing a depth difference between ankles in a standing pose.
   const names=ctx.body.jointNames
@@ -184,6 +203,8 @@ export function poseControls(ctx,state,views,support,visibleJoints){
       const has=k=>seen.has(k+i)||mirror&&seen.has(k+1)
       if(has(13))add('upperarm'+suffix,95,photo&&photoArmRanges.upperarm)
       if(has(15)&&has(13))add('lowerarm'+suffix,80,photo&&photoArmRanges.lowerarm)
+      // A detected hand (knuckle rows) also turns the wrist.
+      if(photo&&handed.has(suffix)&&has(15))add('hand'+suffix,70)
       if(has(25))add('thigh'+suffix,55)
       if(has(27)&&has(25)){
         add('calf'+suffix,55)
@@ -198,9 +219,11 @@ export function poseControls(ctx,state,views,support,visibleJoints){
     params.push({...param,set:(a,d)=>a[id]=param.value(d)})
   }
   const fitted=photo&&epic?armSides.filter((_,i)=>seen.has(13+i)):[]
+  const resting=fitted.filter(side=>handed.has(side))
   const front=fitted.length?torsoFront(ctx.fitIdentity(false,state)):null
   return {params,probe:2,penalty:.025,iterations:7,quantum:epic?.1:1,
-    prior:m=>[...standing?[(stride(m)-initialStride)*65]:[],...front?handDepth(ctx,m,front,fitted):[]],
+    prior:m=>[...standing?[(stride(m)-initialStride)*65]:[],...front?handDepth(ctx,m,front,fitted):[],
+      ...front&&resting.length?handRest(ctx,m,front,resting):[]],
     change(x){
       const angles={...state.angles}
       x.forEach((d,i)=>{if(d)params[i].set(angles,d)})
@@ -240,18 +263,22 @@ export function seedPose(ctx,state,views){
 // wrist is not visible (40 deg costs about 100, a few percent of a typical
 // starting residual).
 export const SWING_PRIOR=.06
-export const armSeeds={lower:[30,50,70,85],swing:[-40,-20,0,15],twist:[-60,-30,0,30,60],flex:[0,-40,-80,-120]}
+export const armSeeds={lower:[30,50,70,85],swing:[-40,-20,0,15],twist:[-60,-30,0,30,60],flex:[0,-40,-80,-120,-140],
+  // Wrist turn (hand axis 2), tried only for an arm with a detected hand.
+  hand:[-40,0,40]}
 export function seedArms(ctx,state,views,visibleJoints){
   if(state.engine!=='epic')return state
   const seen=observedKeys(views,visibleJoints)
   const sides=armSides.filter((_,i)=>seen.has(13+i))
   if(!sides.length)return state
   const front=torsoFront(ctx.fitIdentity(false,state))
+  const handed=sides.filter(side=>views.some(v=>v.marks.some(m=>'_'+m.hand===side)))
   const cost=s=>{
     const m=ctx.fitIdentity(false,s)
     let n=0
     for(const v of views)for(const r of v.measure(m,'pose').residual)n+=r*r
     for(const r of handDepth(ctx,m,front,sides))n+=r*r
+    for(const r of handRest(ctx,m,front,handed))n+=r*r
     return n
   }
   const clamp=v=>Math.max(-180,Math.min(180,v))
@@ -273,8 +300,10 @@ export function seedArms(ctx,state,views,visibleJoints){
     for(const a of armSeeds.lower)for(const b of armSeeds.swing)tryAngles({[upper]:[u0[0],u0[1]+a,b]})
     if(seen.has(15+armSides.indexOf(side))){
       const [,u1,u2]=best.angles[upper]??u0
-      for(const t of armSeeds.twist)for(const f of armSeeds.flex)
-        tryAngles({[upper]:[u0[0]+t,u1,u2],[lower]:[l0[0],l0[1],l0[2]+f]})
+      const hand='hand'+side,h0=state.angles[hand]??[0,0,0]
+      const turns=handed.includes(side)?armSeeds.hand:[0]
+      for(const t of armSeeds.twist)for(const f of armSeeds.flex)for(const r of turns)
+        tryAngles({[upper]:[u0[0]+t,u1,u2],[lower]:[l0[0],l0[1],l0[2]+f],...(r?{[hand]:[h0[0],h0[1],h0[2]+r]}:{})})
     }
     const u=best.angles[upper]??u0
     for(const da of [-15,0,15])for(const db of [-15,0,15])tryAngles({[upper]:[u[0],u[1]+da,Math.min(20,u[2]+db)]})

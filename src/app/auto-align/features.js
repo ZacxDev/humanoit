@@ -38,7 +38,12 @@ const bones=[
   [11,'upperarm','uparm'],[13,'lowerarm','lowarm'],[15,'hand','wrist'],
   [23,'thigh','upleg'],[25,'calf','lowleg'],[27,'foot','foot']
 ]
-function jointMarks(body,angle,{points},scope,model,sideSelection){
+export const HAND_MIN=.8
+// MediaPipe hand landmark → Epic joint at the same point: knuckles (MCP) and
+// the last finger joints (DIP), which say which way the fingers point.
+export const handKnuckles=[[5,'index_01'],[9,'middle_01'],[17,'pinky_01'],[7,'index_03'],[11,'middle_03'],[19,'pinky_03']]
+export function jointMarks(body,angle,detection,scope,model,sideSelection){
+  const {points}=detection
   const rows=[]
   // A back-view detector can label the shoulders as if facing the lens.
   const swap=angle!=='Side'&&(points[11].x<points[12].x)!==(angle==='Back')
@@ -56,6 +61,25 @@ function jointMarks(body,angle,{points},scope,model,sideSelection){
     add(0,17088,.85)
     add(2,4050,.45)
     if(angle==='Front')add(5,body.head.mirrorVertex(4050),.45)
+  }
+  // Photo match: a confident hand detection replaces the pose wrist and adds
+  // the index, middle and pinky knuckles, so the fit turns the hand too.
+  if(detection.hands&&scope!=='feet'&&scope!=='hands'&&body.engine==='epic'){
+    for(const hand of detection.hands){
+      if(!(hand.score>=HAND_MIN))continue
+      const side=hand.side,key=side==='l'?15:16
+      const wrist=rows.find(r=>r.key===key)
+      const at=i=>({x:hand.points[i].x,y:hand.points[i].y,confidence:hand.score})
+      if(wrist)wrist.photo=at(0)
+      else{
+        const id=body.jointNames.indexOf('hand_'+side)
+        if(id>=0)rows.push({id,key,photo:at(0),weight:hand.score})
+      }
+      for(const [i,name] of handKnuckles){
+        const id=body.jointNames.indexOf(name+'_'+side)
+        if(id>=0)rows.push({id,key:'hand'+i+side,hand:side,photo:at(i),weight:hand.score})
+      }
+    }
   }
   if(scope==='feet'||scope==='hands'){
     const hands=scope==='hands'
@@ -178,7 +202,8 @@ export function createView(ctx,pair,detection,portrait,scope,{mouthAware=false}=
       }}
   }
   // Outstretched arms should drive the pose, not shrink the photo.
-  const align=rows=>register(face?rows:rows.filter(r=>!r.origin).map(r=>
+  // Hand knuckles pose the hand; they do not register the photo.
+  const align=rows=>register(face?rows:rows.filter(r=>!r.origin&&!r.hand).map(r=>
     r.key>=13&&r.key<=16?{...r,weight:r.weight*.08}:r),portrait)
   function projected(m,point){
     const xy=new Float32Array(2*m.positions.length/3)

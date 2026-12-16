@@ -16,7 +16,7 @@ export {applyAlign}
 // Detect and fit without committing. `base` lets callers chain several
 // fits on one detached state; `progress` is the caller's cancellable
 // reporter. Returns the outcome plus the views and results for the summary.
-export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJoints,mouthAware=false}={}){
+export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJoints,mouthAware=false,hands}={}){
   const original=ctx.s
   const inspect=scope==='outline'
   if(inspect)scope='glutes'
@@ -51,6 +51,8 @@ export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJo
         }
         if(facial&&pair.angle==='Back')continue
         const data=facial&&!face?await detectHead(image,pair.item().flip):await detect(image,face,pair.item().flip)
+        // Photo match: hand landmarks found on the same (unflipped) photo.
+        if(hands&&!face&&!pair.item().flip)data.hands=hands
         if(!face&&pair.angle==='Side'&&['both','pose','body'].includes(scope)&&ctx.body.head&&data.inside){
           // The optional crop comes from the body photo, never the portrait board.
           const crop=await detectHead(image,pair.item().flip,data).catch(()=>null)
