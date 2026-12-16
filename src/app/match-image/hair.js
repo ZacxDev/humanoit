@@ -117,27 +117,96 @@ export function measureHair(mask,points,pose){
   }
 }
 
-// Closest available style: nearest length, then fringe when both are known.
-// styles: [{id, name, length, fringe (true|false|null)}].
+// Length class from how far the lowest hair reaches below the chin, in face
+// heights. shoulder: the shoulder line in the same unit, when known.
+export function lengthClass(belowChin,shoulder){
+  return belowChin<.1?'short':belowChin>=(shoulder??1)?'long':'medium'
+}
+
+// ---- Groom attributes from strand data (not from names) ----
+// Strands are portrait-local metres, Y up, +Z forward, 24 stations a curve
+// (the layout of packaged MetaHuman cuts and strand-only .hair wigs). The
+// face is placed in that frame from two model points: the nominal portrait
+// chin (hair-studio/key.js: 1490 mm) and the eye centre (portrait/eyes.js:
+// 1.6 m + 9.83 mm). The MediaPipe proportions below put the photo's own
+// measuring box on the model: eye line at 0.677 and brow top at 0.848 of
+// chin -> landmark 10, brow span 0.696 of that height, shoulders 0.35 below
+// the chin (measured on two real photos: 0.677/0.678, 0.847/0.850,
+// 0.696/0.697, 0.36/0.35). The resulting top of the box, 1.667 m, sits on
+// the scalp hairline at the front (portrait/scalp.js hairline(0): 1.666 m).
+export const PORTRAIT_CHIN=1.49,PORTRAIT_EYE=1.6098
+export const EYE_AT=.677,BROW_AT=.848,BROW_SPAN=.696,SHOULDER_BELOW=.35
+const FACE_H=(PORTRAIT_EYE-PORTRAIT_CHIN)/EYE_AT
+// Fraction of strands allowed below the "lowest" hair: ignores strays.
+export const LOW_TIP=.02
+// Share of the brow span measured for a groom's fringe (centred).
+export const FOREHEAD_CENTRE=.5
+// Scalp ellipsoid of the built-in cuts (hair-studio/curves.js support()).
+const skinZ=(x,y)=>.01+.105*Math.sqrt(Math.max(0,1-(x/.09)**2-((y-1.61)/.111)**2))
+const STATIONS=24,STRIDE=72,CELL=.002,SKIN_GAP=.004
+
+export function groomAttributes(fibers){
+  const n=Math.floor(fibers.length/STRIDE)
+  if(!n)return null
+  const tips=new Float32Array(n)
+  for(let i=0;i<n;i++)tips[i]=fibers[i*STRIDE+STRIDE-2]
+  tips.sort()
+  const lowest=tips[Math.floor(LOW_TIP*(n-1))]
+  const belowChin=(PORTRAIT_CHIN-lowest)/FACE_H
+  // Forehead box as measureHair reads it on the photo (brow top to
+  // landmark 10), but only its central half across: hair hanging at the
+  // temples covers the outer brow ends without being bangs (Bob Straight:
+  // 0.449 over the full width, 0 in the centre). A cell is covered when a
+  // strand passes through it in front of the skin.
+  const y0=PORTRAIT_CHIN+BROW_AT*FACE_H,y1=PORTRAIT_CHIN+FACE_H,half=FOREHEAD_CENTRE*BROW_SPAN*FACE_H/2
+  const cols=Math.ceil(2*half/CELL),rows=Math.ceil((y1-y0)/CELL),hit=new Uint8Array(cols*rows)
+  for(let i=0;i<n;i++)for(let j=1;j<STATIONS;j++){
+    const a=i*STRIDE+3*(j-1),b=a+3
+    const steps=Math.max(1,Math.ceil(Math.hypot(fibers[b]-fibers[a],fibers[b+1]-fibers[a+1])/CELL))
+    for(let k=0;k<=steps;k++){
+      const t=k/steps,x=fibers[a]+(fibers[b]-fibers[a])*t,y=fibers[a+1]+(fibers[b+1]-fibers[a+1])*t
+      if(y<y0||y>=y1||x<-half||x>=half)continue
+      const z=fibers[a+2]+(fibers[b+2]-fibers[a+2])*t
+      if(z>0&&z>=skinZ(x,y)-SKIN_GAP)hit[Math.floor((y-y0)/CELL)*cols+Math.floor((x+half)/CELL)]=1
+    }
+  }
+  const fringe=hit.reduce((s,v)=>s+v,0)/hit.length
+  return {length:lengthClass(belowChin,SHOULDER_BELOW),belowChin:+belowChin.toFixed(3),
+    fringe:fringe>=FRINGE,fringeCover:+fringe.toFixed(3)}
+}
+
+export const REACH_WEIGHT=.25,REACH_CAP=3
+// Closest style: nearest length class, then fringe, then the nearest reach
+// below the chin. styles: [{id, name, length, fringe (true|false|null),
+// belowChin?, installed?}]. Only installed styles are picked; a better
+// match that needs a download is returned as `download` (never applied).
 export function pickHairStyle(measure,styles){
   if(!measure?.confident||!styles?.length)return null
   const want=LENGTHS.indexOf(measure.length),fringe=measure.fringe>=FRINGE
-  let best=null
-  for(const style of styles){
+  const rate=style=>{
     const off=Math.abs(LENGTHS.indexOf(style.length)-want)
     const miss=style.fringe==null?.5:style.fringe===fringe?0:1
-    const score=off*2+miss
-    if(!best||score<best.score)best={style,score,exact:off===0&&miss===0}
+    // Tie-break within the same length and fringe: face heights between
+    // the photo's reach below the chin and the style's. Capped so it never
+    // outweighs a fringe miss (1). Hair cut off by the image bottom is at
+    // least that long, so only a shorter style is off.
+    let reach=0
+    if(Number.isFinite(style.belowChin)&&Number.isFinite(measure.belowChin)){
+      const d=measure.belowChin-style.belowChin
+      reach=Math.min(REACH_CAP,measure.reachesBottom?Math.max(0,d):Math.abs(d))
+    }
+    return {style,score:off*2+miss+reach*REACH_WEIGHT,exact:off===0&&miss===0}
   }
-  return best&&{...best.style,exact:best.exact,
-    differs:[...LENGTHS.indexOf(best.style.length)!==want?['length']:[],...best.style.fringe!==fringe?['fringe']:[]]}
-}
-
-// Epic cut keys carry the length class: Hair_S_ short, Hair_M_ medium,
-// Hair_L_ long. Fringe is not encoded, so it is unknown (null).
-export function epicStyleAttributes(cut){
-  const m=/^Hair_([SML])_/.exec(cut)
-  return m?{length:{S:'short',M:'medium',L:'long'}[m[1]],fringe:null}:null
+  const best=list=>list.map(rate).reduce((a,b)=>!a||b.score<a.score?b:a,null)
+  const installed=styles.filter(s=>s.installed!==false)
+  const pick=best(installed),other=best(styles.filter(s=>s.installed===false))
+  const download=other&&(!pick||other.score<pick.score)?{id:other.style.id,name:other.style.name,exact:other.exact}:null
+  // Photo bangs and no installed style has any.
+  const noBangs=fringe&&!installed.some(s=>s.fringe===true)
+  // Nothing installed to apply: still report what could be downloaded.
+  if(!pick)return download?{download,noBangs}:null
+  return {...pick.style,exact:pick.exact,download,noBangs,
+    differs:[...LENGTHS.indexOf(pick.style.length)!==want?['length']:[],...pick.style.fringe!==fringe?['fringe']:[]]}
 }
 
 // ---- Brow occlusion ----

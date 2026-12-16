@@ -22,9 +22,12 @@ const names={head:'Head',torso:'Torso',arms:'Arms',legs:'Legs',feet:'Feet'}
 // subject's left), 1 = roll (+ lowers the subject's left eye: the eye line
 // turns by -angle), 2 = pitch. Photo yaw < 0 means the nose points to image
 // left, i.e. the subject's right. Below the dead band it is detector noise.
-// What the hair step may write (colour and, as the Hair panel does, a cut).
+// What the hair step may write: colour and, exactly as the Hair panel's
+// applyStyle does, a cut (look.hair/groom/showHair/head/shade) with its wig
+// as the project's groom attachment (set for a library pack, removed for a
+// built-in cut). No other attachment: face references stay untouched.
 // Blocked for every other step, even where 'look' is allowed.
-export const hairPaths=['look.hairColor','look.hair','look.groom','look.showHair','look.head']
+export const hairPaths=['look.hairColor','look.hair','look.groom','look.showHair','look.head','look.shade','attachments.groom']
 export const HEAD_DEADBAND=2,HEAD_LIMIT=30
 export function headPose(face){
   const clamp=v=>Math.max(-HEAD_LIMIT,Math.min(HEAD_LIMIT,v))

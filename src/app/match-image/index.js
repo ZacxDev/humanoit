@@ -7,7 +7,7 @@ import {headlessPair,withPhotoReference} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
 import {applyExpression} from './expression.js'
 import {scleraWhite,balance} from './skin.js'
-import {sampleHair,measureHair,pickHairStyle,epicStyleAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
+import {sampleHair,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 
 const TOAST_MS=8000
 
@@ -53,17 +53,64 @@ export const defaults={
   compute:async(...args)=>(await import('../auto-align/index.js')).computeAlign(...args),
   appearance:async(...args)=>(await import('../appearance/solve.js')).computeAppearance(...args),
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
-  // Installed MetaHuman cuts (no project attachment needed), with the
-  // length class their key encodes.
-  hairStyles:async()=>(await (await import('../../hair-studio/epic-grooms.js')).installedGrooms())
-    .map(({cut,name,id})=>({cut,name,id,...epicStyleAttributes(cut)})).filter(s=>s.length),
-  groomFor:async cut=>{
-    const {prepareEpicGroom}=await import('../../hair-studio/epic-grooms.js')
-    const {settings}=await import('../../hair-studio/curves.js')
-    await prepareEpicGroom(cut)
-    return settings(cut)
+  hairStyles:()=>hairStyles(),
+  groomFor,
+  // The studio renders a custom cut from its attached wig; ctx.edit does
+  // not load attachments, so attach it before the edit draws.
+  attachGroom:async(ctx,item)=>{
+    const studio=ctx.stage?.figure?.studio
+    if(!studio||!item||studio.assetId===item.id)return
+    const {getAsset}=await import('../storage.js')
+    studio.attach(item.id,await getAsset(item.id))
   },
   bodyHeight:ctx=>ctx.stage?.figure?.geometry?.boundingBox?.max.y
+}
+
+// Every style the Hair panel's library offers from packages: installed
+// MetaHuman cuts and library hair packs (installed or downloadable), with
+// length and fringe measured from their strands. A downloadable pack carries
+// its catalog traits and installed:false. A style that fails to load is left
+// out rather than failing the match.
+async function hairSources(){
+  const [{installedGrooms,prepareEpicGroom,epicGroom},{hairPackages,installed,readLibraryFile},{readStyle},{decodeAsset}]=
+    await Promise.all([import('../../hair-studio/epic-grooms.js'),import('../../content/character-library.js'),
+      import('../../hair-studio/bake.js'),import('../../hair-studio/import.js')])
+  return {installedGrooms,hairPackages,installed,
+    epicFibers:async cut=>{await prepareEpicGroom(cut);return epicGroom(cut).fibers},
+    // Strand-only wigs carry their curves; a mesh wig without them has none.
+    libraryFibers:async item=>{const {asset}=readStyle(await readLibraryFile(item.keys[1]));return asset?decodeAsset(asset).fibers:null}}
+}
+const measured=new Map()
+export async function hairStyles(sources){
+  const {installedGrooms,hairPackages,installed,epicFibers,libraryFibers}=sources??await hairSources()
+  const epic=(await installedGrooms()).map(async ({cut,name,id})=>({source:'epic',cut,name,id,...groomAttributes(await epicFibers(cut))}))
+  const library=hairPackages.map(async item=>{
+    const style={source:'library',name:item.title,id:'library:'+item.id}
+    if(!await installed(item))return {...style,installed:false,...item.traits}
+    const key=item.id+'@'+item.revision
+    if(!measured.has(key)){
+      const fibers=await libraryFibers(item)
+      measured.set(key,fibers?groomAttributes(fibers):item.traits)
+    }
+    return {...style,...measured.get(key)}
+  })
+  const rows=await Promise.allSettled([...epic,...library])
+  return rows.filter(r=>r.status==='fulfilled'&&r.value?.length).map(r=>r.value)
+}
+
+// The picked style's groom and attachment, read as the Library card does.
+async function groomFor(style){
+  if(style.source==='library'){
+    const [{hairPackages},{libraryHairstyle},{validateGroom}]=await Promise.all([import('../../content/character-library.js'),
+      import('../../hair-studio/library.js'),import('../../hair-studio/curves.js')])
+    const pack=hairPackages.find(item=>'library:'+item.id===style.id)
+    const {groom,item}=await libraryHairstyle(pack)
+    validateGroom(groom,!!item)
+    return {groom,item}
+  }
+  const [{prepareEpicGroom},{settings}]=await Promise.all([import('../../hair-studio/epic-grooms.js'),import('../../hair-studio/curves.js')])
+  await prepareEpicGroom(style.cut)
+  return {groom:settings(style.cut),item:null}
 }
 
 // Replays one applied step onto a state. The guard diffs exactly this.
@@ -78,9 +125,14 @@ function applyStep(s,{step,applied}){
   if(step.region==='hair'){
     const {color,style}=applied
     if(color)s.look.hairColor=color
-    // As the Hair panel applies a library cut (hair-studio/library.js applyStyle).
-    if(style)Object.assign(s.look,{hair:'studio',groom:{...structuredClone(style.groom),title:style.name,libraryId:style.id,recentId:''},
-      showHair:true,head:'none',shade:'studio'})
+    // As the Hair panel applies a library cut (hair-studio/library.js applyStyle),
+    // with the sampled colour instead of the style's own.
+    if(style){
+      Object.assign(s.look,{hair:'studio',groom:{...structuredClone(style.groom),title:style.name,libraryId:style.id,recentId:''},
+        showHair:true,head:'none',shade:'studio'})
+      if(style.item)s.attachments.groom=structuredClone(style.item)
+      else delete s.attachments.groom
+    }
     return s
   }
   return applyAlign(s,applied)
@@ -105,7 +157,10 @@ function summary(run){
       const {color,style,measure,why,colorWhy}=applied
       if(style){
         const traits=[measure.length,measure.fringe>=FRINGE?'fringe':null].filter(Boolean).join(', ')
-        parts.push('Hairstyle · '+style.name+(style.exact?'':' (closest available; photo: '+traits+')'))
+        const notes=[...style.exact?[]:['closest available; photo: '+traits],
+          ...style.noBangs?['no installed style has bangs']:[],
+          ...style.download?['better match: '+style.download.name+' · download it in Settings → Packages']:[]]
+        parts.push('Hairstyle · '+style.name+(notes.length?' ('+notes.join('; ')+')':''))
       }else if(why)parts.push('Hairstyle skipped · '+why.replace(/^hairstyle: /,''))
       parts.push(color?'Hair colour '+color:'Hair colour skipped · '+colorWhy)
     }
@@ -154,11 +209,12 @@ export async function matchImage(ctx,file,deps=defaults){
             const hair=sampleHair(deps.pixels(photo.image),found.face.points,{inside:found.pose?.inside})
             const color=hair?.uniform?hair.color:null
             const measure=found.hair?.data?measureHair(found.hair,found.face.points,found.pose?.points):null
-            const pick=measure?pickHairStyle(measure,await deps.hairStyles()):null
-            const style=pick&&{...pick,groom:await deps.groomFor(pick.cut)}
+            const pick=measure?.confident?pickHairStyle(measure,await deps.hairStyles()):null
+            const style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
             if(stopped())return {cancelled:true}
             const why=found.hair?.error?'hairstyle: hair model unavailable':!found.hair?'hairstyle: no hair mask':
-              !measure?.confident?'hairstyle: too little hair in view':!pick?'hairstyle: no installed style':null
+              !measure?.confident?'hairstyle: too little hair in view':!style?'hairstyle: no installed style'+
+              (pick?.download?' · '+pick.download.name+' matches · download it in Settings → Packages':''):null
             if(color||style)done(step,{color,style,measure,why,colorWhy:color?null:hair?'mixed colours around the head':'too little hair in view'})
             else steps.push({step,skipped:(hair?'mixed colours around the head':'too little hair in view')+(why?' · '+why:'')})
             continue
@@ -220,11 +276,21 @@ export async function matchImage(ctx,file,deps=defaults){
   if(run.changed.length){
     const applied=run.steps.filter(s=>s.applied!==undefined)
     const body=applied.some(({step,applied:a})=>step.region==='body'&&a.changed.some(r=>r.mode==='body'))
+    // A library cut's wig must be on the studio before the edit draws it.
+    const groom=applied.find(({step,applied:a})=>step.region==='hair'&&a.style)?.applied.style
+    // Only when a wig is involved: a pack's, or an existing one being replaced.
+    const wig=!!(groom&&(groom.item||original.attachments?.groom))
+    const resync=()=>ctx.restoreAssets?.().catch(e=>ctx.error?.(e))
+    if(groom?.item)await deps.attachGroom(ctx,groom.item)
+    if(ctx.s!==original){if(wig)await resync();return}
     let committed=false
     ctx.edit(s=>{
       for(const item of applied)applyStep(s,item)
       committed=true
     },'commit',{measure:body,resetFit:true,panel:true})
+    // Bring the studio's wig back in line with whatever state now stands
+    // (a removed attachment, or the old one after a reverted edit).
+    if(wig)await resync()
     // A rigged character's identity guard reverts by replacing ctx.s.
     if(!committed||ctx.s!==original)return
   }
