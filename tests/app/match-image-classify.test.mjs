@@ -90,7 +90,7 @@ test('boundary: close-up at 0.25 of image height (0.29 yes, 0.21 no)',()=>{
 test('boundary: face yaw bands 20° and 55°, with the profile side',()=>{
   const band=yaw=>{const f=classify({face:face({yaw})}).face;return [f.band,f.side]}
   assert.deepEqual(band(15),['front',null])
-  assert.deepEqual(band(25),['three-quarter',null])
+  assert.deepEqual(band(23),['three-quarter',null])
   assert.deepEqual(band(-50),['three-quarter',null])
   assert.deepEqual(band(60),['profile','Right'])
   assert.deepEqual(band(-60),['profile','Left'])
@@ -107,14 +107,24 @@ test('boundary: Front needs nose ≥ 0.6 (0.66 Front, 0.54 ambiguous)',()=>{
   assert.equal(classify({pose:pose({conf:{0:.54}}),face:fullBodyFace()}).view.angle,'ambiguous')
 })
 
-test('boundary: Back needs nose and eyes < 0.4',()=>{
+test('Back: reversed shoulders and no face hit; pose nose/eye visibility is ignored',()=>{
   const back=conf=>classify({pose:pose({view:'back',conf})}).view.angle
-  assert.equal(back({0:.34,2:.34,5:.34}),'Back')
-  assert.equal(back({0:.46}),'ambiguous')
-  assert.equal(back({2:.46}),'ambiguous')
-  assert.equal(back({5:.46}),'ambiguous')
-  // A face hit vetoes Back even with a hidden nose.
+  // Real back views report nose/eyes near 0.99 (see the real-data fixture).
+  assert.equal(back({0:.99,2:.99,5:.99}),'Back')
+  assert.equal(back({0:.2,2:.2,5:.2}),'Back')
+  // A face hit vetoes Back.
   assert.equal(classify({pose:pose({view:'back'}),face:fullBodyFace()}).view.angle,'ambiguous')
+})
+
+test('yaw falls back to landmark geometry without a matrix, and a mirrored retry flips the matrix sign',()=>{
+  const band=f=>classify({face:f}).face
+  assert.deepEqual([band(face({yaw:15,matrix:false})).band,band(face({yaw:23,matrix:false})).band,band(face({yaw:-60,matrix:false})).side],
+    ['front','three-quarter','Left'])
+  // Matrix wins over the landmarks when both are present.
+  const both=face({yaw:30})
+  both.matrix=face({yaw:10}).matrix
+  assert.equal(band(both).band,'front')
+  assert.deepEqual([band(face({yaw:-60,retry:true})).side,band(face({yaw:60,retry:true})).side],['Left','Right'])
 })
 
 test('plan: face-only close-up fits face shape only',()=>{

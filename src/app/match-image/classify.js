@@ -10,7 +10,6 @@ export const FRONT_YAW=20        // degrees
 export const PROFILE_YAW=55      // degrees
 export const SIDE_WIDTH=.35      // |shoulder width / torso length|
 export const FRONT_NOSE=.6
-export const BACK_FACE=.4
 
 const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i)
 export const regionKeys={
@@ -33,11 +32,21 @@ function region(points,keys,minimum=1){
   return {confidence:+confidence.toFixed(3),status:status(confidence)}
 }
 
-// Yaw from the nose tip against the lateral face edges (234, 454). For a
-// head turned by θ the nose projects at d·sinθ and the edges at ±r·cosθ, so
-// offset/half-width ≈ tanθ with d≈r. Sign: negative means the nose points to
-// image left, i.e. the subject's left side faces the camera.
-export function faceYaw(points){
+// Head yaw in degrees. Negative: the nose points to image left, i.e. the
+// subject's left side faces the camera.
+// Primary: MediaPipe's facial transformation matrix (column-major 4x4),
+// yaw = atan2(R02, R22). A mirrored retry detected on a flipped canvas, so its
+// sign is reversed. Fallback without a matrix: the nose tip against the
+// lateral face edges (234, 454), atan(offset / half-width). Measured on real
+// photos the fallback reads high: the Mona Lisa crop gives 23.4° against the
+// matrix's 14.5°, David 49.8° against 46.2°.
+export function faceYaw(face){
+  const m=face?.matrix
+  if(m?.length===16){
+    const yaw=Math.atan2(m[8],m[10])*180/Math.PI*(face.retry?-1:1)
+    return +yaw.toFixed(1)
+  }
+  const points=face?.points??[]
   const nose=points[1],a=points[234],b=points[454]
   if(!nose||!a||!b)return null
   const mid=(a.x+b.x)/2,half=Math.abs(b.x-a.x)/2
@@ -49,7 +58,7 @@ function faceInfo(face){
   const points=face?.points
   if(!points?.length)return null
   const seen=points.filter(p=>p.confidence>0).length/points.length
-  const yaw=faceYaw(points)
+  const yaw=faceYaw(face)
   if(yaw==null)return null
   const turn=Math.abs(yaw)
   const band=turn<FRONT_YAW?'front':turn>PROFILE_YAW?'profile':'three-quarter'
@@ -60,7 +69,9 @@ function faceInfo(face){
 const mean=ps=>({x:ps.reduce((n,p)=>n+p.x,0)/ps.length,y:ps.reduce((n,p)=>n+p.y,0)/ps.length})
 
 // Pose often mirrors a back view as a front one, so the shoulder order is
-// trusted only when the face evidence agrees with it.
+// trusted only when the face evidence agrees with it. The face detector is
+// that evidence; the pose model's nose/eye visibility is not: on a real back
+// view (back-8 fixture) it reported nose 0.993 and eyes 0.994.
 function bodyView(points,torso,face){
   if(!points||torso.status!=='apply')return null
   const vis=k=>points[k].confidence>=VISIBLE
@@ -71,9 +82,8 @@ function bodyView(points,torso,face){
   if(!(length>0))return {angle:'ambiguous',confidence:.5,width:null}
   const width=+((points[11].x-points[12].x)/length).toFixed(3)
   if(Math.abs(width)<SIDE_WIDTH)return {angle:'Side',confidence:.9,width}
-  const nose=points[0].confidence,eyes=Math.max(points[2].confidence,points[5].confidence)
-  if(width>0&&face&&nose>=FRONT_NOSE)return {angle:'Front',confidence:.9,width}
-  if(width<0&&!face&&nose<BACK_FACE&&eyes<BACK_FACE)return {angle:'Back',confidence:.9,width}
+  if(width>0&&face&&points[0].confidence>=FRONT_NOSE)return {angle:'Front',confidence:.9,width}
+  if(width<0&&!face)return {angle:'Back',confidence:.9,width}
   return {angle:'ambiguous',confidence:.5,width}
 }
 

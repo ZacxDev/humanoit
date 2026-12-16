@@ -32,7 +32,9 @@ export function pose({view='front',width,confidence=.9,regions={},conf={}}={}){
 // A head of radius r turned by `yaw` degrees: the nose tip (depth r)
 // projects at r·sin(yaw), the lateral edges 234/454 at ∓r·cos(yaw).
 // Negative yaw turns the nose to image left. height spans 10 → 152.
-export function face({yaw=0,height=.6,cx=0,cy=0}={}){
+// `matrix` adds MediaPipe's facial transformation matrix for a pure yaw
+// (column-major, R02 = sin, R22 = cos); a mirrored retry reverses its sign.
+export function face({yaw=0,height=.6,cx=0,cy=0,matrix=true,retry=false}={}){
   const t=yaw*Math.PI/180,r=height*.45
   const points=Array.from({length:478},(_,i)=>({
     x:cx+r*.6*Math.cos(i*2.399)*((i%7)/7),y:cy+height*.4*Math.sin(i*2.399)*((i%5)/5),confidence:1
@@ -42,7 +44,8 @@ export function face({yaw=0,height=.6,cx=0,cy=0}={}){
   points[454]={x:cx+r*Math.cos(t),y:cy,confidence:1}
   points[10]={x:cx,y:cy+height/2,confidence:1}
   points[152]={x:cx,y:cy-height/2,confidence:1}
-  return {points,ratio:.75}
+  const m=retry?-t:t
+  return {points,ratio:.75,retry,...(matrix?{matrix:[Math.cos(m),0,-Math.sin(m),0,0,1,0,0,Math.sin(m),0,Math.cos(m),0,0,0,0,1]}:{})}
 }
 
 // A small face in a full-length photo: the head box is ~8% of the image.
