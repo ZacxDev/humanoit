@@ -8,12 +8,15 @@ import {createView} from './features.js'
 import {faceControls,extremityControls} from './controls.js'
 import {solve} from './solve.js'
 import {isRigged} from '../../rig/schema.js'
+import {applyAlign,fitLabels} from './apply.js'
+import {cancellable} from './progress.js'
 
-const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
-export async function autoAlign(ctx,pairs,face,scope,onOutline){
-  if(ctx.loading||ctx.pending)return
-  if(ctx.motion.active)return ctx.notify('Stop motion playback before fitting a still pose.',true)
-  if(!pairs.length)return ctx.notify('Add a reference first.')
+export {applyAlign}
+
+// Detect and fit without committing. `base` lets callers chain several
+// fits on one detached state; `progress` is the caller's cancellable
+// reporter. Returns the outcome plus the views and results for the summary.
+export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJoints}={}){
   const original=ctx.s
   const inspect=scope==='outline'
   if(inspect)scope='glutes'
@@ -25,27 +28,16 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
   async function refine(state,placements,info,valid){
     if(!irises)return state
     const front=views.find(v=>v.angle==='Front')
-    const camera=placements.find(([key])=>key===front.key)?.[1].camera??state.attachments[front.key].camera
+    // The pair's own entry: a transient photo is never in state.attachments.
+    const camera=placements.find(([key])=>key===front.key)?.[1].camera??pairs.find(p=>p.key===front.key).item().camera
     const fit=await fitIris(ctx,state,irises,camera,valid,progress)
     if(!fit)return state
     info.iris=fit.result
     info.changed++
     return fit.state
   }
-  let cancel=false,last=0
-  function escape(e){
-    if(e.key==='Escape'){e.stopImmediatePropagation();cancel=true}
-  }
-  async function progress(text,force=false){
-    if(force||performance.now()-last>75){
-      ctx.dom.busy.textContent=text+' · Esc to cancel'
-      await pause()
-      last=performance.now()
-    }
-    if(cancel||ctx.s!==original)throw new DOMException('Cancelled','AbortError')
-  }
-  const outcome=await ctx.task('Detecting landmarks…',async()=>{
-    window.addEventListener('keydown',escape,true)
+  const run={views,results,skip,scope,facial,local,locked}
+  run.outcome=await (async()=>{
     let touched=false
     try{
       for(const pair of pairs){
@@ -77,7 +69,7 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
         for(const v of views)v.calibrate(ctx.model)
         return {inspect:true}
       }
-      let state=ctx.snapshot()
+      let state=base??ctx.snapshot()
       const modes=scope==='photo'?[]:local?[scope]:facial?locked?[]:['face']:
         ['pose','body'].filter(k=>(scope==='both'||scope===k)&&(k==='pose'||!ctx.fixed&&!locked))
       touched=true
@@ -99,7 +91,7 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
         return {state:fit.state,placements:[]}
       }
       if(full){
-        const fit=await fitBody(ctx,state,views,modes,progress)
+        const fit=await fitBody(ctx,state,views,modes,progress,{visibleJoints})
         state=fit.state
         results.push(...fit.results)
       }else for(const mode of modes){
@@ -124,36 +116,42 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
       if(e.name==='AbortError')return {error:'Auto Align cancelled.'}
       throw e
     }finally{
-      window.removeEventListener('keydown',escape,true)
       // Candidate evaluations share the live rig's mutable buffers.
       if(touched)ctx.draw()
     }
+  })()
+  if(run.outcome?.state)Object.assign(run.outcome,{changed:results.filter(r=>r.changed),local})
+  return run
+}
+
+export async function autoAlign(ctx,pairs,face,scope,onOutline){
+  if(ctx.loading||ctx.pending)return
+  if(ctx.motion.active)return ctx.notify('Stop motion playback before fitting a still pose.',true)
+  if(!pairs.length)return ctx.notify('Add a reference first.')
+  const original=ctx.s
+  const watch=cancellable(ctx,original)
+  const run=await ctx.task('Detecting landmarks…',async()=>{
+    watch.start()
+    try{return await computeAlign(ctx,pairs,face,scope,{progress:watch.progress})}
+    finally{watch.stop()}
   })
+  const outcome=run?.outcome
   if(!outcome||original!==ctx.s)return
+  const {views,results,skip,facial,locked}=run
+  scope=run.scope
   if(outcome.unchanged){ctx.notify(outcome.unchanged);return}
   if(outcome.error){ctx.notify(outcome.error,true);return}
   if(outcome.inspect){
     onOutline?.(views,results,skip)
     return {inspected:true}
   }
-  const changed=results.filter(r=>r.changed)
+  const {changed,placements}=outcome
   const body=changed.some(r=>r.mode==='body')
-  const {state,placements}=outcome
   const placementChanged=placements.some(([key,placement])=>
     Object.entries(placement).some(([field,value])=>original.attachments[key][field]!==value))
   let applied=false
   ctx.edit(s=>{
-    for(const [key,placement] of placements)Object.assign(s.attachments[key],placement)
-    for(const {mode,pitch} of changed){
-      if(mode==='face'){
-        s.head=state.head
-        if(pitch!=null)s.angles=state.angles
-      }
-      if(mode==='body'){s.targets=state.targets;if(state.fitTargets)s.fitTargets=state.fitTargets}
-      if(mode==='glutes'||mode==='profile')s.detail=state.detail
-      if(mode==='neck'){s.angles=state.angles;s.detail=state.detail}
-      if(mode==='pose'||local){s.pose=state.pose;s.angles=state.angles}
-    }
+    applyAlign(s,outcome)
     applied=true
   },'commit',{measure:body,resetFit:true,panel:true})
   if(!applied||original!==ctx.s)return
@@ -161,7 +159,7 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
     const pair=pairs.find(p=>p.key===view.key)
     pair.matches=correspondences(view,pair.item(),face||facial)
   }
-  const labels={profile:'Contours',glutes:'Glutes',neck:'Neck & shoulders',pose:'Pose',body:'Body',face:'Face',hands:'Wrists',feet:'Ankles'}
+  const labels=fitLabels
   const detail=(changed.some(r=>r.mode==='neck')?changed:results).map(({mode,changed})=>labels[mode]+(changed?
     ' · '+changed+(changed===1?' control':' controls'):' unchanged'))
   for(const result of changed)if(result.mode==='face'){

@@ -2,6 +2,7 @@ import {sliders,adjusted,protectedPoints,displaced,motionGuard} from '../../prec
 import {folded} from '../../precision/solve/step.js'
 import {pinned,fitBounds} from '../fit-targets.js'
 import {momentumPoseControls} from '../models.js'
+import {observedKeys,coversLimbs} from './visible.js'
 
 export function faceControls(ctx,state,model,views,scope){
   const rig=ctx.body.head
@@ -93,9 +94,9 @@ export function bodyControls(ctx,state,model,views){
     }}
 }
 
-export function poseControls(ctx,state,views,support){
+export function poseControls(ctx,state,views,support,visibleJoints){
   const params=[],epic=state.engine==='epic'
-  const seen=new Set(views.flatMap(v=>v.marks.map(m=>m.key)))
+  const seen=observedKeys(views,visibleJoints)
   const mirror=epic&&ctx.poseMirror
   // Unobserved depth can trade against projected limb length. Penalize
   // introducing a depth difference between ankles in a standing pose.
@@ -125,7 +126,8 @@ export function poseControls(ctx,state,views,support){
     if([11,12,23,24].every(i=>seen.has(i)))add('spine_04',10)
     // Sagittal posture is only observed in profile. Counter-rotate the
     // thighs for pelvic tilt and the ribcage for lumbar bending.
-    if(views.some(v=>v.angle==='Side')&&seen.has(23)&&seen.has(11)){
+    // The chain counter-rotates both thighs, so it needs the legs in view.
+    if(views.some(v=>v.angle==='Side')&&seen.has(23)&&seen.has(11)&&coversLimbs(visibleJoints)){
       for(const chain of [
         {pelvis:1,thigh_l:-1,thigh_r:-1,spine_01:-1},
         {spine_01:.55,spine_02:.45,spine_03:-.65,spine_04:-.35}

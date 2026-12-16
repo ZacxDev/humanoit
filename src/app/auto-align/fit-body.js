@@ -5,16 +5,18 @@ import {supportFeet} from './contact.js'
 import {improvesOutline} from './silhouette.js'
 import {bodyControls,poseControls,seedPose} from './controls.js'
 import {solve} from './solve.js'
+import {coversLimbs} from './visible.js'
 
 // Block coordinate fit. Each camera has its own nuisance parameters.
 // The stance, measurements and contact constraints are shared by all views.
-export async function fitBody(ctx,original,views,modes,progress){
+export async function fitBody(ctx,original,views,modes,progress,{visibleJoints}={}){
   const results=[],glutesOnly=modes.includes('glutes')
   const scores=m=>views.map(v=>v.score(m))
   const model=s=>ctx.fitIdentity(false,s)
   await progress('Checking stance and projection',true)
   const support=supportFeet(ctx.body,model(original),views)
-  let state=modes.includes('pose')?seedPose(ctx,original,views):original
+  // A standard stance moves every limb. Skip it when some are hidden.
+  let state=modes.includes('pose')&&coversLimbs(visibleJoints)?seedPose(ctx,original,views):original
   if(!support.valid(model(state)))state=original
   async function calibrate(){
     const m=model(state)
@@ -40,7 +42,7 @@ export async function fitBody(ctx,original,views,modes,progress){
     const height=m.creatorValues?.[0]
     for(const view of views)view.sample(m)
     const pose=mode==='pose'
-    const controls=pose?poseControls(ctx,state,views,support):bodyControls(ctx,state,m,views)
+    const controls=pose?poseControls(ctx,state,views,support,visibleJoints):bodyControls(ctx,state,m,views)
     // Hold correspondences fixed during each linearization. Re-probe
     // after accepted moves because skinning and body targets are coupled.
     controls.refresh=2

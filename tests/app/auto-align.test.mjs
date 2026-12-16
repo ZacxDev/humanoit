@@ -53,3 +53,12 @@ test('keeps pins, excludes height and hidden limbs, and respects mirror edits',(
   assert.deepEqual(pose.change([1,0,0]).angles,{upperarm_l:[1,0,0],upperarm_r:[3,0,0]})
   assert.equal(state.angles.upperarm_r[0],2)
 })
+test('a visible-joint filter keeps a detected but hidden leg out of the pose fit',()=>{
+  const ctx={body:{controls:[],jointNames:[]},bounds:[],fitIdentity:()=>({joints:[]}),poseMirror:true}
+  const state={engine:'epic',targets:{},angles:{}}
+  const views=[{angle:'Front',marks:[{key:13},{key:25}],spans:[]}]
+  assert.equal(poseControls(ctx,state,views).params.length,6)
+  const pose=poseControls(ctx,state,views,undefined,new Set([13]))
+  assert.equal(pose.params.length,3)
+  assert.deepEqual(Object.keys(pose.change([1,0,0]).angles),['upperarm_l','upperarm_r'])
+})
