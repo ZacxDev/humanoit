@@ -8,9 +8,10 @@ function detector(face){
   if(!models.has(face)){
     const name=face?'face':'pose'
     const type=face?FaceLandmarker:PoseLandmarker
-    // The transformation matrix gives head yaw for the photo match. It is a
-    // downstream output: the landmarks are the same with or without it.
-    const options=face?{numFaces:2,minFaceDetectionConfidence:.35,minFacePresenceConfidence:.4,outputFacialTransformationMatrixes:true}:
+    // Matrix (head yaw) and blendshapes (expression, mouth pose) are for the
+    // photo match. Both are downstream outputs: the landmarks are unchanged.
+    const options=face?{numFaces:2,minFaceDetectionConfidence:.35,minFacePresenceConfidence:.4,
+      outputFacialTransformationMatrixes:true,outputFaceBlendshapes:true}:
       {numPoses:2,minPoseDetectionConfidence:.42,minPosePresenceConfidence:.45,outputSegmentationMasks:true}
     models.set(face,modelBytes(name).then(modelAssetBuffer=>type.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
       baseOptions:{modelAssetBuffer,delegate:'CPU'},runningMode:'IMAGE',...options
@@ -45,7 +46,9 @@ export async function detect(image,face,flip=false,retry=false){
     }))
     const mask=result.segmentationMasks?.[0]
     const matrix=face&&result.facialTransformationMatrixes?.[0]?.data
-    if(!mask)return {points,ratio,retry,...(matrix?{matrix:Array.from(matrix)}:{}),photo:face?{
+    const shapes=face&&result.faceBlendshapes?.[0]?.categories
+    if(!mask)return {points,ratio,retry,...(matrix?{matrix:Array.from(matrix)}:{}),
+      ...(shapes?{blendshapes:Object.fromEntries(shapes.map(c=>[c.categoryName,c.score]))}:{}),photo:face?{
       width:w,height:h,ratio,reverse:retry,data:g.getImageData(0,0,w,h).data
     }:undefined}
     const data=mask.getAsFloat32Array().slice()

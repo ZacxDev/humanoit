@@ -6,7 +6,7 @@ import {headlessPair} from '../../src/app/match-image/pair.js'
 import {viewportPhotoDrop,isImageFile} from '../../src/app/match-image/drop.js'
 import {applyAlign} from '../../src/app/auto-align/apply.js'
 import {observedKeys,coversLimbs} from '../../src/app/auto-align/visible.js'
-import {pose,face,fullBodyFace} from './fixtures/match-image.mjs'
+import {pose,face,fullBodyFace,scene} from './fixtures/match-image.mjs'
 
 globalThis.window??=new EventTarget()
 
@@ -30,15 +30,21 @@ function editor(s=project()){
     notify(...args){log.toasts.push(args)}}
   return {ctx,log}
 }
-function deps(found,compute,{locked=false}={}){
+const blank={data:new Uint8ClampedArray(4),width:1,height:1}
+function deps(found,compute,{locked=false,appearance,pixels=blank}={}){
   const calls=[]
   return {calls,deps:{decode:async()=>({image:{src:'blob:photo'},release(){calls.push('release')}}),
-    detect:async()=>found,locked:async()=>locked,bodyHeight:()=>1.8,
+    detect:async()=>found,locked:async()=>locked,bodyHeight:()=>1.8,pixels:()=>pixels,
     compute:async(ctx,pairs,isFace,scope,options)=>{
-      calls.push({angle:pairs[0].angle,isFace,scope,visible:options.visibleJoints})
-      return compute(options.base,pairs[0],ctx)
+      calls.push({angle:pairs[0].angle,isFace,scope,visible:options.visibleJoints,mouthAware:options.mouthAware})
+      return compute(options.base,pairs[0],ctx,scope)
+    },
+    appearance:async(ctx,state,pair,data,mode)=>{
+      calls.push({appearance:mode,placement:pair.item()})
+      return appearance?appearance(state,mode):{state,info:{skin:{changed:0}}}
     }}}
 }
+const real=c=>c!=='release'&&!c.appearance
 const bytes=(s,k)=>JSON.stringify(s[k])
 
 test('face-only drop: ONE edit, head changes, targets/pose/digits byte-identical, nothing persisted',async()=>{
@@ -55,9 +61,11 @@ test('face-only drop: ONE edit, head changes, targets/pose/digits byte-identical
   for(const k of ['targets','pose','digits','fitTargets','angles','look','detail','attachments'])
     assert.equal(bytes(ctx.s,k),bytes(before,k),k)
   assert.equal(ctx.s.frames,undefined)
-  assert.deepEqual(calls.filter(c=>c!=='release').map(({angle,isFace,scope})=>({angle,isFace,scope})),[{angle:'Front',isFace:true,scope:'face'}])
+  assert.deepEqual(calls.filter(real).map(({angle,isFace,scope,mouthAware})=>({angle,isFace,scope,mouthAware})),[{angle:'Front',isFace:true,scope:'face',mouthAware:true}])
+  // Appearance projects through the face fit's registration, not a default.
+  assert.deepEqual(calls.find(c=>c.appearance),{appearance:'all',placement:{name:'Dropped photo',height:.31,x:.2,y:0,rotation:0,flip:false}})
   assert.ok(calls.includes('release'))
-  assert.deepEqual(log.toasts,[['Close-up · Face · 3 controls · Undo to restore',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Face · 3 controls · Appearance unchanged · Hair colour skipped · too little hair in view · Undo to restore',false,8000]])
 })
 
 test('merge guard: a fitter writing outside the plan aborts with that path and applies nothing',async()=>{
@@ -102,10 +110,10 @@ test('chained fits share one detached state and commit as ONE edit',async()=>{
     return pair.angle==='Front'&&calls.length===1?
       {results:[{mode:'pose',changed:1},{mode:'body',changed:2}],outcome:{state:{...base,targets:{...base.targets,4:70},angles:{...base.angles,thigh_l:[0,0,4]}},
         placements:[],changed:[{mode:'pose',changed:1},{mode:'body',changed:2}],local:false}}:
-      {results:[{mode:'face',changed:1}],outcome:{state:{...base,head:{...base.head,brow:5}},placements:[],changed:[{mode:'face',changed:1}],local:false}}
+      {results:[{mode:'face',changed:1}],outcome:{state:{...base,head:{...base.head,brow:5}},placements:[[pair.key,{x:0,height:.3}]],changed:[{mode:'face',changed:1}],local:false}}
   })
   await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
-  assert.deepEqual(calls.filter(c=>c!=='release').map(c=>[c.isFace,c.scope]),[[false,'both'],[true,'face']])
+  assert.deepEqual(calls.filter(real).map(c=>[c.isFace,c.scope]),[[false,'both'],[true,'face']])
   assert.equal(seen[1].targets[4],70,'face fit starts from the body result')
   assert.equal(log.edits.length,1)
   assert.equal(log.edits[0].options.measure,true)
@@ -124,13 +132,20 @@ test('aborts without applying when the project changes mid-fit',async()=>{
   assert.equal(ctx.s.head.jaw,1)
 })
 
-test('rigged character: identity locked toast, no fit, no edit',async()=>{
+test('rigged character: identity locked, no shape fit; skin colour only via a photo-only registration',async()=>{
   const {ctx,log}=editor()
-  const {deps:d,calls}=deps({pose:null,face:face()},()=>assert.fail('no fit'),{locked:true})
+  const before=structuredClone(ctx.s)
+  const {deps:d,calls}=deps({pose:null,face:face()},(base,pair,_,scope)=>{
+    assert.equal(scope,'photo','no shape fit on a rigged character')
+    return {results:[],outcome:{state:base,placements:[[pair.key,{x:.1,height:.29,rotation:2}]],changed:[]}}
+  },{locked:true,appearance:(state,mode)=>({state:{...state,look:{...state.look,skin:'#c08070'}},info:{skin:{changed:1}}})})
   await matchImage(ctx,{name:'me.jpg',type:'image/jpeg'},d)
-  assert.equal(log.edits.length,0)
-  assert.equal(calls.filter(c=>c!=='release').length,0)
-  assert.deepEqual(log.toasts,[['Close-up · Identity locked · Nothing changed',false,8000]])
+  assert.deepEqual(calls.filter(real).map(c=>[c.isFace,c.scope]),[[true,'photo']])
+  assert.deepEqual(calls.find(c=>c.appearance).appearance,'skin')
+  assert.equal(log.edits.length,1)
+  assert.equal(ctx.s.look.skin,'#c08070')
+  assert.equal(bytes(ctx.s,'head'),bytes(before,'head'))
+  assert.deepEqual(log.toasts,[['Close-up · Appearance · skin · Hair colour skipped · too little hair in view · Identity locked · Undo to restore',false,8000]])
 })
 
 test('no person, a fitter error, and a busy editor are reported or ignored',async()=>{
@@ -140,7 +155,7 @@ test('no person, a fitter error, and a busy editor are reported or ignored',asyn
   ;({ctx,log}=editor())
   await matchImage(ctx,{name:'x.png',type:'image/png'},deps({pose:null,face:face()},()=>({outcome:{error:'Front · No clear face. Try a clearer crop.'}})).deps)
   assert.equal(log.edits.length,0)
-  assert.deepEqual(log.toasts,[['Close-up · Face skipped · Front · No clear face. Try a clearer crop. · Nothing changed',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Face skipped · Front · No clear face. Try a clearer crop. · Appearance skipped · face not registered · Hair colour skipped · too little hair in view · Nothing changed',false,8000]])
   ;({ctx,log}=editor())
   ctx.pending={}
   await matchImage(ctx,{name:'x.png',type:'image/png'},deps({pose:null,face:face()},()=>assert.fail()).deps)
@@ -215,4 +230,38 @@ test('applyAlign reproduces the pre-refactor Reference-board commit',()=>{
   ]
   for(const [i,[outcome,expected]] of cases.entries())
     assert.deepEqual(JSON.parse(JSON.stringify(applyAlign(base(),{local:false,...outcome}))),expected,'case '+i)
+})
+
+test('expression, face shape, appearance and hair colour land in ONE edit; the expression precedes the shape fit',async()=>{
+  const {ctx,log}=editor({...project(),head:{jaw:1,expression:{frown:.3},rawExpression:{'CTRL_expressions.jawOpen':.4}}})
+  const hairScene=scene()
+  const base=face({height:.32})
+  const points=base.points.map((p,i)=>hairScene.points[i]??p)
+  const found={pose:null,face:{...base,points,blendshapes:{mouthSmileLeft:.5,mouthSmileRight:.6,eyeBlinkLeft:.3}}}
+  const seen=[]
+  const {deps:d}=deps(found,(state,pair)=>{
+    seen.push(structuredClone(state.head))
+    return {results:[{mode:'face',changed:2}],outcome:{state:{...state,head:{...state.head,jaw:4}},
+      placements:[[pair.key,{x:0,height:.3}]],changed:[{mode:'face',changed:2}]}}
+  },{pixels:hairScene.pixels,appearance:state=>({state:{...state,look:{...state.look,skin:'#c08070'}},info:{skin:{changed:1}}})})
+  await matchImage(ctx,{name:'me.jpg',type:'image/jpeg'},d)
+  assert.deepEqual(seen[0].expression,{blinkL:.3,smile:.55},'the shape fit sees the expression')
+  assert.equal(log.edits.length,1)
+  assert.deepEqual(ctx.s.head,{jaw:4,expression:{blinkL:.3,smile:.55},rawExpression:{}})
+  assert.deepEqual(ctx.s.look,{skin:'#c08070',hairColor:'#34221a'})
+  assert.deepEqual(log.toasts,[['Close-up · Expression · blinkL, smile · Face · 2 controls · Appearance · skin · Hair colour #34221a · Lips and chin not fitted (expression) · Undo to restore',false,8000]])
+})
+
+test('hair colour is skipped, not guessed, when the band around the head is mixed',async()=>{
+  const {ctx,log}=editor()
+  const hairScene=scene()
+  const {data,width}=hairScene.pixels
+  for(let k=0;k<data.length;k+=4)if(data[k]===52&&((k/4%width)>>2)%2)data.set([200,170,120],k)
+  const base=face({height:.32})
+  const found={pose:null,face:{...base,points:base.points.map((p,i)=>hairScene.points[i]??p)}}
+  const {deps:d}=deps(found,(state,pair)=>({results:[],outcome:{state,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),{pixels:hairScene.pixels})
+  await matchImage(ctx,{name:'me.jpg',type:'image/jpeg'},d)
+  assert.equal(log.edits.length,0)
+  assert.equal(ctx.s.look.hairColor,undefined)
+  assert.match(log.toasts[0][0],/ · Hair colour skipped · mixed colours around the head · Nothing changed$/)
 })

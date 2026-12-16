@@ -17,7 +17,8 @@ export function diffPaths(a,b,prefix=''){
 
 export const allowedPath=(path,allowed)=>allowed.some(p=>path===p||path.startsWith(p+'.'))
 
-// Every change must fall under a path the plan allowed for the visible regions.
-export function outsidePaths(base,next,allowed){
-  return diffPaths(base,next).filter(p=>!allowedPath(p,allowed))
+// Every change must fall under a path the plan allowed for the visible
+// regions, and under none it denied (a narrower carve-out of an allowed one).
+export function outsidePaths(base,next,allowed,denied=[]){
+  return diffPaths(base,next).filter(p=>!allowedPath(p,allowed)||allowedPath(p,denied))
 }

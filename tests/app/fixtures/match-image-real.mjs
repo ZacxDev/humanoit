@@ -2,16 +2,24 @@
 // @mediapipe/tasks-vision 0.10.35 in headless Chromium with face.task/pose.task
 // and the exact options + normalisation of src/app/auto-align/detect.js, plus
 // match-image's detectPhoto (full-photo face, then the pose head crop), with
-// outputFacialTransformationMatrixes on. Points are [x, y, confidence] in
+// outputFacialTransformationMatrixes and outputFaceBlendshapes on. Points are [x, y, confidence] in
 // detect()'s frame (image heights about the centre, y up), rounded to 1e-4.
-// `matrix` is the 4x4 column-major facial transformation matrix.
+// `matrix` is the 4x4 column-major facial transformation matrix; `blendshapes`
+// are MediaPipe's 52 face blendshape scores (subject Left/Right).
 //
-// Sources (800 px downscales staged by the coordinator as public-domain
-// Wikimedia Commons images; exact Commons file pages were not recorded with
-// the files — add them here before relying on this provenance):
-//   david — david-8.jpg  (Michelangelo's David, full length, front, 500x800)
-//   back  — back-8.jpg   (man photographed from behind, head to mid-thigh, 531x800)
-//   face  — face-8.jpg   (Leonardo's Mona Lisa, face crop, 560x640)
+// Sources (800 px downscales; licence fields read from the Commons API,
+// prop=imageinfo&iiprop=extmetadata, on 2026-12-16). Only derived landmark
+// coordinates are stored here, no pixels; attribution is given regardless:
+//   david — david-8.jpg (full length, front, 500x800) from
+//     https://commons.wikimedia.org/wiki/File:Michelangelo%27s_David_2015.jpg
+//     by Livioandronico2013, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)
+//   back  — back-8.jpg (from behind, head to mid-thigh, 531x800) from
+//     https://commons.wikimedia.org/wiki/File:Man_Standing_-_Back_View_-_Kolkata_2011-01-25_0236.JPG
+//     by Biswarup Ganguly, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0);
+//     Commons flags personality rights for the depicted person
+//   face  — face-8.jpg (face crop, 560x640) from
+//     https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg
+//     Leonardo da Vinci, public domain
 
 export const real={
   david:{
@@ -22,7 +30,7 @@ export const real={
       [-0.0806,0.0177,0.9999],[0.0646,-0.1726,0.9523],[-0.0586,-0.1808,0.9077],[0.1278,-0.3786,0.9277],[-0.0459,-0.3601,0.8855],[0.1119,-0.4111,0.7404],[-0.0428,-0.3847,0.4788],[0.1752,-0.4336,0.9116],
       [-0.0284,-0.4198,0.8759],
     ]},
-    face:{...{"ratio":1,"retry":false,"crop":{"x":-0.005610715597867966,"y":0.3412821888923645,"side":0.2614788055419922},"matrix":[0.6895,-0.2796,-0.6682,0,0.1103,0.9522,-0.2847,0,0.7159,0.1226,0.6874,0,-4.8636,3.1962,-48.7822,1]},points:[
+    face:{...{"ratio":1,"retry":false,"crop":{"x":-0.005610715597867966,"y":0.3412821888923645,"side":0.2614788055419922},"matrix":[0.6895,-0.2796,-0.6682,0,0.1103,0.9522,-0.2847,0,0.7159,0.1226,0.6874,0,-4.8636,3.1962,-48.7822,1],"blendshapes":{"_neutral":0,"browDownLeft":0.0678,"browDownRight":0.0081,"browInnerUp":0.0879,"browOuterUpLeft":0.0795,"browOuterUpRight":0.1322,"cheekPuff":0,"cheekSquintLeft":0,"cheekSquintRight":0,"eyeBlinkLeft":0.238,"eyeBlinkRight":0.0819,"eyeLookDownLeft":0.2478,"eyeLookDownRight":0.2512,"eyeLookInLeft":0.0074,"eyeLookInRight":0.5975,"eyeLookOutLeft":0.5943,"eyeLookOutRight":0.0082,"eyeLookUpLeft":0.0252,"eyeLookUpRight":0.0439,"eyeSquintLeft":0.2738,"eyeSquintRight":0.3086,"eyeWideLeft":0.0051,"eyeWideRight":0.0083,"jawForward":0.0001,"jawLeft":0.0449,"jawOpen":0.0053,"jawRight":0,"mouthClose":0.0003,"mouthDimpleLeft":0.0228,"mouthDimpleRight":0.0132,"mouthFrownLeft":0.0008,"mouthFrownRight":0.0002,"mouthFunnel":0.0041,"mouthLeft":0.4673,"mouthLowerDownLeft":0.0057,"mouthLowerDownRight":0.0031,"mouthPressLeft":0.0213,"mouthPressRight":0.0143,"mouthPucker":0.0317,"mouthRight":0,"mouthRollLower":0.0234,"mouthRollUpper":0.0165,"mouthShrugLower":0.0101,"mouthShrugUpper":0.0035,"mouthSmileLeft":0.0006,"mouthSmileRight":0.0002,"mouthStretchLeft":0.0175,"mouthStretchRight":0,"mouthUpperUpLeft":0.0009,"mouthUpperUpRight":0.0019,"noseSneerLeft":0,"noseSneerRight":0}},points:[
       [-0.0097,0.3428,1],[-0.0047,0.3538,1],[-0.0095,0.3498,1],[-0.0083,0.3632,1],[-0.004,0.3567,1],[-0.005,0.3601,1],[-0.0085,0.3685,1],[-0.0296,0.3758,1],
       [-0.0086,0.3757,1],[-0.0078,0.3795,1],[-0.0082,0.3922,1],[-0.01,0.3414,1],[-0.0108,0.3401,1],[-0.0116,0.3393,1],[-0.0116,0.3368,1],[-0.0115,0.3356,1],
       [-0.0116,0.3342,1],[-0.0123,0.3329,1],[-0.0142,0.3296,1],[-0.0064,0.3517,1],[-0.0097,0.3521,1],[-0.0481,0.3905,1],[-0.0232,0.3717,1],[-0.0253,0.3722,1],
@@ -97,7 +105,7 @@ export const real={
   },
   face:{
     pose:null,
-    face:{...{"ratio":0.875,"retry":false,"matrix":[0.968,0.0008,0.2511,0,-0.0503,0.9803,0.1909,0,-0.246,-0.1974,0.949,0,-2.0051,0.4768,-27.3474,1]},points:[
+    face:{...{"ratio":0.875,"retry":false,"matrix":[0.968,0.0008,0.2511,0,-0.0503,0.9803,0.1909,0,-0.246,-0.1974,0.949,0,-2.0051,0.4768,-27.3474,1],"blendshapes":{"_neutral":0,"browDownLeft":0.3045,"browDownRight":0.2641,"browInnerUp":0.0069,"browOuterUpLeft":0.002,"browOuterUpRight":0.0057,"cheekPuff":0,"cheekSquintLeft":0,"cheekSquintRight":0,"eyeBlinkLeft":0.0944,"eyeBlinkRight":0.0313,"eyeLookDownLeft":0.0377,"eyeLookDownRight":0.0345,"eyeLookInLeft":0.0021,"eyeLookInRight":0.7176,"eyeLookOutLeft":0.7353,"eyeLookOutRight":0.0013,"eyeLookUpLeft":0.2283,"eyeLookUpRight":0.2368,"eyeSquintLeft":0.5165,"eyeSquintRight":0.3843,"eyeWideLeft":0.0083,"eyeWideRight":0.0132,"jawForward":0.0001,"jawLeft":0.0001,"jawOpen":0.0035,"jawRight":0.0035,"mouthClose":0.0004,"mouthDimpleLeft":0.0783,"mouthDimpleRight":0.0494,"mouthFrownLeft":0,"mouthFrownRight":0,"mouthFunnel":0.0008,"mouthLeft":0.0002,"mouthLowerDownLeft":0.001,"mouthLowerDownRight":0.0013,"mouthPressLeft":0.18,"mouthPressRight":0.1123,"mouthPucker":0.0426,"mouthRight":0.0274,"mouthRollLower":0.0291,"mouthRollUpper":0.0136,"mouthShrugLower":0.0123,"mouthShrugUpper":0.0042,"mouthSmileLeft":0.0005,"mouthSmileRight":0.0004,"mouthStretchLeft":0.0001,"mouthStretchRight":0.002,"mouthUpperUpLeft":0,"mouthUpperUpRight":0,"noseSneerLeft":0,"noseSneerRight":0}},points:[
       [-0.1149,-0.1416,1],[-0.1319,-0.0783,1],[-0.1182,-0.0914,1],[-0.1437,-0.0046,1],[-0.1344,-0.0586,1],[-0.1324,-0.0286,1],[-0.1225,0.0503,1],[-0.2297,0.0795,1],
       [-0.1211,0.1085,1],[-0.1231,0.1359,1],[-0.1251,0.2488,1],[-0.1144,-0.1467,1],[-0.113,-0.1509,1],[-0.1118,-0.1545,1],[-0.1119,-0.1551,1],[-0.1128,-0.1629,1],
       [-0.1128,-0.1716,1],[-0.1119,-0.1801,1],[-0.107,-0.1995,1],[-0.1277,-0.087,1],[-0.1411,-0.0832,1],[-0.2825,0.1694,1],[-0.1783,0.0606,1],[-0.1976,0.0587,1],

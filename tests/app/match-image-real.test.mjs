@@ -23,7 +23,7 @@ test('real slightly turned portrait (Mona Lisa crop) → front band, face shape 
   assert.equal(c.closeUp,true)
   assert.equal(c.face.band,'front')
   assert.ok(c.face.yaw<-10&&c.face.yaw>-20,'yaw '+c.face.yaw)
-  assert.deepEqual(planMatch(c).steps,[{region:'face',face:true,angle:'Front',scope:'face'}])
+  assert.deepEqual(planMatch(c).steps.filter(s=>s.region==='face'),[{region:'face',face:true,angle:'Front',scope:'face',mouthAware:true}])
 })
 
 test('real full-length front (David) stays Front with body + pose',()=>{

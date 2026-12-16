@@ -4,6 +4,7 @@ import {register,meshSpan,maskSpan,section} from '../../src/app/auto-align/geome
 import {solve} from '../../src/app/auto-align/solve.js'
 import {bodyControls,poseControls} from '../../src/app/auto-align/controls.js'
 import {validateReference} from '../../src/app/reference-data.js'
+import {faceMarks} from '../../src/app/auto-align/features.js'
 
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,x+' vs '+y)
 test('registers the face about centre and body about bottom, including signed roll',()=>{
@@ -61,4 +62,19 @@ test('a visible-joint filter keeps a detected but hidden leg out of the pose fit
   const pose=poseControls(ctx,state,views,undefined,new Set([13]))
   assert.equal(pose.params.length,3)
   assert.deepEqual(Object.keys(pose.change([1,0,0]).angles),['upperarm_l','upperarm_r'])
+})
+test('a posed mouth scales lip, chin and lower-jaw landmarks in the face fit; the rest keep their weight',()=>{
+  const body={head:{mirrorVertex:id=>id+100000}}
+  const points=Array.from({length:478},()=>({x:0,y:0,confidence:1}))
+  const byIndex=rows=>Object.fromEntries(rows.map(r=>[r.index+(r.id>=100000?'m':''),r.weight]))
+  const full=byIndex(faceMarks(body,'Front',{points}))
+  const half=byIndex(faceMarks(body,'Front',{points},.5))
+  for(const [k,w] of Object.entries(full)){
+    const mouth=[61,291,0,13,14,17,175,152,136,365,148,377].includes(parseInt(k))
+    assert.equal(half[k],mouth?w*.5:w,k)
+  }
+  // At zero the mouth rows are dropped, not kept at weight 0.
+  const none=faceMarks(body,'Front',{points},0)
+  assert.equal(none.length,Object.keys(full).length-Object.keys(full).filter(k=>[61,291,0,13,14,17,175,152,136,365,148,377].includes(parseInt(k))).length)
+  assert.ok(none.every(r=>r.weight>0))
 })

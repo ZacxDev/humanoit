@@ -1,3 +1,5 @@
+import {blendshapesOf,expressionFromBlendshapes,mouthActivation} from './expression.js'
+
 // Deterministic photo classification from MediaPipe landmarks. Pure: no DOM,
 // no three. Input points use detect()'s frame: x and y in image heights about
 // the centre, y up, `confidence` = min(visibility, presence), 0 at the edge.
@@ -63,7 +65,9 @@ function faceInfo(face){
   const turn=Math.abs(yaw)
   const band=turn<FRONT_YAW?'front':turn>PROFILE_YAW?'profile':'three-quarter'
   const height=Math.abs(points[10].y-points[152].y)
-  return {yaw,band,side:band==='profile'?(yaw<0?'Left':'Right'):null,height:+height.toFixed(3),confidence:+seen.toFixed(3)}
+  const shapes=blendshapesOf(face)
+  return {yaw,band,side:band==='profile'?(yaw<0?'Left':'Right'):null,height:+height.toFixed(3),confidence:+seen.toFixed(3),
+    expression:expressionFromBlendshapes(shapes),mouth:mouthActivation(shapes)}
 }
 
 const mean=ps=>({x:ps.reduce((n,p)=>n+p.x,0)/ps.length,y:ps.reduce((n,p)=>n+p.y,0)/ps.length})
@@ -72,9 +76,19 @@ const mean=ps=>({x:ps.reduce((n,p)=>n+p.x,0)/ps.length,y:ps.reduce((n,p)=>n+p.y,
 // trusted only when the face evidence agrees with it. The face detector is
 // that evidence; the pose model's nose/eye visibility is not: on a real back
 // view (back-8 fixture) it reported nose 0.993 and eyes 0.994.
-function bodyView(points,torso,face){
-  if(!points||torso.status!=='apply')return null
+function bodyView(points,{torso,arms},face){
+  if(!points)return null
   const vis=k=>points[k].confidence>=VISIBLE
+  // Head-and-shoulders photo: both shoulders and the arms, no hips. There is
+  // no torso length to normalise the shoulder width, so no Side call; Front
+  // needs a near-frontal face hit, Back needs no face at all.
+  if(torso.status!=='apply'){
+    if(arms.status!=='apply'||!vis(11)||!vis(12))return null
+    const width=points[11].x-points[12].x
+    if(width>0&&face&&face.band==='front')return {angle:'Front',confidence:.75,width:null,upper:true}
+    if(width<0&&!face)return {angle:'Back',confidence:.75,width:null,upper:true}
+    return {angle:'ambiguous',confidence:.5,width:null,upper:true}
+  }
   if(!vis(11)||!vis(12))return {angle:'ambiguous',confidence:.5,width:null}
   const hips=[23,24].filter(vis).map(k=>points[k])
   const shoulder=mean([points[11],points[12]]),hip=hips.length?mean(hips):null
@@ -82,7 +96,7 @@ function bodyView(points,torso,face){
   if(!(length>0))return {angle:'ambiguous',confidence:.5,width:null}
   const width=+((points[11].x-points[12].x)/length).toFixed(3)
   if(Math.abs(width)<SIDE_WIDTH)return {angle:'Side',confidence:.9,width}
-  if(width>0&&face&&points[0].confidence>=FRONT_NOSE)return {angle:'Front',confidence:.9,width}
+  if(width>0&&!!face&&points[0].confidence>=FRONT_NOSE)return {angle:'Front',confidence:.9,width}
   if(width<0&&!face)return {angle:'Back',confidence:.9,width}
   return {angle:'ambiguous',confidence:.5,width}
 }
@@ -100,7 +114,7 @@ export function classify({pose,face}={}){
   if(facing&&facing.confidence>regions.head.confidence)
     regions.head={confidence:facing.confidence,status:status(facing.confidence)}
   const closeUp=!!facing&&(facing.height>=CLOSE_UP||!points)
-  const view=bodyView(points,regions.torso,!!facing)
+  const view=bodyView(points,regions,facing)
   const person=!!facing||Object.values(regions).some(r=>r.status!=='absent')
   return {person,regions,closeUp,face:facing,view}
 }

@@ -76,7 +76,8 @@ test('boundary: region skip 0.35 via visible fraction (0.40 skipped, 0.30 absent
 test('boundary: the torso needs three of shoulders and hips',()=>{
   const two=classify({pose:pose({conf:{23:.1,24:.1}}),face:fullBodyFace()})
   assert.equal(two.regions.torso.status,'absent')
-  assert.equal(two.view,null)
+  // Shoulders + arms without hips: the head-and-shoulders route, not a torso view.
+  assert.deepEqual(two.view,{angle:'Front',confidence:.75,width:null,upper:true})
   const three=classify({pose:pose({conf:{24:.1}}),face:fullBodyFace()})
   assert.equal(three.regions.torso.status,'apply')
   assert.equal(three.view.angle,'Front')
@@ -129,9 +130,12 @@ test('yaw falls back to landmark geometry without a matrix, and a mirrored retry
 
 test('plan: face-only close-up fits face shape only',()=>{
   const p=planMatch(classify({face:face()}))
-  assert.deepEqual(p.steps,[{region:'face',face:true,angle:'Front',scope:'face'}])
-  assert.deepEqual(p.allowedPaths,['head','angles.head'])
+  assert.deepEqual(p.steps,[{region:'face',face:true,angle:'Front',scope:'face',mouthAware:true},{region:'appearance',mode:'all'},{region:'hair'}])
+  assert.deepEqual(p.allowedPaths,['head','angles.head','look','look.hairColor'])
+  assert.deepEqual(p.deniedPaths,[])
   assert.deepEqual(p.notes,[])
+  // Momentum bodies have no MetaHuman face: hair colour only.
+  assert.deepEqual(planMatch(classify({face:face()}),{engine:'momentum'}).steps.map(s=>s.region),['face','hair'])
 })
 
 test('plan: a profile close-up fits the matching face board angle',()=>{
@@ -166,7 +170,9 @@ test('plan: hidden legs → pose only, no stance, no leg joints, no shape',()=>{
 
 test('plan: rigged or fixed characters report identity locked instead of a silent no-op',()=>{
   const rigged=planMatch(classify({face:face()}),{locked:true})
-  assert.deepEqual(rigged.steps,[])
+  // Expression and colour are not identity; shape is.
+  assert.deepEqual(rigged.steps,[{region:'appearance',mode:'skin'},{region:'hair'}])
+  assert.deepEqual(rigged.allowedPaths,['look','look.hairColor'])
   assert.deepEqual(rigged.notes,['Identity locked'])
   const fixed=planMatch(classify({pose:pose(),face:fullBodyFace()}),{fixed:true})
   assert.equal(fixed.steps[0].scope,'pose')

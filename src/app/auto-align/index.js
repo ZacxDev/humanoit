@@ -16,7 +16,7 @@ export {applyAlign}
 // Detect and fit without committing. `base` lets callers chain several
 // fits on one detached state; `progress` is the caller's cancellable
 // reporter. Returns the outcome plus the views and results for the summary.
-export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJoints}={}){
+export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJoints,mouthAware=false}={}){
   const original=ctx.s
   const inspect=scope==='outline'
   if(inspect)scope='glutes'
@@ -58,7 +58,7 @@ export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJo
         }
         if(!face&&pair.angle==='Side'&&['both','body','glutes'].includes(scope)&&ctx.body.engine==='epic'&&data.inside)
           data.hip=hipCrop(image,pair.item().flip,data)
-        const view=!data.error&&createView(ctx,pair,data,face,locked&&facial?'photo':scope)
+        const view=!data.error&&createView(ctx,pair,data,face,locked&&facial?'photo':scope,{mouthAware})
         if(!view){skip.push(pair.angle+' · '+(data.error||'Too few visible points'));continue}
         if(face&&!locked&&pair.angle==='Front'&&['face','shape','eyes'].includes(scope)&&neutralEyes(original.head))
           irises=irisFractions(data)

@@ -50,3 +50,26 @@ export function face({yaw=0,height=.6,cx=0,cy=0,matrix=true,retry=false}={}){
 
 // A small face in a full-length photo: the head box is ~8% of the image.
 export const fullBodyFace=()=>face({height:.08,cy:.42})
+
+// MediaPipe FACEMESH_FACE_OVAL (as in src/app/match-image/hair.js).
+const hairOval=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]
+// Synthetic photo 240x320: dark-brown hair band around a skin-coloured face
+// oval, white background. Points are built in detect()'s frame.
+export function scene({background=[250,250,250]}={}){
+  const width=240,height=320,ratio=width/height,data=new Uint8ClampedArray(width*height*4)
+  const points=[]
+  const cx=0,cy=0,rx=.12,ry=.16
+  hairOval.forEach((id,i)=>{
+    const t=Math.PI/2-i/hairOval.length*2*Math.PI
+    points[id]={x:cx+rx*Math.cos(t),y:cy+ry*Math.sin(t),confidence:1}
+  })
+  for(const id of [70,63,105,66,107,336,296,334,293,300])points[id]={x:0,y:.05,confidence:1}
+  const ellipse=(x,y,s)=>((x-cx)/(rx*s))**2+((y-cy)/(ry*s))**2<=1
+  for(let v=0;v<height;v++)for(let u=0;u<width;u++){
+    const x=((u+.5)/width-.5)*ratio,y=.5-(v+.5)/height
+    const c=ellipse(x,y,1)?[224,180,160]:ellipse(x,y,1.6)&&y>-.05?[52,34,26]:background
+    data.set([...c,255],4*(v*width+u))
+  }
+  return {pixels:{data,width,height},points,mask:(x,y)=>ellipse(x,y,1.6)&&y>-.05}
+}
+

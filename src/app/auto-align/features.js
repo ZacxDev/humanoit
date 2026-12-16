@@ -5,6 +5,7 @@ import {measureExtremity} from '../../extremities/measure.js'
 import {Matrix4,Vector3} from 'three'
 import {cameraForReference} from '../reference-camera.js'
 import {register,section,maskEdges,meshSpan,mix} from './geometry.js'
+import {blendshapesOf,mouthWeight,mouthIndices,mouthRegions} from '../match-image/expression.js'
 
 // Pair MediaPipe indices with actual LOD0 landmarks. Left is the subject's
 // left. On a profile only the near side and midline participate.
@@ -16,11 +17,14 @@ const bilateral=[
 ]
 const center=[[2935,6,.65],[17088,1,1],[17148,2,1],[2909,0,.8],[2905,13,.4],[12691,14,.4],
   [2879,17,.8],[16958,175,.45],[2977,152,1]]
-function faceMarks(body,angle,{points,retry}){
+// `mouth` scales the weight of landmarks that follow the mouth pose (1 keeps
+// the Reference board's weights).
+export function faceMarks(body,angle,{points,retry},mouth=1){
   const rows=[]
   function add(id,index,weight){
     const photo=points[index]
-    if(photo.confidence)rows.push({id,photo,weight})
+    if(mouthIndices.has(index))weight*=mouth
+    if(photo.confidence&&weight>0)rows.push({id,index,photo,weight})
   }
   for(const [id,l,r,w] of bilateral){
     if(angle!=='Front'&&[9921,5339,5542,4009].includes(id))continue
@@ -103,10 +107,14 @@ function segments(rows,field){
   return out
 }
 
-export function createView(ctx,pair,detection,portrait,scope){
+// options.mouthAware (photo match): read the mouth pose from the detection's
+// blendshapes and down-weight the lips, chin and jaw so a smile or an open
+// mouth is not fitted as face shape.
+export function createView(ctx,pair,detection,portrait,scope,{mouthAware=false}={}){
   const {body}=ctx,{angle,key}=pair
   const face=portrait||['face','eyes','mouth'].includes(scope)
-  const marks=face?faceMarks(body,angle==='Side'?'Left':angle,detection):
+  const mouth=mouthAware?mouthWeight(blendshapesOf(detection)):1
+  const marks=face?faceMarks(body,angle==='Side'?'Left':angle,detection,mouth):
     jointMarks(body,angle,detection,scope,ctx.model,ctx.side||'both')
   const local=scope==='feet'||scope==='hands'
   if(local&&!marks.some(m=>m.origin))return
@@ -148,7 +156,8 @@ export function createView(ctx,pair,detection,portrait,scope){
           [5117,5118,5120,11424].includes(body.head.mirrorVertex(r.id)))r.weight*=.2
       }
     }
-    return {key,angle,marks,outline,rotation:item.rotation??0,spans:[],
+    const regionWeights=mouth<1?Object.fromEntries(mouthRegions.map(r=>[r,mouth])):null
+    return {key,angle,marks,outline,regionWeights,mouth,rotation:item.rotation??0,spans:[],
       frame:item.camera?null:item.height*detection.ratio,pixels:detection.photo?.height,
       landmarks(m,camera){
         const point=(camera?projector(camera):project)(m)

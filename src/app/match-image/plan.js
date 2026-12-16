@@ -1,4 +1,5 @@
 import {regionKeys} from './classify.js'
+import {MOUTH_LIMIT} from './expression.js'
 
 // Joint angles each visible region may change, per body engine. Momentum
 // keys are its pose control ids (see momentumPoseControls).
@@ -14,17 +15,19 @@ export const regionJoints={
 }
 const names={head:'Head',torso:'Torso',arms:'Arms',legs:'Legs',feet:'Feet'}
 
-// Regions → fitter calls (in order) and the state paths they may change.
-// Order: body/pose, then face shape on the result.
+// Regions → steps (in order) and the state paths they may change.
+// Order: body/pose; then, for a close-up face: expression (so the shape fit
+// compares like with like), face shape, appearance, hair colour.
 export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}){
   const {regions,view,face,closeUp}=classified
-  const steps=[],allowed=new Set(),notes=[]
+  const steps=[],allowed=new Set(),denied=new Set(['look.hairColor']),notes=[]
   const applied=Object.keys(regions).filter(k=>regions[k].status==='apply')
   for(const k of Object.keys(regions))if(regions[k].status==='skipped')notes.push(names[k]+' skipped (low confidence)')
   const visibleJoints=new Set(applied.flatMap(k=>regionKeys[k]))
   const has=k=>applied.includes(k)
   let identityLocked=false
-  if(view&&has('torso')){
+  // A head-and-shoulders photo has no torso length but still shows the arms.
+  if(view&&(has('torso')||view.upper)){
     if(view.angle==='ambiguous')notes.push('Body skipped (view unclear)')
     else{
       const shape=has('legs')
@@ -40,15 +43,32 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
   }
   if(face){
     if(!closeUp)notes.push('Face shape skipped (needs a close-up)')
-    else if(face.band==='three-quarter')notes.push('Face shape skipped (turned '+Math.round(Math.abs(face.yaw))+'°)')
-    else if(locked)identityLocked=true
     else{
-      steps.push({region:'face',face:true,angle:face.band==='front'?'Front':face.side,scope:'face'})
-      allowed.add('head')
-      allowed.add('angles.head')
+      const expression=face.expression??{}
+      if(engine==='epic'&&Object.keys(expression).length){
+        steps.push({region:'expression',values:expression})
+        allowed.add('head.expression').add('head.rawExpression')
+      }
+      if(face.band==='three-quarter')notes.push('Face shape skipped (turned '+Math.round(Math.abs(face.yaw))+'°)')
+      else if(locked)identityLocked=true
+      else{
+        steps.push({region:'face',face:true,angle:face.band==='front'?'Front':face.side,scope:'face',mouthAware:true})
+        allowed.add('head').add('angles.head')
+        if((face.mouth??0)>=MOUTH_LIMIT)notes.push('Lips and chin not fitted (expression)')
+      }
+      // Colour sampling projects the model onto a frontal photo.
+      if(engine==='epic'&&face.band==='front'){
+        const mode=locked?'skin':'all'
+        steps.push({region:'appearance',mode})
+        allowed.add('look')
+        if(mode==='all')allowed.add('head')
+      }
+      steps.push({region:'hair'})
+      allowed.add('look.hairColor')
+      denied.delete('look.hairColor')
     }
   }
   if(identityLocked)notes.push('Identity locked')
   if(!steps.length&&!notes.length)notes.push('Nothing to fit · show the torso or a close-up face')
-  return {steps,allowedPaths:[...allowed],visibleJoints,notes}
+  return {steps,allowedPaths:[...allowed],deniedPaths:[...denied],visibleJoints,notes}
 }

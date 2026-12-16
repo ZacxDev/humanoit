@@ -10,6 +10,7 @@ import {prepareMakeup} from '../../portrait/makeup-material.js'
 import {lashSettings} from '../../portrait/head-properties.js'
 import {paintEye} from '../../portrait/eye-settings.js'
 import {clamp,middle,measure,patch,readAtlas,sample,transfer} from './transfer.js'
+import {applyAppearance,appearanceModes} from './apply.js'
 
 const hex=rgb=>'#'+rgb.map(x=>Math.round(clamp(x,0,255)).toString(16).padStart(2,'0')).join('')
 const avg=(a,b,t=.5)=>a.map((n,i)=>n*(1-t)+b[i]*t)
@@ -118,6 +119,29 @@ async function fitColors(ctx,state,pair,data,step){
   }finally{test?.dispose()}
 }
 
+// Fit the chosen layers on a detached state without committing. `data` is a
+// face detection of the pair's photo; `step` reports progress and throws to
+// cancel. Shared by the Reference board and the viewport photo match.
+export async function computeAppearance(ctx,state,pair,data,mode,step){
+  const info={}
+  async function apply(key,promise){
+    const result=await promise
+    info[key]=result.info
+    if(result.info.changed)state=result.state
+  }
+  if(mode==='light')await apply('light',fitLight(ctx,state,pair,data,step))
+  if(mode==='all'||mode==='cheeks'){
+    const {uv}=projection(ctx,pair,data,ctx.fitIdentity(false,state))
+    const test=probe(ctx,pair.item(),uv)
+    try{await apply('cheeks',fitCheeks(ctx,state,readAtlas(uv,data.photo),test,step))}
+    finally{test.dispose()}
+  }
+  if(mode==='all'||mode==='skin')await apply('skin',fitColors(ctx,state,pair,data,step))
+  // Evaluate strand contrast against the actual fitted skin.
+  if(mode==='all'||mode==='brows')await apply('brows',fitBrows(ctx,state,data,step))
+  return {state,info}
+}
+
 // Work on a single detached identity. Reproject color after tissue fitting
 // so a stored freckle stays on its final patch of skin. Commit only once.
 export async function solveAppearance(ctx,pair,mode='skin'){
@@ -125,7 +149,7 @@ export async function solveAppearance(ctx,pair,mode='skin'){
   if(!pair.item())return ctx.notify('Add a front face reference first.',true)
   if(ctx.motion.active||ctx.comparing)return ctx.notify('Stop playback and close Compare first.',true)
   const original=ctx.s
-  if(!['skin','cheeks','brows','light','all'].includes(mode))throw Error('Unknown appearance layer.')
+  if(!appearanceModes.includes(mode))throw Error('Unknown appearance layer.')
   if(mode!=='skin'&&(isRigged(original)||!original.head))
     return ctx.notify('Identity locked. Select Skin only to fit colors.',true)
   let cancelled=false
@@ -141,25 +165,9 @@ export async function solveAppearance(ctx,pair,mode='skin'){
       const data=await detect(pair.layer.querySelector('img'),true,pair.item().flip)
       if(data.error)throw Error(data.error)
       await step('Projecting the fitted face')
-      let state=ctx.snapshot()
-      const info={}
-      async function apply(key,promise){
-        const result=await promise
-        info[key]=result.info
-        if(result.info.changed)state=result.state
-      }
-      if(mode==='light')await apply('light',fitLight(ctx,state,pair,data,step))
-      if(mode==='all'||mode==='cheeks'){
-        const {uv}=projection(ctx,pair,data,ctx.fitIdentity(false,state))
-        const test=probe(ctx,pair.item(),uv)
-        try{await apply('cheeks',fitCheeks(ctx,state,readAtlas(uv,data.photo),test,step))}
-        finally{test.dispose()}
-      }
-      if(mode==='all'||mode==='skin')await apply('skin',fitColors(ctx,state,pair,data,step))
-      // Evaluate strand contrast against the actual fitted skin.
-      if(mode==='all'||mode==='brows')await apply('brows',fitBrows(ctx,state,data,step))
+      const fit=await computeAppearance(ctx,ctx.snapshot(),pair,data,mode,step)
       await step('Checking fitted layers')
-      return {state,info}
+      return fit
     }catch(e){
       if(e.name==='AbortError')return {cancelled:true}
       throw e
@@ -171,13 +179,10 @@ export async function solveAppearance(ctx,pair,mode='skin'){
   })
   if(!fit||original!==ctx.s)return
   if(fit.cancelled)return ctx.notify('Appearance solve cancelled.')
-  const {state,info}=fit
+  const {info}=fit
   const changes=Object.entries(info).filter(([,result])=>result.changed)
   if(changes.length){
-    ctx.edit(s=>{
-      if(info.cheeks?.changed||info.brows?.changed||info.light?.changed)s.head=state.head
-      if(info.skin?.changed||info.brows?.changed||info.light?.changed)s.look=state.look
-    },'commit',{panel:true})
+    ctx.edit(s=>{applyAppearance(s,fit)},'commit',{panel:true})
     if(original!==ctx.s)return
     const unchanged=Object.keys(info).filter(k=>!info[k].changed)
     ctx.notify('Fitted '+changes.map(([key])=>key).join(', ')+(unchanged.length?' · Unchanged '+unchanged.join(', '):'')+' · Undo to restore')

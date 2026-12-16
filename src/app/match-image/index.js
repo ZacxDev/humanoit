@@ -1,9 +1,12 @@
 import {applyAlign,fitLabels} from '../auto-align/apply.js'
+import {applyAppearance} from '../appearance/apply.js'
 import {cancellable} from '../auto-align/progress.js'
 import {classify} from './classify.js'
 import {planMatch} from './plan.js'
 import {headlessPair} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
+import {applyExpression} from './expression.js'
+import {sampleHair} from './hair.js'
 
 const TOAST_MS=8000
 
@@ -26,31 +29,60 @@ async function detectPhoto(image){
   return {pose:pose.error?null:pose,face:face.error?null:face,error:pose.error&&face.error?pose.error:null}
 }
 
+// The photo's own pixels, top-down, at most 1280 px on the long side.
+function pixels(image){
+  const w0=image.naturalWidth||image.width,h0=image.naturalHeight||image.height
+  const scale=Math.min(1,1280/Math.max(w0,h0))
+  const width=Math.max(1,Math.round(w0*scale)),height=Math.max(1,Math.round(h0*scale))
+  const canvas=Object.assign(document.createElement('canvas'),{width,height})
+  const g=canvas.getContext('2d',{willReadFrequently:true})
+  g.drawImage(image,0,0,width,height)
+  return {data:g.getImageData(0,0,width,height).data,width,height}
+}
+
 // Browser-only pieces load lazily so the orchestrator stays testable.
 export const defaults={
   decode,
   detect:detectPhoto,
+  pixels,
   compute:async(...args)=>(await import('../auto-align/index.js')).computeAlign(...args),
+  appearance:async(...args)=>(await import('../appearance/solve.js')).computeAppearance(...args),
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   bodyHeight:ctx=>ctx.stage?.figure?.geometry?.boundingBox?.max.y
 }
 
+// Replays one applied step onto a state. The guard diffs exactly this.
+function applyStep(s,{step,applied}){
+  if(step.region==='expression')return applyExpression(s,applied)
+  if(step.region==='appearance')return applyAppearance(s,applied)
+  if(step.region==='hair'){s.look.hairColor=applied;return s}
+  return applyAlign(s,applied)
+}
+
 const viewNames={Front:'Front photo',Back:'Back photo',Side:'Side photo'}
+const regionNames={body:'Body',face:'Face',expression:'Expression',appearance:'Appearance',hair:'Hair colour'}
 
 function summary(run){
   const {classified,plan,steps,changed}=run
   const parts=[classified.closeUp?'Close-up':viewNames[classified.view?.angle]??'Photo']
   for(const {step,applied,results,skipped} of steps){
-    if(skipped){parts.push((step.region==='face'?'Face':'Body')+' skipped · '+skipped);continue}
-    const shown=applied.changed.some(r=>r.mode==='neck')?applied.changed:results
-    for(const {mode,changed:n} of shown)parts.push(fitLabels[mode]+(n?' · '+n+(n===1?' control':' controls'):' unchanged'))
+    if(skipped){parts.push(regionNames[step.region]+' skipped · '+skipped);continue}
+    if(step.region==='expression')parts.push('Expression · '+Object.keys(applied).join(', '))
+    else if(step.region==='appearance'){
+      const fitted=Object.keys(applied.info).filter(k=>applied.info[k].changed)
+      parts.push('Appearance'+(fitted.length?' · '+fitted.join(', '):' unchanged'))
+    }else if(step.region==='hair')parts.push('Hair colour '+applied)
+    else{
+      const shown=applied.changed.some(r=>r.mode==='neck')?applied.changed:results
+      for(const {mode,changed:n} of shown)parts.push(fitLabels[mode]+(n?' · '+n+(n===1?' control':' controls'):' unchanged'))
+    }
   }
   parts.push(...plan.notes)
   parts.push(changed.length?'Undo to restore':'Nothing changed')
   return parts.join(' · ')
 }
 
-// Drop → decode → detect → classify → plan → chained fits on one detached
+// Drop → decode → detect → classify → plan → chained steps on one detached
 // state → guard → ONE undoable edit → toast.
 export async function matchImage(ctx,file,deps=defaults){
   if(ctx.loading||ctx.pending)return
@@ -71,24 +103,54 @@ export async function matchImage(ctx,file,deps=defaults){
       if(!classified.person)return {error:found.error??'No person found in that photo.'}
       const plan=planMatch(classified,{locked,fixed:!!ctx.fixed,engine:original.engine})
       const base=ctx.snapshot()
-      let state=base
+      let state=base,facePlacement
       const steps=[]
-      for(const step of plan.steps){
-        const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
-        const fit=await deps.compute(ctx,[pair],step.face,step.scope,
-          {base:state,progress:watch.progress,visibleJoints:plan.visibleJoints})
-        if(watch.cancelled||ctx.s!==original)return {cancelled:true}
-        const {outcome,results=[]}=fit??{}
-        if(!outcome?.state){steps.push({step,skipped:outcome?.error||outcome?.unchanged||'no result'});continue}
-        // The photo is transient: never write a reference placement.
-        const applied={...outcome,placements:[]}
-        state=applyAlign(structuredClone(state),applied)
+      const done=(step,applied,results=[])=>{
+        state=applyStep(structuredClone(state),{step,applied})
         steps.push({step,applied,results})
       }
-      const outside=outsidePaths(base,state,plan.allowedPaths)
+      const stopped=()=>watch.cancelled||ctx.s!==original
+      for(const step of plan.steps){
+        if(step.region==='expression'){done(step,step.values);continue}
+        if(step.region==='hair'){
+          const hair=sampleHair(deps.pixels(photo.image),found.face.points,{inside:found.pose?.inside})
+          if(hair?.uniform)done(step,hair.color)
+          else steps.push({step,skipped:hair?'mixed colours around the head':'too little hair in view'})
+          continue
+        }
+        if(step.region==='appearance'){
+          if(found.face.crop){steps.push({step,skipped:'face too small'});continue}
+          let placement=facePlacement
+          if(!placement){
+            const pair=headlessPair(photo.image,'Front',true)
+            const fit=await deps.compute(ctx,[pair],true,'photo',{base:state,progress:watch.progress})
+            if(stopped())return {cancelled:true}
+            placement=fit?.outcome?.placements?.[0]?.[1]
+          }
+          if(!placement){steps.push({step,skipped:'face not registered'});continue}
+          const pair=headlessPair(photo.image,'Front',true,{placement})
+          const fit=await deps.appearance(ctx,state,pair,found.face,step.mode,watch.progress)
+          if(stopped())return {cancelled:true}
+          done(step,fit)
+          continue
+        }
+        const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
+        const fit=await deps.compute(ctx,[pair],step.face,step.scope,
+          {base:state,progress:watch.progress,visibleJoints:plan.visibleJoints,mouthAware:!!step.mouthAware})
+        if(stopped())return {cancelled:true}
+        const {outcome,results=[]}=fit??{}
+        if(!outcome?.state){steps.push({step,skipped:outcome?.error||outcome?.unchanged||'no result'});continue}
+        if(step.face&&step.angle==='Front')facePlacement=outcome.placements?.[0]?.[1]
+        // The photo is transient: never write a reference placement.
+        done(step,{...outcome,placements:[]},results)
+      }
+      const outside=outsidePaths(base,state,plan.allowedPaths,plan.deniedPaths)
       if(outside.length)return {error:'Photo match stopped: a fit changed '+outside.slice(0,3).join(', ')+
         (outside.length>3?' and '+(outside.length-3)+' more':'')+' outside the visible regions. Nothing was applied.'}
       return {classified,plan,steps,changed:diffPaths(base,state)}
+    }catch(e){
+      if(e.name==='AbortError')return {cancelled:true}
+      throw e
     }finally{
       watch.stop()
       photo?.release()
@@ -98,15 +160,15 @@ export async function matchImage(ctx,file,deps=defaults){
   if(run.cancelled)return ctx.notify('Photo match cancelled.')
   if(run.error)return ctx.notify(run.error,true)
   if(run.changed.length){
-    const outcomes=run.steps.filter(s=>s.applied).map(s=>s.applied)
-    const body=outcomes.some(o=>o.changed.some(r=>r.mode==='body'))
-    let applied=false
+    const applied=run.steps.filter(s=>s.applied!==undefined)
+    const body=applied.some(({step,applied:a})=>step.region==='body'&&a.changed.some(r=>r.mode==='body'))
+    let committed=false
     ctx.edit(s=>{
-      for(const outcome of outcomes)applyAlign(s,outcome)
-      applied=true
+      for(const item of applied)applyStep(s,item)
+      committed=true
     },'commit',{measure:body,resetFit:true,panel:true})
     // A rigged character's identity guard reverts by replacing ctx.s.
-    if(!applied||ctx.s!==original)return
+    if(!committed||ctx.s!==original)return
   }
   ctx.notify(summary(run),false,TOAST_MS)
   return run
