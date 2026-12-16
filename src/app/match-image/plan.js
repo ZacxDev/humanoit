@@ -22,6 +22,9 @@ const names={head:'Head',torso:'Torso',arms:'Arms',legs:'Legs',feet:'Feet'}
 // subject's left), 1 = roll (+ lowers the subject's left eye: the eye line
 // turns by -angle), 2 = pitch. Photo yaw < 0 means the nose points to image
 // left, i.e. the subject's right. Below the dead band it is detector noise.
+// What the hair step may write (colour and, as the Hair panel does, a cut).
+// Blocked for every other step, even where 'look' is allowed.
+export const hairPaths=['look.hairColor','look.hair','look.groom','look.showHair','look.head']
 export const HEAD_DEADBAND=2,HEAD_LIMIT=30
 export function headPose(face){
   const clamp=v=>Math.max(-HEAD_LIMIT,Math.min(HEAD_LIMIT,v))
@@ -32,7 +35,7 @@ export function headPose(face){
 
 export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}){
   const {regions,view,face,closeUp}=classified
-  const steps=[],allowed=new Set(),denied=new Set(['look.hairColor']),notes=[]
+  const steps=[],allowed=new Set(),denied=new Set(hairPaths),notes=[]
   const applied=Object.keys(regions).filter(k=>regions[k].status==='apply')
   for(const k of Object.keys(regions))if(regions[k].status==='skipped')notes.push(names[k]+' skipped (low confidence)')
   const visibleJoints=new Set(applied.flatMap(k=>regionKeys[k]))
@@ -84,8 +87,7 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
         if(mode==='all')allowed.add('head')
       }
       steps.push({region:'hair'})
-      allowed.add('look.hairColor')
-      denied.delete('look.hairColor')
+      for(const k of hairPaths){allowed.add(k);denied.delete(k)}
     }
   }
   if(identityLocked)notes.push('Identity locked')

@@ -1,5 +1,5 @@
 import {modelBytes} from '../package-install.js'
-import {FaceLandmarker,PoseLandmarker} from '@mediapipe/tasks-vision'
+import {FaceLandmarker,PoseLandmarker,ImageSegmenter} from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
 
@@ -99,4 +99,28 @@ export async function detectHead(image,flip,body){
     if(Math.abs(p.x)>=body.ratio/2||Math.abs(p.y)>=.5)p.confidence=0
   }
   return data
+}
+
+// Hair segmentation for the viewport photo match (package 'hair'). Returns a
+// mask in the photo's own pixels (at most 1280 px on the long side), top-down.
+let hairModel
+export async function segmentHair(image){
+  hairModel??=modelBytes('hair').then(modelAssetBuffer=>ImageSegmenter.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
+    baseOptions:{modelAssetBuffer,delegate:'CPU'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false
+  })).catch(e=>{hairModel=null;throw e})
+  const model=await hairModel
+  await image.decode?.()
+  const w0=image.naturalWidth||image.width,h0=image.naturalHeight||image.height
+  const scale=Math.min(1,1280/Math.max(w0,h0))
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(w0*scale));canvas.height=Math.max(1,Math.round(h0*scale))
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
+  const result=model.segment(canvas)
+  try{
+    const mask=result.confidenceMasks?.at(-1)
+    if(!mask)return null
+    const values=mask.getAsFloat32Array(),data=new Uint8Array(values.length)
+    for(let i=0;i<values.length;i++)data[i]=values[i]>.5?1:0
+    return {width:mask.width,height:mask.height,data}
+  }finally{result.close?.()}
 }

@@ -127,7 +127,7 @@ test('merge guard: appearance may change look but not hair colour unless hair is
   assert.deepEqual(outsidePaths(base,next,['look'],['look.hairColor']),['look.hairColor'])
   assert.deepEqual(outsidePaths(base,next,['look'],[]),[])
   assert.deepEqual(p.deniedPaths,[])
-  assert.deepEqual(planMatch(classify({pose:pose(),face:null})).deniedPaths,['look.hairColor'])
+  assert.deepEqual(planMatch(classify({pose:pose(),face:null})).deniedPaths,['look.hairColor','look.hair','look.groom','look.showHair','look.head'])
 })
 
 test('real Mona Lisa crop: the gaze and squint reach the expression step before the shape fit',()=>{

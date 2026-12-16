@@ -48,11 +48,14 @@ export const models={
     sha256:'64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff'},
   pose:{title:'Body landmarks',use:'Match a pose and silhouette to a reference photo.',bytes:9398198,
     url:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
-    sha256:'5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1'}
+    sha256:'5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1'},
+  hair:{title:'Hair segmentation',use:'Find the hair in a dropped photo to choose a hairstyle.',bytes:781618,
+    url:'https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/1/hair_segmenter.tflite',
+    sha256:'2628cf3ce5f695f604cbea2841e00befcaa3624bf80caf3664bef2656d59bf84',path:'hair.tflite'}
 }
 for(const [id,file] of Object.entries(models))Object.freeze(Object.assign(file,{
   publisher:'Google MediaPipe',license:'Apache 2.0',terms:'./licenses/MediaPipe.txt',
-  revision:'mediapipe-v1-'+file.sha256,path:id+'.task'
+  revision:'mediapipe-v1-'+file.sha256,path:file.path??id+'.task'
 }))
 Object.freeze(models)
 export const conversions={

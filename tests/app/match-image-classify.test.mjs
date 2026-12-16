@@ -131,7 +131,7 @@ test('yaw falls back to landmark geometry without a matrix, and a mirrored retry
 test('plan: face-only close-up fits face shape only',()=>{
   const p=planMatch(classify({face:face()}))
   assert.deepEqual(p.steps,[{region:'face',face:true,angle:'Front',scope:'face',mouthAware:true},{region:'appearance',mode:'all'},{region:'hair'}])
-  assert.deepEqual(p.allowedPaths,['head','angles.head','look','look.hairColor'])
+  assert.deepEqual(p.allowedPaths,['head','angles.head','look','look.hairColor','look.hair','look.groom','look.showHair','look.head'])
   assert.deepEqual(p.deniedPaths,[])
   assert.deepEqual(p.notes,[])
   // Momentum bodies have no MetaHuman face: hair colour only.
@@ -172,7 +172,7 @@ test('plan: rigged or fixed characters report identity locked instead of a silen
   const rigged=planMatch(classify({face:face()}),{locked:true})
   // Expression and colour are not identity; shape is.
   assert.deepEqual(rigged.steps,[{region:'appearance',mode:'skin'},{region:'hair'}])
-  assert.deepEqual(rigged.allowedPaths,['look','look.hairColor'])
+  assert.deepEqual(rigged.allowedPaths,['look','look.hairColor','look.hair','look.groom','look.showHair','look.head'])
   assert.deepEqual(rigged.notes,['Identity locked'])
   const fixed=planMatch(classify({pose:pose(),face:fullBodyFace()}),{fixed:true})
   assert.equal(fixed.steps[0].scope,'pose')

@@ -60,3 +60,82 @@ export function sampleHair(pixels,points,{inside}={}){
   const mean=[0,1,2].map(c=>mid.reduce((n,s)=>n+s[c],0)/mid.length)
   return {color:'#'+mean.map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''),samples:samples.length,masked:!!inside,spread,uniform:spread<=MAX_SPREAD}
 }
+
+// ---- Hairstyle from a hair segmentation mask (MediaPipe hair segmenter) ----
+// mask: {width, height, data} with data[v*width+u] truthy for hair, top-down
+// in the photo's own pixels. points: face landmarks in detect()'s frame; pose:
+// optional pose landmarks (shoulders 11/12).
+export const LENGTHS=['short','medium','long']
+export const HAIR_MIN_AREA=.25    // hair area / face box area to trust any style call
+export const FRINGE=.45           // forehead covered by hair: a fringe
+
+export function measureHair(mask,points,pose){
+  const {width,height,data}=mask,ratio=width/height
+  const need=[10,152,234,454,70,300]
+  if(need.some(i=>!points[i]))return null
+  const hair=(x,y)=>{
+    const u=Math.floor((.5+x/ratio)*width),v=Math.floor((.5-y)*height)
+    return u>=0&&v>=0&&u<width&&v<height&&!!data[v*width+u]
+  }
+  const top=points[10].y,chin=points[152].y,faceH=top-chin
+  const faceW=Math.abs(points[454].x-points[234].x),cx=(points[454].x+points[234].x)/2
+  const browY=Math.max(...[70,63,105,66,107,336,296,334,293,300].map(i=>points[i]?.y??-Infinity))
+  const step=1/height
+  let fore=0,foreHair=0
+  const x0=Math.min(points[70].x,points[300].x),x1=Math.max(points[70].x,points[300].x)
+  for(let y=browY;y<=top;y+=step)for(let x=x0;x<=x1;x+=step){fore++;if(hair(x,y))foreHair++}
+  // Head box: one face width either side, from a face height above the
+  // forehead down to the image bottom (long hair can reach it).
+  let area=0,lowest=Infinity,bottom=false,wide=0
+  const left=cx-1.5*faceW,right=cx+1.5*faceW
+  for(let v=0;v<height;v++){
+    const y=.5-(v+.5)/height
+    if(y>top+faceH)continue
+    let row=0,minX=Infinity,maxX=-Infinity
+    for(let u=0;u<width;u++){
+      const x=((u+.5)/width-.5)*ratio
+      if(x<left||x>right||!data[v*width+u])continue
+      row++;minX=Math.min(minX,x);maxX=Math.max(maxX,x)
+    }
+    if(!row)continue
+    area+=row
+    lowest=Math.min(lowest,y)
+    if(v>=height-2)bottom=true
+    if(y>=browY&&y<=top+.3*faceH)wide=Math.max(wide,maxX-minX)
+  }
+  const pixel=1/(height*height)
+  const coverage=area*pixel/(faceW*faceH)
+  const shoulders=[11,12].map(k=>pose?.[k]).filter(p=>p?.confidence>=.5)
+  const shoulderY=shoulders.length?shoulders.reduce((n,p)=>n+p.y,0)/shoulders.length:null
+  const belowChin=(chin-lowest)/faceH
+  const length=belowChin<.1?'short':
+    (shoulderY!=null?lowest<shoulderY||bottom&&shoulderY>lowest:belowChin>=1||bottom)?'long':'medium'
+  return {
+    coverage:+coverage.toFixed(3),fringe:fore?+(foreHair/fore).toFixed(3):0,
+    belowChin:+belowChin.toFixed(3),reachesBottom:bottom,length,
+    volume:+(wide/faceW).toFixed(3),confident:coverage>=HAIR_MIN_AREA
+  }
+}
+
+// Closest available style: nearest length, then fringe when both are known.
+// styles: [{id, name, length, fringe (true|false|null)}].
+export function pickHairStyle(measure,styles){
+  if(!measure?.confident||!styles?.length)return null
+  const want=LENGTHS.indexOf(measure.length),fringe=measure.fringe>=FRINGE
+  let best=null
+  for(const style of styles){
+    const off=Math.abs(LENGTHS.indexOf(style.length)-want)
+    const miss=style.fringe==null?.5:style.fringe===fringe?0:1
+    const score=off*2+miss
+    if(!best||score<best.score)best={style,score,exact:off===0&&miss===0}
+  }
+  return best&&{...best.style,exact:best.exact,
+    differs:[...LENGTHS.indexOf(best.style.length)!==want?['length']:[],...best.style.fringe!==fringe?['fringe']:[]]}
+}
+
+// Epic cut keys carry the length class: Hair_S_ short, Hair_M_ medium,
+// Hair_L_ long. Fringe is not encoded, so it is unknown (null).
+export function epicStyleAttributes(cut){
+  const m=/^Hair_([SML])_/.exec(cut)
+  return m?{length:{S:'short',M:'medium',L:'long'}[m[1]],fringe:null}:null
+}

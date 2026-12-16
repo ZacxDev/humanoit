@@ -65,7 +65,7 @@ test('face-only drop: ONE edit, head changes, targets/pose/digits byte-identical
   // Appearance projects through the face fit's registration, not a default.
   assert.deepEqual(calls.find(c=>c.appearance),{appearance:'all',placement:{name:'Dropped photo',height:.31,x:.2,y:0,rotation:0,flip:false}})
   assert.ok(calls.includes('release'))
-  assert.deepEqual(log.toasts,[['Close-up · Face · 3 controls · Appearance unchanged · Hair colour skipped · too little hair in view · Undo to restore',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Face · 3 controls · Appearance unchanged · Hair colour skipped · too little hair in view · hairstyle: no hair mask · Undo to restore',false,8000]])
 })
 
 test('merge guard: a fitter writing outside the plan aborts with that path and applies nothing',async()=>{
@@ -145,7 +145,7 @@ test('rigged character: identity locked, no shape fit; skin colour only via a ph
   assert.equal(log.edits.length,1)
   assert.equal(ctx.s.look.skin,'#c08070')
   assert.equal(bytes(ctx.s,'head'),bytes(before,'head'))
-  assert.deepEqual(log.toasts,[['Close-up · Appearance · skin · Hair colour skipped · too little hair in view · Identity locked · Undo to restore',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Appearance · skin · Hair colour skipped · too little hair in view · hairstyle: no hair mask · Identity locked · Undo to restore',false,8000]])
 })
 
 test('no person, a fitter error, and a busy editor are reported or ignored',async()=>{
@@ -155,7 +155,7 @@ test('no person, a fitter error, and a busy editor are reported or ignored',asyn
   ;({ctx,log}=editor())
   await matchImage(ctx,{name:'x.png',type:'image/png'},deps({pose:null,face:face()},()=>({outcome:{error:'Front · No clear face. Try a clearer crop.'}})).deps)
   assert.equal(log.edits.length,0)
-  assert.deepEqual(log.toasts,[['Close-up · Face skipped · Front · No clear face. Try a clearer crop. · Appearance skipped · face not registered · Hair colour skipped · too little hair in view · Nothing changed',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Face skipped · Front · No clear face. Try a clearer crop. · Appearance skipped · face not registered · Hair colour skipped · too little hair in view · hairstyle: no hair mask · Nothing changed',false,8000]])
   ;({ctx,log}=editor())
   ctx.pending={}
   await matchImage(ctx,{name:'x.png',type:'image/png'},deps({pose:null,face:face()},()=>assert.fail()).deps)
@@ -249,7 +249,7 @@ test('expression, face shape, appearance and hair colour land in ONE edit; the e
   assert.equal(log.edits.length,1)
   assert.deepEqual(ctx.s.head,{jaw:4,expression:{blinkL:.3,smile:.55},rawExpression:{}})
   assert.deepEqual(ctx.s.look,{skin:'#c08070',hairColor:'#34221a'})
-  assert.deepEqual(log.toasts,[['Close-up · Expression · blinkL, smile · Face · 2 controls · Appearance · skin · Hair colour #34221a · Lips and chin not fitted (expression) · Undo to restore',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Expression · blinkL, smile · Face · 2 controls · Appearance · skin · Hairstyle skipped · no hair mask · Hair colour #34221a · Lips and chin not fitted (expression) · Undo to restore',false,8000]])
 })
 
 test('hair colour is skipped, not guessed, when the band around the head is mixed',async()=>{
@@ -263,7 +263,7 @@ test('hair colour is skipped, not guessed, when the band around the head is mixe
   await matchImage(ctx,{name:'me.jpg',type:'image/jpeg'},d)
   assert.equal(log.edits.length,0)
   assert.equal(ctx.s.look.hairColor,undefined)
-  assert.match(log.toasts[0][0],/ · Hair colour skipped · mixed colours around the head · Nothing changed$/)
+  assert.match(log.toasts[0][0],/ · Hair colour skipped · mixed colours around the head · hairstyle: no hair mask · Nothing changed$/)
 })
 
 test('head tilt from the photo is applied as head pose in the same single edit, keeping pitch',async()=>{

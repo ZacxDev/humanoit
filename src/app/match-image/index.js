@@ -6,7 +6,7 @@ import {planMatch} from './plan.js'
 import {headlessPair,withPhotoReference} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
 import {applyExpression} from './expression.js'
-import {sampleHair} from './hair.js'
+import {sampleHair,measureHair,pickHairStyle,epicStyleAttributes,FRINGE} from './hair.js'
 
 const TOAST_MS=8000
 
@@ -22,11 +22,13 @@ async function decode(file){
 // Face on the whole photo; for a full-length photo fall back to a crop
 // around the pose head, which also yields photo-space points.
 async function detectPhoto(image){
-  const {detect,detectHead}=await import('../auto-align/detect.js')
+  const {detect,detectHead,segmentHair}=await import('../auto-align/detect.js')
   const pose=await detect(image,false)
   let face=await detect(image,true)
   if(face.error&&!pose.error)face=await detectHead(image,false,pose)
-  return {pose:pose.error?null:pose,face:face.error?null:face,error:pose.error&&face.error?pose.error:null}
+  // Optional: a missing hair package only costs the hairstyle step.
+  const hair=face.error?null:await segmentHair(image).catch(e=>({error:e?.message||String(e)}))
+  return {pose:pose.error?null:pose,face:face.error?null:face,hair,error:pose.error&&face.error?pose.error:null}
 }
 
 // The photo's own pixels, top-down, at most 1280 px on the long side.
@@ -48,6 +50,16 @@ export const defaults={
   compute:async(...args)=>(await import('../auto-align/index.js')).computeAlign(...args),
   appearance:async(...args)=>(await import('../appearance/solve.js')).computeAppearance(...args),
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
+  // Installed MetaHuman cuts (no project attachment needed), with the
+  // length class their key encodes.
+  hairStyles:async()=>(await (await import('../../hair-studio/epic-grooms.js')).installedGrooms())
+    .map(({cut,name,id})=>({cut,name,id,...epicStyleAttributes(cut)})).filter(s=>s.length),
+  groomFor:async cut=>{
+    const {prepareEpicGroom}=await import('../../hair-studio/epic-grooms.js')
+    const {settings}=await import('../../hair-studio/curves.js')
+    await prepareEpicGroom(cut)
+    return settings(cut)
+  },
   bodyHeight:ctx=>ctx.stage?.figure?.geometry?.boundingBox?.max.y
 }
 
@@ -60,7 +72,14 @@ function applyStep(s,{step,applied}){
     return s
   }
   if(step.region==='appearance')return applyAppearance(s,applied)
-  if(step.region==='hair'){s.look.hairColor=applied;return s}
+  if(step.region==='hair'){
+    const {color,style}=applied
+    if(color)s.look.hairColor=color
+    // As the Hair panel applies a library cut (hair-studio/library.js applyStyle).
+    if(style)Object.assign(s.look,{hair:'studio',groom:{...structuredClone(style.groom),title:style.name,libraryId:style.id,recentId:''},
+      showHair:true,head:'none',shade:'studio'})
+    return s
+  }
   return applyAlign(s,applied)
 }
 
@@ -77,7 +96,14 @@ function summary(run){
     else if(step.region==='appearance'){
       const fitted=Object.keys(applied.info).filter(k=>applied.info[k].changed)
       parts.push('Appearance'+(fitted.length?' · '+fitted.join(', '):' unchanged'))
-    }else if(step.region==='hair')parts.push('Hair colour '+applied)
+    }else if(step.region==='hair'){
+      const {color,style,measure,why,colorWhy}=applied
+      if(style){
+        const traits=[measure.length,measure.fringe>=FRINGE?'fringe':null].filter(Boolean).join(', ')
+        parts.push('Hairstyle · '+style.name+(style.exact?'':' (closest available; photo: '+traits+')'))
+      }else if(why)parts.push('Hairstyle skipped · '+why.replace(/^hairstyle: /,''))
+      parts.push(color?'Hair colour '+color:'Hair colour skipped · '+colorWhy)
+    }
     else{
       const shown=applied.changed.some(r=>r.mode==='neck')?applied.changed:results
       for(const {mode,changed:n} of shown)parts.push(fitLabels[mode]+(n?' · '+n+(n===1?' control':' controls'):' unchanged'))
@@ -121,8 +147,15 @@ export async function matchImage(ctx,file,deps=defaults){
           if(step.region==='expression'||step.region==='head'){done(step,step.values??step.angles);continue}
           if(step.region==='hair'){
             const hair=sampleHair(deps.pixels(photo.image),found.face.points,{inside:found.pose?.inside})
-            if(hair?.uniform)done(step,hair.color)
-            else steps.push({step,skipped:hair?'mixed colours around the head':'too little hair in view'})
+            const color=hair?.uniform?hair.color:null
+            const measure=found.hair?.data?measureHair(found.hair,found.face.points,found.pose?.points):null
+            const pick=measure?pickHairStyle(measure,await deps.hairStyles()):null
+            const style=pick&&{...pick,groom:await deps.groomFor(pick.cut)}
+            if(stopped())return {cancelled:true}
+            const why=found.hair?.error?'hairstyle: hair model unavailable':!found.hair?'hairstyle: no hair mask':
+              !measure?.confident?'hairstyle: too little hair in view':!pick?'hairstyle: no installed style':null
+            if(color||style)done(step,{color,style,measure,why,colorWhy:color?null:hair?'mixed colours around the head':'too little hair in view'})
+            else steps.push({step,skipped:(hair?'mixed colours around the head':'too little hair in view')+(why?' · '+why:'')})
             continue
           }
           if(step.region==='appearance'){
