@@ -117,7 +117,8 @@ test('a long fringed photo applies the closest installed cut with the sampled co
   const {look}=t.ctx.s
   assert.deepEqual({hair:look.hair,showHair:look.showHair,head:look.head,shade:look.shade,hairColor:look.hairColor},
     {hair:'studio',showHair:true,head:'none',shade:'studio',hairColor:'#34221a'})
-  assert.deepEqual(look.groom,{cut:'Hair_M_BobStraight',density:20000,title:'Bob Straight',libraryId:'epic:Hair_M_BobStraight',recentId:''})
+  // The sampled colour also drives the cut's accent and roots (hair-pigment.js).
+  assert.deepEqual(look.groom,{cut:'Hair_M_BobStraight',density:20000,title:'Bob Straight',libraryId:'epic:Hair_M_BobStraight',recentId:'',accent:'#34221a',rootColor:'#34221a'})
   assert.deepEqual(t.ctx.s.attachments,{})
   assert.match(t.log.toasts[0][0],/ · Hairstyle · Bob Straight \(closest available; photo: long\) · Hair colour #34221a · /)
 })
@@ -358,7 +359,7 @@ test('a long fringed photo applies the installed library pack with its wig attac
   assert.deepEqual(t.calls,['library:shadow-blonde'])
   const {look,attachments}=t.ctx.s
   assert.deepEqual(look.groom,{cut:'custom',density:20000,strandOnly:true,pending:false,
-    title:'Shadow Blonde · Layered Waves',libraryId:'library:shadow-blonde',recentId:''})
+    title:'Shadow Blonde · Layered Waves',libraryId:'library:shadow-blonde',recentId:'',accent:'#34221a',rootColor:'#34221a'})
   assert.deepEqual({hair:look.hair,showHair:look.showHair,head:look.head,shade:look.shade,hairColor:look.hairColor},
     {hair:'studio',showHair:true,head:'none',shade:'studio',hairColor:'#34221a'})
   assert.deepEqual(attachments.groom,wig)

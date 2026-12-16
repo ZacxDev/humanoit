@@ -7,6 +7,7 @@ import {headlessPair,withPhotoReference} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
 import {applyExpression} from './expression.js'
 import {scleraWhite,balance} from './skin.js'
+import {pigmentGroom} from './hair-pigment.js'
 import {freckleScore,freckleLook} from './freckles.js'
 import {sampleHair,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 
@@ -138,6 +139,8 @@ function applyStep(s,{step,applied}){
       if(style.item)s.attachments.groom=structuredClone(style.item)
       else delete s.attachments.groom
     }
+    // A style's accent, roots and sheen would override the sample (see hair-pigment.js).
+    if(color&&s.look.groom)s.look.groom=pigmentGroom(s.look.groom,color)
     return s
   }
   return applyAlign(s,applied)
