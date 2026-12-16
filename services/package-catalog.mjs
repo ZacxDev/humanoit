@@ -51,7 +51,10 @@ export const models={
     sha256:'5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1'},
   hair:{title:'Hair segmentation',use:'Find the hair in a dropped photo to choose a hairstyle.',bytes:781618,
     url:'https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/1/hair_segmenter.tflite',
-    sha256:'2628cf3ce5f695f604cbea2841e00befcaa3624bf80caf3664bef2656d59bf84',path:'hair.tflite'}
+    sha256:'2628cf3ce5f695f604cbea2841e00befcaa3624bf80caf3664bef2656d59bf84',path:'hair.tflite'},
+  hand:{title:'Hand landmarks',use:'Find the hands in a dropped photo to place and turn them.',bytes:7819105,
+    url:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+    sha256:'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1'}
 }
 for(const [id,file] of Object.entries(models))Object.freeze(Object.assign(file,{
   publisher:'Google MediaPipe',license:'Apache 2.0',terms:'./licenses/MediaPipe.txt',

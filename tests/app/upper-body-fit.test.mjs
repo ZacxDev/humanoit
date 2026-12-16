@@ -9,7 +9,7 @@ import {cameraForReference} from '../../src/app/reference-camera.js'
 import {cameraDefaults} from '../../src/app/reference-data.js'
 import {createView} from '../../src/app/auto-align/features.js'
 import {fitBody} from '../../src/app/auto-align/fit-body.js'
-import {seedArms,torsoFront} from '../../src/app/auto-align/controls.js'
+import {seedArms,torsoFront,poseControls} from '../../src/app/auto-align/controls.js'
 import {petiteCard} from '../../src/survey/petite-fit.js'
 import {classify} from '../../src/app/match-image/classify.js'
 import {planMatch} from '../../src/app/match-image/plan.js'
@@ -132,4 +132,59 @@ test('an arm whose wrist is out of frame is not swung forward (shoulders stay sq
   const swing=state.angles.upperarm_l?.[2]??0
   assert.ok(Math.abs(swing)<15,'left upper arm swung '+swing+' deg')
   assert.ok(ahead(start,state,'hand_r')>0)
+})
+
+// The photo's hand as the hand landmarker reports it: 21 points, with
+// relative depth z (image widths, smaller toward the camera) from the model
+// (z is reported by the detector but not used by the fit).
+const handJoints={0:'hand',5:'index_01',9:'middle_01',17:'pinky_01',7:'index_03',11:'middle_03',19:'pinky_03'}
+function handOf(m,side){
+  const camera=cameraForReference()('Front',cameraDefaults,1000,1000,1000,500,500)
+  const at=name=>{const j=3*body.jointNames.indexOf(name+side);return new Vector3(m.joints[j],m.joints[j+1],m.joints[j+2])}
+  const wrist=at('hand')
+  const points=Array.from({length:21},(_,i)=>{
+    const p=at(handJoints[i]??'hand'),v=p.clone().project(camera)
+    return {x:v.x/2/height,y:(v.y/2-y)/height-.5,z:-(p.z-wrist.z)/height}
+  })
+  return {side:side==='_l'?'l':'r',score:.99,points}
+}
+// The operator photo's arrangement: hand flat on the upper chest, fingers
+// pointing to the midline (wrist turned), elbow bent ~120 deg, arm hanging.
+const onChest={...petite(),angles:{upperarm_r:[-2,84,-5],lowerarm_r:[-4,-7,-119],hand_r:[0,10,66],upperarm_l:[0,85,-10]}}
+
+for(const mirror of [true,false])test('a detected hand flat on the chest is placed ON the chest, fingers to the midline (mirror '+mirror+')',async()=>{
+  const c=ctx(mirror),start=petite()
+  const target=model(onChest)
+  const hand=handOf(target,'_r'),detection={...photo(target),hands:[hand]}
+  const front=torsoFront(model(start))
+  const knuckle=(s,name)=>{const j=joint(model(s),name+'_r').clone();return {j,ahead:j.z-front(j.y)}}
+  assert.ok(Math.abs(knuckle(onChest,'middle_01').ahead)<.06,'fixture: target knuckles rest on the chest')
+  const view=createView(c,{angle:'Front',item},detection,false,'pose')
+  const {state}=await fitBody(c,start,[view],['pose'],async()=>{},{visibleJoints})
+  for(const name of ['index_01','middle_01','pinky_01']){
+    const {ahead}=knuckle(state,name)
+    assert.ok(ahead>-.02&&ahead<.07,name+' '+ahead.toFixed(3)+' m from the chest surface')
+  }
+  // Fingers point toward the midline: the middle DIP is medial of its knuckle.
+  assert.ok(Math.abs(knuckle(state,'middle_03').j.x)<Math.abs(knuckle(state,'middle_01').j.x),'fingers point outward')
+  assert.ok(error2d(view,state,'middle_01_r',9,Object.assign([],{9:hand.points[9]}))<.04)
+  assert.deepEqual(Object.keys(state.angles).filter(k=>!/^(head|upperarm_[lr]|lowerarm_[lr]|hand_[lr])$/.test(k)),[])
+})
+
+test('hand landmarks: rows only above the score gate; the wrist moves to the hand wrist; the wrist turns',()=>{
+  const c=ctx(false)
+  const base=photo(model(onChest)),hand=handOf(model(onChest),'_r')
+  const marks=d=>createView(c,{angle:'Front',item},d,false,'pose').marks
+  const plain=marks(base)
+  assert.equal(plain.filter(r=>r.hand).length,0)
+  const withHand=marks({...base,hands:[hand]})
+  assert.deepEqual(withHand.filter(r=>r.hand).map(r=>r.key).sort(),['hand11r','hand17r','hand19r','hand5r','hand7r','hand9r'])
+  assert.deepEqual(withHand.find(r=>r.key===16).photo,{x:hand.points[0].x,y:hand.points[0].y,confidence:.99})
+  assert.equal(marks({...base,hands:[{...hand,score:.7}]}).filter(r=>r.hand).length,0)
+  // The detected hand also gets a wrist control in the photo fit; the
+  // Reference board path (no visibleJoints) does not.
+  const view=createView(c,{angle:'Front',item},{...base,hands:[hand]},false,'pose')
+  const ids=cs=>cs.params.length
+  assert.equal(ids(poseControls(c,petite(),[view],undefined,visibleJoints))-ids(poseControls(c,petite(),[createView(c,{angle:'Front',item},base,false,'pose')],undefined,visibleJoints)),3)
+  assert.equal(ids(poseControls(c,petite(),[view]))-ids(poseControls(c,petite(),[createView(c,{angle:'Front',item},base,false,'pose')])),0)
 })

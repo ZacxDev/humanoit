@@ -7,7 +7,7 @@ export const regionJoints={
   epic:{
     head:['head'],
     torso:['pelvis','spine_01','spine_02','spine_03','spine_04','spine_05','neck_01','neck_02'],
-    arms:['upperarm_l','upperarm_r','lowerarm_l','lowerarm_r'],
+    arms:['upperarm_l','upperarm_r','lowerarm_l','lowerarm_r','hand_l','hand_r'],
     legs:['thigh_l','thigh_r','calf_l','calf_r'],
     feet:['foot_l','foot_r']
   },

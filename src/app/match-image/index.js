@@ -23,13 +23,15 @@ async function decode(file){
 // Face on the whole photo; for a full-length photo fall back to a crop
 // around the pose head, which also yields photo-space points.
 async function detectPhoto(image){
-  const {detect,detectHead,segmentHair}=await import('../auto-align/detect.js')
+  const {detect,detectHead,segmentHair,detectHands}=await import('../auto-align/detect.js')
   const pose=await detect(image,false)
   let face=await detect(image,true)
   if(face.error&&!pose.error)face=await detectHead(image,false,pose)
   // Optional: a missing hair package only costs the hairstyle step.
   const hair=face.error?null:await segmentHair(image).catch(e=>({error:e?.message||String(e)}))
-  return {pose:pose.error?null:pose,face:face.error?null:face,hair,error:pose.error&&face.error?pose.error:null}
+  // Optional: a missing hand package leaves the pose wrist targets.
+  const hands=pose.error?null:await detectHands(image).catch(()=>null)
+  return {pose:pose.error?null:pose,face:face.error?null:face,hair,hands,error:pose.error&&face.error?pose.error:null}
 }
 
 // The photo's own pixels, top-down, at most 1280 px on the long side.
@@ -186,7 +188,8 @@ export async function matchImage(ctx,file,deps=defaults){
           }
           const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
           const fit=await deps.compute(ctx,[pair],step.face,step.scope,
-            {base:state,progress:watch.progress,visibleJoints:plan.visibleJoints,mouthAware:!!step.mouthAware})
+            {base:state,progress:watch.progress,visibleJoints:plan.visibleJoints,mouthAware:!!step.mouthAware,
+            ...(step.face?{}:{hands:found.hands?.length?found.hands:undefined})})
           if(stopped())return {cancelled:true}
           const {outcome,results=[]}=fit??{}
           if(!outcome?.state){steps.push({step,skipped:outcome?.error||outcome?.unchanged||'no result'});continue}
