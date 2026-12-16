@@ -127,7 +127,7 @@ test('merge guard: appearance may change look but not hair colour unless hair is
   assert.deepEqual(outsidePaths(base,next,['look'],['look.hairColor']),['look.hairColor'])
   assert.deepEqual(outsidePaths(base,next,['look'],[]),[])
   assert.deepEqual(p.deniedPaths,[])
-  assert.deepEqual(planMatch(classify({pose:pose(),face:null})).deniedPaths,['look.hairColor','look.hair','look.groom','look.showHair','look.head'])
+  assert.deepEqual(planMatch(classify({pose:pose(),face:null})).deniedPaths,['look.hairColor','look.hair','look.groom','look.showHair','look.head','look.shade','attachments.groom'])
 })
 
 test('real Mona Lisa crop: the gaze and squint reach the expression step before the shape fit',()=>{
@@ -141,13 +141,15 @@ test('real Mona Lisa crop: the gaze and squint reach the expression step before 
   assert.ok(p.allowedPaths.includes('head.expression')&&p.allowedPaths.includes('head.rawExpression'))
 })
 
-test('no plan ever allows an attachments path (the photo is transient; references stay the user\'s)',()=>{
+test('the only attachments path a plan allows is the groom, with the hair step (the photo is transient; references stay the user\'s)',()=>{
   const cases=[{face:face()},{pose:pose(),face:face({height:.3,cy:.3})},{pose:pose({view:'back'})},
     {pose:pose({regions:{legs:0,feet:0},conf:{23:0,24:0}}),face:face({height:.27,cy:.3})},detected('face'),detected('david'),detected('back')]
   for(const found of cases)for(const options of [{},{locked:true},{fixed:true},{engine:'momentum'}]){
     const p=planMatch(classify(found),options)
     assert.ok(p.steps.length>0||p.notes.length>0)
-    assert.deepEqual(p.allowedPaths.filter(a=>a==='attachments'||a.startsWith('attachments.')),[],JSON.stringify(options))
+    const hair=p.steps.some(s=>s.region==='hair')
+    assert.deepEqual(p.allowedPaths.filter(a=>a==='attachments'||a.startsWith('attachments.')),hair?['attachments.groom']:[],JSON.stringify(options))
+    assert.equal(p.deniedPaths.includes('attachments.groom'),!hair)
   }
 })
 

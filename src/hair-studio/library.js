@@ -20,6 +20,15 @@ export async function readHairFile(file){
   return readHairBytes(file.name,await file.arrayBuffer())
 }
 
+// An installed library hair pack, read exactly as its Library card applies
+// it: the editable groom, its colour and the saved wig asset (the project
+// attachment). Shared with the photo match.
+export async function libraryHairstyle(item,signal){
+  const bytes=await readLibraryFile(item.keys[1],signal)
+  if(signal?.aborted)return
+  return {...await readHairBytes(item.title+'.hair',bytes),id:'library:'+item.id}
+}
+
 // Capture the finished preview while its strand mesh is still mounted.
 // Color changes update that same row. A refit gets its own row on completion.
 export function rememberPreview(ctx,draft){
@@ -160,17 +169,13 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
       if(!signal.aborted)offers.append(button(item.title+' · Packages',()=>ctx.preferences('packages'),'Download','secondary fill'))
       return
     }
-    const [preview,archive]=item.keys
-    const bytes=await readLibraryFile(preview,signal)
+    const bytes=await readLibraryFile(item.keys[0],signal)
     if(signal.aborted)return
     const thumb=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}))
     signal.addEventListener('abort',()=>URL.revokeObjectURL(thumb),{once:true})
-    const id='library:'+item.id
-    grid.prepend(card({name:item.title,id,thumb,builtIn:true,async load(){
-      const bytes=await readLibraryFile(archive,signal)
-      if(signal.aborted)return
-      const style=await readHairBytes(item.title+'.hair',bytes)
-      if(!signal.aborted)return {...style,id}
+    grid.prepend(card({name:item.title,id:'library:'+item.id,thumb,builtIn:true,async load(){
+      const style=await libraryHairstyle(item,signal)
+      if(!signal.aborted)return style
     }}))
   })().catch(e=>{if(!signal.aborted)ctx.error(e)})
   installedGrooms().then(rows=>{
