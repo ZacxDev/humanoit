@@ -1,0 +1,96 @@
+// Deterministic photo classification from MediaPipe landmarks. Pure: no DOM,
+// no three. Input points use detect()'s frame: x and y in image heights about
+// the centre, y up, `confidence` = min(visibility, presence), 0 at the edge.
+
+export const VISIBLE=.5          // a landmark counts as seen
+export const APPLY=.6            // a region is fitted
+export const SKIP=.35            // below APPLY: reported as a low-confidence skip; below SKIP: absent
+export const CLOSE_UP=.25        // forehead-to-chin span, in image heights
+export const FRONT_YAW=20        // degrees
+export const PROFILE_YAW=55      // degrees
+export const SIDE_WIDTH=.35      // |shoulder width / torso length|
+export const FRONT_NOSE=.6
+export const BACK_FACE=.4
+
+const range=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i)
+export const regionKeys={
+  head:range(0,10),
+  torso:[11,12,23,24],
+  arms:range(13,16),
+  legs:range(23,28),
+  feet:range(27,32)
+}
+
+function status(confidence){
+  return confidence>=APPLY?'apply':confidence>=SKIP?'skipped':'absent'
+}
+
+// Mean confidence of the visible members times the visible fraction.
+function region(points,keys,minimum=1){
+  const seen=keys.filter(k=>(points?.[k]?.confidence??0)>=VISIBLE)
+  const confidence=!points||seen.length<minimum?0:
+    seen.reduce((n,k)=>n+points[k].confidence,0)/seen.length*seen.length/keys.length
+  return {confidence:+confidence.toFixed(3),status:status(confidence)}
+}
+
+// Yaw from the nose tip against the lateral face edges (234, 454). For a
+// head turned by θ the nose projects at d·sinθ and the edges at ±r·cosθ, so
+// offset/half-width ≈ tanθ with d≈r. Sign: negative means the nose points to
+// image left, i.e. the subject's left side faces the camera.
+export function faceYaw(points){
+  const nose=points[1],a=points[234],b=points[454]
+  if(!nose||!a||!b)return null
+  const mid=(a.x+b.x)/2,half=Math.abs(b.x-a.x)/2
+  const yaw=Math.atan2(nose.x-mid,Math.max(half,1e-6))*180/Math.PI
+  return +yaw.toFixed(1)
+}
+
+function faceInfo(face){
+  const points=face?.points
+  if(!points?.length)return null
+  const seen=points.filter(p=>p.confidence>0).length/points.length
+  const yaw=faceYaw(points)
+  if(yaw==null)return null
+  const turn=Math.abs(yaw)
+  const band=turn<FRONT_YAW?'front':turn>PROFILE_YAW?'profile':'three-quarter'
+  const height=Math.abs(points[10].y-points[152].y)
+  return {yaw,band,side:band==='profile'?(yaw<0?'Left':'Right'):null,height:+height.toFixed(3),confidence:+seen.toFixed(3)}
+}
+
+const mean=ps=>({x:ps.reduce((n,p)=>n+p.x,0)/ps.length,y:ps.reduce((n,p)=>n+p.y,0)/ps.length})
+
+// Pose often mirrors a back view as a front one, so the shoulder order is
+// trusted only when the face evidence agrees with it.
+function bodyView(points,torso,face){
+  if(!points||torso.status!=='apply')return null
+  const vis=k=>points[k].confidence>=VISIBLE
+  if(!vis(11)||!vis(12))return {angle:'ambiguous',confidence:.5,width:null}
+  const hips=[23,24].filter(vis).map(k=>points[k])
+  const shoulder=mean([points[11],points[12]]),hip=hips.length?mean(hips):null
+  const length=hip?Math.hypot(shoulder.x-hip.x,shoulder.y-hip.y):0
+  if(!(length>0))return {angle:'ambiguous',confidence:.5,width:null}
+  const width=+((points[11].x-points[12].x)/length).toFixed(3)
+  if(Math.abs(width)<SIDE_WIDTH)return {angle:'Side',confidence:.9,width}
+  const nose=points[0].confidence,eyes=Math.max(points[2].confidence,points[5].confidence)
+  if(width>0&&face&&nose>=FRONT_NOSE)return {angle:'Front',confidence:.9,width}
+  if(width<0&&!face&&nose<BACK_FACE&&eyes<BACK_FACE)return {angle:'Back',confidence:.9,width}
+  return {angle:'ambiguous',confidence:.5,width}
+}
+
+export function classify({pose,face}={}){
+  const points=pose?.points?.length===33?pose.points:null
+  const facing=faceInfo(face)
+  const regions={
+    head:region(points,regionKeys.head),
+    torso:region(points,regionKeys.torso,3),
+    arms:region(points,regionKeys.arms),
+    legs:region(points,regionKeys.legs),
+    feet:region(points,regionKeys.feet)
+  }
+  if(facing&&facing.confidence>regions.head.confidence)
+    regions.head={confidence:facing.confidence,status:status(facing.confidence)}
+  const closeUp=!!facing&&(facing.height>=CLOSE_UP||!points)
+  const view=bodyView(points,regions.torso,!!facing)
+  const person=!!facing||Object.values(regions).some(r=>r.status!=='absent')
+  return {person,regions,closeUp,face:facing,view}
+}

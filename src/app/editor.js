@@ -89,14 +89,14 @@ const ctx={
       await ctx.replace(state,{newProject:true})
     })
   },
-  notify(label,error=false){
+  notify(label,error=false,duration){
     const launcherError=$('dialog.pg-project-launcher[open] .pg-project-error')
     if(launcherError&&error)launcherError.textContent=label
     const toast=ctx.dom?.toast
     if(!toast)return
     clearTimeout(ctx.timer)
     toast.textContent=label;toast.classList.toggle('error',error);toast.classList.add('show')
-    ctx.timer=setTimeout(()=>toast.classList.remove('show'),error?6800:2800)
+    ctx.timer=setTimeout(()=>toast.classList.remove('show'),duration??(error?6800:2800))
   },
   error(e){console.error(e);ctx.notify(e?.message||String(e),true)},
   async task(label,fn){

@@ -10,6 +10,7 @@ import {stateFor} from './runtime.js'
 import {sharedKey,draftKey,parseFace,applyFace,faceDocument} from '../precision/document.js'
 
 import {presetChoices} from './preset-parts.js'
+import {viewportPhotoDrop} from './match-image/drop.js'
 let popup
 export function dismiss(){
   if(popup){popup.remove();popup=null}
@@ -86,6 +87,12 @@ export function bindDialogs(ctx){
     if(/\.obj$/i.test(file.name))return ctx.conformMesh(file)
     if(/\.glb$/i.test(file.name))return ctx.chooseGarment(file)
     return ctx.importDocument(file)
+  }
+  ctx.matchImage=async file=>{
+    try{
+      const {matchImage}=await import('./match-image/index.js')
+      return await matchImage(ctx,file)
+    }catch(e){ctx.error(e)}
   }
   ctx.customMesh=async (file,example=false)=>{
     const {customDialog}=await import('./custom-dialog.js')
@@ -265,7 +272,9 @@ export function bindDialogs(ctx){
     window.addEventListener('drop',e=>{
       if(!e.dataTransfer.files.length)return
       e.preventDefault()
-      if(!$('dialog[open]'))ctx.importAny(e.dataTransfer.files[0])
+      const file=e.dataTransfer.files[0],open=!!$('dialog[open]')
+      if(viewportPhotoDrop(file,e.target,open))return ctx.matchImage(file)
+      if(!open)ctx.importAny(file)
     })
   }
 }
