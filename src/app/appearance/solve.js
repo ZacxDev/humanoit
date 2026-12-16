@@ -11,7 +11,7 @@ import {lashSettings} from '../../portrait/head-properties.js'
 import {paintEye} from '../../portrait/eye-settings.js'
 import {clamp,middle,measure,patch,readAtlas,sample,transfer} from './transfer.js'
 import {applyAppearance,appearanceModes} from './apply.js'
-import {avg,hex,refineSkin} from './skin-tone.js'
+import {PHOTO_SUN,avg,hex,refineSkin} from './skin-tone.js'
 function eyeColor(data,toPixel){
   const colors=[]
   for(const id of [468,473]){
@@ -40,7 +40,7 @@ function estimate(look,atlas,goal,data,toPixel){
   const pct=n=>Math.round(100*clamp(n))
   const result={...look,shade:'studio',skinSource:'studio',skin:hex(skin.map((x,i)=>x+[10,12,10][i])),
     skinMelanin:0,skinWarmth:0,skinOlive:0,skinPheo:18,skinSaturation:100,
-    skinFlush:pct(.23+.24*redness),skinEye:pct(.21+under),skinSun:35,
+    skinFlush:pct(.23+.24*redness),skinEye:pct(.21+under),skinSun:PHOTO_SUN,
     skinFreckles:4,skinSpots:2,skinMottle:32,skinClusters:pct(texture*.24),
     faceMap,skinMapDepth:102,skinMapRed:72,skinMapSheen:74,skinMapWarm:67,skinMapNose:123,skinMapCheek:115,skinMapOuter:70,
     skinGrain:pct(.34+texture*.79),skinTexture:pct(.56+.4*texture),skinCrevice:pct(.5+.36*texture),skinNormal:pct(.55+.37*texture),
