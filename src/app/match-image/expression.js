@@ -83,7 +83,12 @@ export function mouthActivation(b){
 export const mouthWeight=b=>+Math.max(0,1-mouthActivation(b)/MOUTH_LIMIT).toFixed(4)
 
 // MediaPipe face-mesh indices whose position follows the mouth pose: lip
-// corners, lip midline, chin, and the lower jaw beside the chin.
-export const mouthIndices=new Set([61,291,0,13,14,17,175,152,136,365,148,377])
+// corners, lip midline, chin, the lower jaw beside the chin, and the nostril
+// wings (129, 358). The detector places the wings from the expression more
+// than from the nose: on renders of the rig, a smile moves its wing span
+// about 1.5x as much as the rig's own wing vertices move, while the Nose
+// width and wing sliders move it only 0.1-0.16x as much. On a smiling photo
+// the shape fit then widened the nose to match a smile.
+export const mouthIndices=new Set([61,291,0,13,14,17,175,152,136,365,148,377,129,358])
 // Outline regions that follow the mouth pose (front outlines are all 'jaw').
 export const mouthRegions=['mouth','jaw','chin','under']
