@@ -28,6 +28,10 @@ export const contentItems=[{
   terms:'./licenses/index.html#library',license:'Humanoit content terms',source:contentOrigin,
   use:'Editable layered waves with dark roots for Hair → Hairstyle → Library.',
   strandSha256:'e4cfa0fa964cc28c4384a9133553e5d188f32d342d74d69f188c04f16e162815',
+  // Measured from the strands by match-image groomAttributes (a test keeps
+  // them equal when the pack is installed); the photo match reads them only
+  // to suggest this pack before it is downloaded.
+  traits:{length:'long',fringe:true},
   keys:['Addons/hairstyles/shadow-blonde.jpg','Addons/hairstyles/shadow-blonde.hair']
 },...accessories.map(item=>({...item,kind:'accessories',dependencies:['character'],source:contentOrigin}))
 ].map(item=>Object.freeze({...item,route:libraryRoute,bytes:item.keys.reduce((sum,key)=>sum+files[key].bytes,0)}))

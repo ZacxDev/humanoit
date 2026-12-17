@@ -1,5 +1,5 @@
 import {modelBytes} from '../package-install.js'
-import {FaceLandmarker,PoseLandmarker} from '@mediapipe/tasks-vision'
+import {FaceLandmarker,PoseLandmarker,ImageSegmenter,HandLandmarker} from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
 
@@ -8,7 +8,10 @@ function detector(face){
   if(!models.has(face)){
     const name=face?'face':'pose'
     const type=face?FaceLandmarker:PoseLandmarker
-    const options=face?{numFaces:2,minFaceDetectionConfidence:.35,minFacePresenceConfidence:.4}:
+    // Matrix (head yaw) and blendshapes (expression, mouth pose) are for the
+    // photo match. Both are downstream outputs: the landmarks are unchanged.
+    const options=face?{numFaces:2,minFaceDetectionConfidence:.35,minFacePresenceConfidence:.4,
+      outputFacialTransformationMatrixes:true,outputFaceBlendshapes:true}:
       {numPoses:2,minPoseDetectionConfidence:.42,minPosePresenceConfidence:.45,outputSegmentationMasks:true}
     models.set(face,modelBytes(name).then(modelAssetBuffer=>type.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
       baseOptions:{modelAssetBuffer,delegate:'CPU'},runningMode:'IMAGE',...options
@@ -42,7 +45,10 @@ export async function detect(image,face,flip=false,retry=false){
         face?1:Math.min(visibility??1,presence??1)
     }))
     const mask=result.segmentationMasks?.[0]
-    if(!mask)return {points,ratio,retry,photo:face?{
+    const matrix=face&&result.facialTransformationMatrixes?.[0]?.data
+    const shapes=face&&result.faceBlendshapes?.[0]?.categories
+    if(!mask)return {points,ratio,retry,...(matrix?{matrix:Array.from(matrix)}:{}),
+      ...(shapes?{blendshapes:Object.fromEntries(shapes.map(c=>[c.categoryName,c.score]))}:{}),photo:face?{
       width:w,height:h,ratio,reverse:retry,data:g.getImageData(0,0,w,h).data
     }:undefined}
     const data=mask.getAsFloat32Array().slice()
@@ -93,4 +99,51 @@ export async function detectHead(image,flip,body){
     if(Math.abs(p.x)>=body.ratio/2||Math.abs(p.y)>=.5)p.confidence=0
   }
   return data
+}
+
+// Hair segmentation for the viewport photo match (package 'hair'). Returns a
+// mask in the photo's own pixels (at most 1280 px on the long side), top-down.
+let hairModel
+export async function segmentHair(image){
+  hairModel??=modelBytes('hair').then(modelAssetBuffer=>ImageSegmenter.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
+    baseOptions:{modelAssetBuffer,delegate:'CPU'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false
+  })).catch(e=>{hairModel=null;throw e})
+  const model=await hairModel
+  await image.decode?.()
+  const w0=image.naturalWidth||image.width,h0=image.naturalHeight||image.height
+  const scale=Math.min(1,1280/Math.max(w0,h0))
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(w0*scale));canvas.height=Math.max(1,Math.round(h0*scale))
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
+  const result=model.segment(canvas)
+  try{
+    const mask=result.confidenceMasks?.at(-1)
+    if(!mask)return null
+    const values=mask.getAsFloat32Array(),data=new Uint8Array(values.length)
+    for(let i=0;i<values.length;i++)data[i]=values[i]>.5?1:0
+    return {width:mask.width,height:mask.height,data}
+  }finally{result.close?.()}
+}
+
+// Hand landmarks for the viewport photo match (package 'hand'): up to two
+// hands with the subject's side ('l'/'r', from MediaPipe handedness, which
+// names the subject's hands), a score and 21 points in detect()'s frame.
+let handModel
+export async function detectHands(image){
+  handModel??=modelBytes('hand').then(modelAssetBuffer=>HandLandmarker.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
+    baseOptions:{modelAssetBuffer,delegate:'CPU'},runningMode:'IMAGE',numHands:2,minHandDetectionConfidence:.5,minHandPresenceConfidence:.5
+  })).catch(e=>{handModel=null;throw e})
+  const model=await handModel
+  await image.decode?.()
+  const w0=image.naturalWidth||image.width,h0=image.naturalHeight||image.height
+  const scale=Math.min(1,1280/Math.max(w0,h0)),ratio=w0/h0
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(w0*scale));canvas.height=Math.max(1,Math.round(h0*scale))
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
+  const result=model.detect(canvas)
+  return result.landmarks.map((points,i)=>{
+    const label=result.handednesses?.[i]?.[0]
+    return {side:label?.categoryName==='Left'?'l':'r',score:label?.score??0,
+      points:points.map(({x,y,z})=>({x:(x-.5)*ratio,y:.5-y,z}))}
+  })
 }

@@ -2,8 +2,9 @@
 // keeps the user's Python, PATH, registry and other Companion features intact.
 import {execFile} from 'node:child_process'
 import {createHash} from 'node:crypto'
+import {existsSync} from 'node:fs'
 import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises'
-import {join,resolve} from 'node:path'
+import {delimiter,dirname,join,resolve} from 'node:path'
 import {promisify} from 'node:util'
 
 const execute=promisify(execFile)
@@ -58,7 +59,18 @@ export async function installManagedPython(home,{progress=()=>{},signal,wheels,c
   const target=pythonTargets[process.platform+'-'+process.arch]
   if(!target)throw Error('Unsupported platform for automatic Python installation.')
   const windows=process.platform==='win32'
-  const system=windows?join(process.env.SystemRoot||'C:\\Windows','System32'):'/usr/bin'
+  // /usr/bin/tar is absent on NixOS (and minimal images); find tar on PATH,
+  // falling back to the conventional location. The uv subprocess PATH keeps
+  // only tar's directory plus the standard system dirs that exist.
+  const systemRoot=windows?join(process.env.SystemRoot||'C:\\Windows','System32'):null
+  const findOnPath=name=>(process.env.PATH||'').split(delimiter)
+    .map(dir=>join(dir,name)).find(candidate=>existsSync(candidate))
+  const tarBinary=windows?join(systemRoot,'tar.exe'):findOnPath('tar')||'/usr/bin/tar'
+  // GNU tar execs gzip via PATH, whose directory differs from tar's on NixOS.
+  const gzipBinary=windows?null:findOnPath('gzip')
+  const system=windows?systemRoot:
+    [...new Set([dirname(tarBinary),gzipBinary?dirname(gzipBinary):null,'/usr/bin','/bin']
+      .filter(dir=>dir&&existsSync(dir)))].join(delimiter)||'/usr/bin'
   const root=resolve(home,'env'),python=managedPython(home)
   await mkdir(root,{recursive:true,mode:0o700})
   const work=await mkdtemp(join(root,'.setup-'))
@@ -81,7 +93,7 @@ export async function installManagedPython(home,{progress=()=>{},signal,wheels,c
     stage(action)
     await downloadUv(target,work,signal)
     const binary=windows?'uv.exe':target.archive.slice(0,-7)+'/uv'
-    await run(join(system,windows?'tar.exe':'tar'),['-xf',target.archive,binary])
+    await run(tarBinary,['-xf',target.archive,binary])
     const uv=join(work,binary)
     stage('Installing Python '+pythonVersion)
     await run(uv,['python','install','--no-bin','--no-registry',pythonVersion])

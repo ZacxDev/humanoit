@@ -46,7 +46,8 @@ export function portraitResidual(view,m,offset,tilt){
     // Landmark-only fallback and existing profile weights stay unchanged.
     const {observed}=outline.samples[i]
     const confidence=observed==null?1:observed?1.35:.55
-    residual.push(confidence*robust(d,3)*({brow:.75,mouth:.65,nose:1.1,jaw:.95,chin:1,under:1}[region]))
+    residual.push(confidence*robust(d,3)*({brow:.75,mouth:.65,nose:1.1,jaw:.95,chin:1,under:1}[region])*
+      (view.sampleWeights?.[i]??view.regionWeights?.[region]??1))
   }
   // Match the direction of the edge as well as its location. Average
   // over a short arc to avoid fitting individual pixel steps.
@@ -54,7 +55,8 @@ export function portraitResidual(view,m,offset,tilt){
     for(const region of ['nose','chin','under']){
       const arc=errors.filter((_,i)=>outline.samples[i].region===region)
       const avg=start=>(arc[start]+arc[start+1]+arc[start+2])/3
-      for(let i=6;i<arc.length;i+=2)residual.push(robust(avg(i-2)-avg(i-6),2)*1.5)
+      const w=view.regionWeights?.[region]??1
+      for(let i=6;i<arc.length;i+=2)residual.push(robust(avg(i-2)-avg(i-6),2)*1.5*w)
     }
   }
   if(camera)placement.camera=camera

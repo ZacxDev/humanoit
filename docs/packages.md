@@ -4,7 +4,7 @@
 
 On [localhost](http://localhost:5848/editor) or the website, use the [Companion install options](companion.md#first-use) and approve the connection on your computer. In an existing workspace open **Settings → Integrations → Packages → Set up editor files**.
 
-The editor lists the missing components. Review the terms and press **Download** once. It prepares the body first, then the other models, tables, textures, motion, studio hairstyles, photo landmarks, anatomy and lip relief. These files total up to about 464 MB, in addition to the installer and any missing tools. Shared archives count once. Allow additional space for converted files and temporary working files. An existing installation can be much smaller.
+The editor lists the missing components. Review the terms and press **Download** once. It prepares the body first, then the other models, tables, textures, motion, studio hairstyles, photo landmarks, anatomy and lip relief. These files total up to about 473 MB, in addition to the installer and any missing tools. Shared archives count once. Allow additional space for converted files and temporary working files. An existing installation can be much smaller.
 
 Cancel stops the current job. Download again to reuse verified files. Setup checks every required file before reporting completion. Reopen a running workspace to refresh its workers. The [portrait hair generator](companion.md#optional-models-and-solvers) has its own **Download** action because its inputs restrict use to internal noncommercial research. Editing existing strands does not require it.
 
@@ -43,7 +43,7 @@ The [publisher manifest](../services/character-pins.json) identifies 161 inputs 
 | Character editor | 112 required files including body and head models, rig, DNA, materials, motion and 16 tables. Nine thumbnails are optional. |
 | Skin, Athletic, hairstyles | Epic. Two hairstyles are generated during setup. Nine high-resolution skin maps, one alternate shape and two groom previews are optional prepared files. |
 | Soft Porcelain v1 | Optional Humanoit skin, 16.9 MB. Download through **Settings → Integrations → Packages → Humanoit Content Library** and select **Style → Skin → Library**. Gray controls roughness and optionally bump detail. Skin JSON and projects save the selection and controls. Each computer needs the same verified maps. |
-| Face and pose landmarks | [Google MediaPipe](../public/licenses/MediaPipe.txt). Direct downloads of 3.76 and 9.40 MB. Inference runs in the browser. |
+| Face, pose and hand landmarks, hair segmentation | [Google MediaPipe](../public/licenses/MediaPipe.txt). Direct downloads of 3.76, 9.40, 7.82 and 0.78 MB. Inference runs in the browser. The hand and hair models are used only when a photo is dropped on the viewport. |
 | Facial anatomy | [BodyParts3D](../public/licenses/BodyParts3D.txt). Fetch 15 pinned surfaces by HTTP range from the dated 20130619 archive, then weld, simplify and compress locally. Without the atlas, use the joint rig. |
 | Lip relief | [Lee Perry-Smith scan](../public/licenses/LipScan.txt) via Computer Graphics Archive. Verify the archive and displacement image, then keep a 512 × 256 height field. Without it, the scan layer is smooth. |
 | Legacy Momentum | [Meta MHR v1.2.2](../public/body/NOTICE.txt). Prepared rig, ambient occlusion and skin maps. `scripts/body/pack.py` repacks the rig from local licensed inputs. It does not create both studio maps. |

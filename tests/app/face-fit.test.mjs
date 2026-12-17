@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {profileEdges} from '../../src/app/auto-align/face-outline.js'
-import {fitFace} from '../../src/app/auto-align/fit-face.js'
+import {fitFace,portraitResidual} from '../../src/app/auto-align/fit-face.js'
 
 function photo(sign,reverse,contrast=140){
   const width=240,height=320,ratio=width/height
@@ -70,4 +70,25 @@ test('shape-only, front-only and missing profile edges leave posture alone',asyn
     assert(Math.abs(fit.placements[0][1].rotation-7)<1e-5)
     assert.equal(fit.info.changed,0)
   }
+})
+
+test('outline region weights scale only the named regions of the outline residual',()=>{
+  const rows=[[-.02,.03],[.02,.03],[0,-.03]].map(([x,y],id)=>({id,weight:1,photo:{x,y},model:{x,y}}))
+  const regions=['brow','mouth','jaw','chin','nose']
+  const outline={samples:regions.map(region=>({region})),measure:()=>regions.map(()=>2)}
+  const view=w=>({angle:'Front',frame:.3,outline,regionWeights:w,landmarks:()=>({rows,point:()=>({})})})
+  const tail=r=>r.residual.slice(-regions.length)
+  const plain=tail(portraitResidual(view(null),{},[0,0,0]))
+  const scaled=tail(portraitResidual(view({mouth:0,jaw:.5,chin:0}),{},[0,0,0]))
+  assert.deepEqual(scaled.map((v,i)=>+(v/plain[i]).toFixed(6)),[1,0,.5,0,1])
+})
+
+test('per-sample outline weights take precedence over region weights',()=>{
+  const rows=[[-.02,.03],[.02,.03],[0,-.03]].map(([x,y],id)=>({id,weight:1,photo:{x,y},model:{x,y}}))
+  const outline={samples:[{region:'jaw'},{region:'jaw'},{region:'jaw'}],measure:()=>[2,2,2]}
+  const view=(regionWeights,sampleWeights)=>({angle:'Front',frame:.3,outline,regionWeights,sampleWeights,landmarks:()=>({rows,point:()=>({})})})
+  const tail=r=>r.residual.slice(-3)
+  const plain=tail(portraitResidual(view(null,null),{},[0,0,0]))
+  const w=tail(portraitResidual(view({jaw:0},[1,.5,0]),{},[0,0,0]))
+  assert.deepEqual(w.map((v,i)=>+(v/plain[i]).toFixed(6)),[1,.5,0])
 })

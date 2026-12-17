@@ -16,6 +16,9 @@ export function verifiedOutput(key,data){
   let packed
   try{packed=repackArchive(key,data)}catch{} // Corrupt or oversized stream.
   if(packed&&matches(packed))return packed
+  // PNG fallback validates the received encoding itself (see archive.mjs)
+  // and returns it unchanged; its pixels come from sha-verified inputs.
+  if(packed===data)return data
   throw new SetupError('Generated '+key.split('/').pop()+' failed verification on '+process.platform+' '+process.arch+
     '. Received '+data.length+' bytes, expected '+record.bytes+'. SHA-256 '+digest(data)+'. Verified downloads were kept.')
 }
