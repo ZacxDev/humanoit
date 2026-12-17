@@ -5,8 +5,19 @@ import {classify} from './classify.js'
 import {planMatch} from './plan.js'
 import {headlessPair,withPhotoReference} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
-import {applyExpression} from './expression.js'
+import {applyExpression,mouthWeight,blendshapesOf} from './expression.js'
 import {scleraWhite,balance} from './skin.js'
+import {pigmentGroom} from './hair-pigment.js'
+import {photoMouthRatio} from './mouth.js'
+import {eyeOpening} from '../auto-align/eye-open.js'
+
+// Front face fit targets measured on the photo itself: eye opening (fitted on
+// a render) and, when the posed mouth drops the lip corners, mouth width.
+export function faceTargets(face){
+  const out={eyeOpen:eyeOpening(face.points)}
+  if(mouthWeight(blendshapesOf(face))<1)out.mouthWidth=photoMouthRatio(face.points)
+  return out
+}
 import {freckleScore,freckleLook} from './freckles.js'
 import {sampleHair,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 
@@ -138,6 +149,8 @@ function applyStep(s,{step,applied}){
       if(style.item)s.attachments.groom=structuredClone(style.item)
       else delete s.attachments.groom
     }
+    // A style's accent, roots and sheen would override the sample (see hair-pigment.js).
+    if(color&&s.look.groom)s.look.groom=pigmentGroom(s.look.groom,color)
     return s
   }
   return applyAlign(s,applied)
@@ -174,6 +187,9 @@ function summary(run){
     else{
       const shown=applied.changed.some(r=>r.mode==='neck')?applied.changed:results
       for(const {mode,changed:n} of shown)parts.push(fitLabels[mode]+(n?' · '+n+(n===1?' control':' controls'):' unchanged'))
+      const face=results.find(r=>r.mode==='face')
+      if(face?.mouth)parts.push('Mouth width '+(face.mouth.value>face.mouth.start?'+':'')+(face.mouth.value-face.mouth.start))
+      if(face?.smile)parts.push('Smile ×'+face.smile.scale+' (eyes and mouth matched to the photo)')
     }
   }
   parts.push(...plan.notes)
@@ -256,6 +272,7 @@ export async function matchImage(ctx,file,deps=defaults){
           const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
           const fit=await deps.compute(ctx,[pair],step.face,step.scope,
             {base:state,progress:watch.progress,visibleJoints:plan.visibleJoints,mouthAware:!!step.mouthAware,
+            ...(step.face&&step.angle==='Front'?faceTargets(found.face):{}),
             ...(step.face?{}:{hands:found.hands?.length?found.hands:undefined})})
           if(stopped())return {cancelled:true}
           const {outcome,results=[]}=fit??{}

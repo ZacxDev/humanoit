@@ -3,12 +3,13 @@ import {cameraForReference} from '../reference-camera.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
 import {irisFractions,refineIris} from './iris-height.js'
+import {eyeOpening,mouthSpan,chooseSmileScale} from './eye-open.js'
 
-// Sample the final camera after registration. Using the same detector on
-// both images includes corneal refraction and actual lid/lash occlusion.
-export async function fitIris(ctx,state,target,camera,valid,progress){
-  const param=sliders(state.head).find(p=>p.key==='irisHeight')
-  if(!param||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
+// Render the model from the reference camera and run the photo's face
+// detector on it: the same detector on both images includes corneal
+// refraction and actual lid/lash occlusion. Shared by the iris and eye
+// opening fits. Call dispose() when done.
+export function frontProbe(ctx,state,camera){
   const {renderer,figure,scene}=ctx.stage
   const w=640,h=768
   const view=cameraForReference()('Front',camera,w,h,w/.20,w/2,h/2)
@@ -20,7 +21,6 @@ export async function fitIris(ctx,state,target,camera,valid,progress){
   const surface=new WebGLRenderTarget(w,h,{colorSpace:SRGBColorSpace,samples:4})
   const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h})
   const g=canvas.getContext('2d'),frame=g.createImageData(w,h),buf=new Uint8Array(w*h*4)
-  const change=d=>({...state,head:adjusted(state.head,[param],[d])})
   async function read(m){
     const prev=renderer.getRenderTarget()
     try{
@@ -32,17 +32,43 @@ export async function fitIris(ctx,state,target,camera,valid,progress){
     }finally{renderer.setRenderTarget(prev)}
     for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
     g.putImageData(frame,0,0)
-    return irisFractions(await detect(canvas,true))
+    return detect(canvas,true)
   }
+  return {model,read,dispose:()=>surface.dispose()}
+}
+
+// Sample the final camera after registration.
+export async function fitIris(ctx,state,target,camera,valid,progress){
+  const param=sliders(state.head).find(p=>p.key==='irisHeight')
+  if(!param||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
+  const probe=frontProbe(ctx,state,camera)
+  const change=d=>({...state,head:adjusted(state.head,[param],[d])})
   try{
     await progress('Measuring iris position',true)
-    const before=await read(model)
+    const before=irisFractions(await probe.read(probe.model))
     if(!before)return
     const result=await refineIris(target,before,param,async d=>{
       await progress('Fitting iris position',true)
       const candidate=change(d),m=ctx.fitIdentity(false,candidate)
-      if(valid(candidate,m))return read(m)
+      if(valid(candidate,m))return irisFractions(await probe.read(m))
     })
     if(result)return {state:change(result.delta),result}
-  }finally{surface.dispose()}
+  }finally{probe.dispose()}
+}
+
+// Photo match: scale the applied smile so the render's eyes and mouth match
+// the photo's as the detector sees them (see chooseSmileScale).
+export async function fitSmileScale(ctx,state,target,camera,progress){
+  const smile=state.head?.expression?.smile
+  if(!(smile>0)||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
+  const probe=frontProbe(ctx,state,camera)
+  const scaled=k=>({...state,head:{...state.head,expression:{...state.head.expression,smile:+(smile*k).toFixed(2)}}})
+  try{
+    const result=await chooseSmileScale(target,async k=>{
+      await progress('Matching the smile',true)
+      const r=await probe.read(ctx.fitIdentity(false,scaled(k)))
+      return r?.error?null:{open:eyeOpening(r.points),mouth:mouthSpan(r.points)}
+    })
+    if(result)return {state:scaled(result.scale),result}
+  }finally{probe.dispose()}
 }
