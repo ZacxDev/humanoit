@@ -21,13 +21,20 @@ export function frontProbe(ctx,state,camera){
   const surface=new WebGLRenderTarget(w,h,{colorSpace:SRGBColorSpace,samples:4})
   const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h})
   const g=canvas.getContext('2d'),frame=g.createImageData(w,h),buf=new Uint8Array(w*h*4)
+  // The first frame a probe draws shows the figure as the viewport last left
+  // it, not `m`: measured on 5 photo-match probes, the first read of a probe
+  // had the previous expression/head (harris: mouth span 0.593 on every first
+  // read, 0.789 on the next read of the same model). Draw it twice.
+  let drawn=0
   async function read(m){
     const prev=renderer.getRenderTarget()
     try{
-      figure.update(m,{...state.look,shade:'studio'})
-      renderer.setRenderTarget(surface)
-      renderer.clear()
-      renderer.render(scene,view)
+      do{
+        figure.update(m,{...state.look,shade:'studio'})
+        renderer.setRenderTarget(surface)
+        renderer.clear()
+        renderer.render(scene,view)
+      }while(!drawn++)
       renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
     }finally{renderer.setRenderTarget(prev)}
     for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
@@ -72,3 +79,4 @@ export async function fitSmileScale(ctx,state,target,camera,progress){
     if(result)return {state:scaled(result.scale),result}
   }finally{probe.dispose()}
 }
+
