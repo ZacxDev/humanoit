@@ -107,21 +107,21 @@ test('applyNose writes the inspectors\' values: shape sliders and both anatomy s
   assert.equal(applyNose({head:{values:{noseWidth:90}}},{noseWidth:40}).head.values.noseWidth,100)
 })
 
-test('fit: width, tip, length in order; the candidate nearest the photo wins through both orders; cap stops the rest',async()=>{
+test('fit: width then length; the candidate nearest the photo wins through both orders; cap stops the rest',async()=>{
   const log=[],renders=[]
   const fit=await fitNoseChoice({state:{head:{values:{noseWidth:10}}},photo:'P',random:seeded(3),
-    render:renderer(renders),choose:seer({width:60,tipSize:-50,length:5},{log})})
-  // width around 10: [-82…102] shifted to [-84,-38,8,54,100]; 54 is nearest 60. tip around 0: 42 apart; -42 nearest -50.
-  // length: 2×43 apart exceeds the range, so 50 apart; 0 nearest 5 (no change).
-  assert.deepEqual(renders.map(r=>[r.key,r.values,r.at]),[['noseWidth',[-84,-38,8,54,100],10],['tipSpan',[-84,-42,0,42,84],0],['nasalDrop',[-100,-50,0,50,100],0]])
-  assert.deepEqual(fit.deltas,{noseWidth:44,tipSpan:-42})
+    render:renderer(renders),choose:seer({width:60,tipSize:-50,length:-40},{log})})
+  // width around 10: [-82…102] shifted to [-84,-38,8,54,100]; 54 is nearest 60.
+  // length: 2×43 apart exceeds the range, so 50 apart; -50 nearest -40. Tip size is not fitted by default.
+  assert.deepEqual(renders.map(r=>[r.key,r.values,r.at]),[['noseWidth',[-84,-38,8,54,100],10],['nasalDrop',[-100,-50,0,50,100],0]])
+  assert.deepEqual(fit.deltas,{noseWidth:44,nasalDrop:-50})
   assert.equal(fit.state.head.values.noseWidth,54)
-  assert.deepEqual([fit.requests,fit.calls,fit.cacheHits,fit.cost,fit.stop],[6,6,0,12,'call cap'])
-  assert.equal(MAX_CALLS_PER_DROP,6)
-  assert.deepEqual(fit.attributes.map(a=>[a.attribute,a.value,a.skipped]),[['width',54,null],['tipSize',-42,null],['length',0,null]])
+  assert.deepEqual([fit.requests,fit.calls,fit.cacheHits,fit.cost,fit.stop],[4,4,0,8,'done'])
+  assert.equal(MAX_CALLS_PER_DROP,4)
+  assert.deepEqual(fit.attributes.map(a=>[a.attribute,a.value,a.skipped]),[['width',54,null],['length',-50,null]])
   // Each attribute is asked twice, with the photo, in two different orders of the same five candidates.
-  assert.deepEqual(log.map(l=>l.attribute),['width','width','tipSize','tipSize','length','length'])
-  for(let i=0;i<6;i+=2){
+  assert.deepEqual(log.map(l=>l.attribute),['width','width','length','length'])
+  for(let i=0;i<4;i+=2){
     assert.equal(log[i].photo,'P')
     assert.deepEqual([...log[i].crops].sort(),[...log[i+1].crops].sort())
     assert.ok(log[i].crops.every((c,j)=>c!==log[i+1].crops[j]))
@@ -137,15 +137,20 @@ test('fit: a position-biased model (always "A") never moves a slider',async()=>{
     const fit=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(seed),render:renderer(),
       choose:async()=>({choice:'A',confidence:'high'})})
     assert.deepEqual(fit.deltas,{})
-    assert.deepEqual(fit.attributes.map(a=>a.skipped),['picks disagree','picks disagree','picks disagree'])
+    assert.deepEqual(fit.attributes.map(a=>a.skipped),['picks disagree','picks disagree'])
   }
 })
 
 test('fit: low confidence, unreadable picks, failed requests and unreadable renders',async()=>{
   const low=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(2),render:renderer(),choose:seer({width:90,tipSize:90,length:90},{confidence:'low'})})
-  assert.deepEqual([low.deltas,low.attributes.map(a=>a.skipped)],[{},['unsure','unsure','unsure']])
+  assert.deepEqual([low.deltas,low.attributes.map(a=>a.skipped)],[{},['unsure','unsure']])
   const blank=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(2),render:renderer(),choose:async()=>({choice:null})})
-  assert.deepEqual(blank.attributes.map(a=>a.skipped),['unreadable reply','unreadable reply','unreadable reply'])
+  assert.deepEqual(blank.attributes.map(a=>a.skipped),['unreadable reply','unreadable reply'])
+  // Tip size stays callable when a caller asks for it and raises the cap.
+  const tip=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(2),render:renderer(),attributes:['tipSize'],choose:seer({tipSize:-50})})
+  assert.deepEqual(tip.deltas,{tipSpan:-42})
+  const capped=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(2),render:renderer(),attributes:['width','length','tipSize'],choose:seer({width:0,length:0,tipSize:-50})})
+  assert.deepEqual([capped.stop,capped.requests],['call cap',4])
   let n=0
   const failed=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(2),render:renderer(),choose:async()=>{n++;throw Error('quota')}})
   assert.deepEqual([failed.deltas,failed.stop,failed.calls,n],[{},'request failed',1,1])
@@ -237,10 +242,11 @@ test('drop: the real service picks the candidate equal to the photo; the result 
   assert.equal(log.edits[0].before.head.values?.noseWidth,undefined,'nothing written before the edit')
   assert.equal(ctx.s.head.values?.noseWidth,46)
   assert.equal(ctx.s.head.jaw,9,'on top of the face fit')
-  assert.equal(fetched.length,6)
-  assert.deepEqual(renders.map(r=>r.key),['noseWidth','tipSpan','nasalDrop'])
+  assert.equal(fetched.length,4)
+  assert.deepEqual(renders.map(r=>r.key),['noseWidth','nasalDrop'])
   assert.deepEqual(renders[0].camera,{focal:50})
-  assert.match(log.toasts[0][0],/ · Nose · width \+46 · tip skipped \(picks disagree\), length skipped \(picks disagree\) · 6 model calls · /)
+  assert.match(log.toasts[0][0],/ · Nose · width \+46 · length skipped \(picks disagree\) · 4 model calls · /)
+  assert.ok(!log.toasts[0][0].includes('tip'),'tip size is not fitted, so the toast does not mention it')
 })
 
 test('drop gating: Gemini off, no credentials, side view and small face skip with a toast reason and no call',async()=>{

@@ -17,14 +17,18 @@ export const CROP=256
 export const CROP_SPAN=2.4
 // Attributes in priority order; each costs two requests (two orders).
 export const ORDER=['width','tipSize','length','bridge','tipUpturn']
+// What a drop fits. Tip size is off: in a render-vs-render check the model
+// found the exact candidate 1 time in 5 (its candidates barely differ at
+// 256 px), against 5/5 for width and 4/5 for length. It stays callable.
+export const PRODUCT_ATTRIBUTES=['width','length']
 export const K=5,REFINE_K=3
 // Candidate spacing in steps of nose-steps.js (one step ≈ 5 % of the
 // feature): 5 candidates 2 steps apart span ±4 steps, e.g. ±92 noseWidth
 // units, most of the slider's -100…100 range around the current value.
 export const SPACING_STEPS=2
-// Hard cap on requests per drop: the three core attributes, twice each.
-// Bridge, upturn and refinement only run when a caller raises it.
-export const MAX_CALLS_PER_DROP=6
+// Hard cap on requests per drop: the product attributes, twice each.
+// Other attributes and refinement only run when a caller raises it.
+export const MAX_CALLS_PER_DROP=4
 // Stops that mean the comparison never worked (toast: "Nose not fitted (…)").
 export const NOSE_FAILURES=['render not readable','request failed']
 // Turned faces. The render matches the photo's yaw only partly: on 16
@@ -146,7 +150,7 @@ export function agree(values,[a,b]){
 // candidates at half spacing around an accepted value. Requests never exceed
 // maxCalls. choose(attribute,photo,crops) → {choice,confidence,cached,cost};
 // render(state,key,values) → crops (same box for all) or null.
-export async function fitNoseChoice({state,photo,render,choose,random=Math.random,attributes=ORDER,maxCalls=MAX_CALLS_PER_DROP,refine=false}){
+export async function fitNoseChoice({state,photo,render,choose,random=Math.random,attributes=PRODUCT_ATTRIBUTES,maxCalls=MAX_CALLS_PER_DROP,refine=false}){
   let current=state,requests=0,calls=0,cacheHits=0,stop='done',cost=0
   const log=[]
   async function round(attribute,key,values){
