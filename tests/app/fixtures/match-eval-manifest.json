@@ -1,0 +1,763 @@
+{
+ "about": "Photo-match evaluation set (scripts/qa/match-eval). Images are NOT in git: download.mjs fetches each `download` (a Wikimedia Commons thumbnail, <=1024 px long side) to <dir>/<file>. `crop` is [x, y, w, h] as fractions of that image, applied in the page before the match. `expect` holds visual labels: region (face|upper|full|back|profile|skip), hairLength by the pipeline definition (short: ends <0.1 face heights below the chin; long: reaches the shoulders; null: hidden), freckles (none|some). `labels` mark occluders that make some photo targets unreliable (measures.js FLAG_MEASURES). Licence fields were read from the Commons API (extmetadata) on 2026-12-16.",
+ "images": [
+  {
+   "key": "biden",
+   "file": "biden.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Joe_Biden_presidential_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Joe_Biden_presidential_portrait.jpg/960px-Joe_Biden_presidential_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/6/68/Joe_Biden_presidential_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Adam Schultz",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "restrictions": "personality",
+   "tests": "elderly white man, white hair, smile",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "harris",
+   "file": "harris.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Kamala_Harris_Vice_Presidential_Portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Kamala_Harris_Vice_Presidential_Portrait.jpg/960px-Kamala_Harris_Vice_Presidential_Portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/4/41/Kamala_Harris_Vice_Presidential_Portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Lawrence Jackson",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "mixed-heritage woman, dark brown shoulder-length hair, open smile",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "long",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "khanna",
+   "file": "khanna.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Ro_Khanna,_official_portrait,_115th_Congress.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Ro_Khanna%2C_official_portrait%2C_115th_Congress.jpg/960px-Ro_Khanna%2C_official_portrait%2C_115th_Congress.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/1/11/Ro_Khanna%2C_official_portrait%2C_115th_Congress.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "U.S. Congress/Eric Connolly",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "South Asian man, short black hair, smile",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "andykim",
+   "file": "andykim.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Andy_Kim,_official_portrait,_116th_Congress.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Andy_Kim%2C_official_portrait%2C_116th_Congress.jpg/960px-Andy_Kim%2C_official_portrait%2C_116th_Congress.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/7d/Andy_Kim%2C_official_portrait%2C_116th_Congress.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Franmarie Metzler",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "East Asian man, black hair, glasses (hard negative)",
+   "labels": [
+    "glasses"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "hirono",
+   "file": "hirono.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Mazie_Hirono,_official_portrait,_113th_Congress.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Mazie_Hirono%2C_official_portrait%2C_113th_Congress.jpg/960px-Mazie_Hirono%2C_official_portrait%2C_113th_Congress.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/24/Mazie_Hirono%2C_official_portrait%2C_113th_Congress.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "United States Senate",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "elderly East Asian woman, dark bob, smile",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "medium",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "horsford",
+   "file": "horsford.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Steven_Horsford,_official_portrait,_116th_Congress_(3x4).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Steven_Horsford%2C_official_portrait%2C_116th_Congress_%283x4%29.jpg/960px-Steven_Horsford%2C_official_portrait%2C_116th_Congress_%283x4%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/f/f4/Steven_Horsford%2C_official_portrait%2C_116th_Congress_%283x4%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Franmarie Metzler",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "Black man, shaved head, beard, smile",
+   "labels": [
+    "bald",
+    "beard"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "duddridge",
+   "file": "duddridge.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Official_portrait_of_James_Duddridge_crop_3.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Official_portrait_of_James_Duddridge_crop_3.jpg/1280px-Official_portrait_of_James_Duddridge_crop_3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/83/Official_portrait_of_James_Duddridge_crop_3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Chris McAndrew",
+   "licence": "CC BY 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "restrictions": "personality",
+   "tests": "white man, balding, full beard, glasses, neutral",
+   "labels": [
+    "glasses",
+    "beard"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "gambian",
+   "file": "gambian.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Elderly_Gambian_woman_face_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Elderly_Gambian_woman_face_portrait.jpg/960px-Elderly_Gambian_woman_face_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Elderly_Gambian_woman_face_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Ferdinand Reus",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "restrictions": "personality",
+   "tests": "elderly Black woman, very dark skin, headscarf (hard negative), tight close-up",
+   "labels": [
+    "headwear"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": null,
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "venezuelan94",
+   "file": "venezuelan94.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Venezuelan_woman_of_94_years_old_from_Margarita_island.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Venezuelan_woman_of_94_years_old_from_Margarita_island.jpg/1280px-Venezuelan_woman_of_94_years_old_from_Margarita_island.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Venezuelan_woman_of_94_years_old_from_Margarita_island.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Wilfredo Rodríguez (Wilfredor)",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "tests": "94-year-old woman, grey hair tied back, wrinkles and age spots (freckle false-positive check)",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "medium",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "yellowscarf",
+   "file": "yellowscarf.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Old_woman_with_a_Yellow_Scarf.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Old_woman_with_a_Yellow_Scarf.jpg/960px-Old_woman_with_a_Yellow_Scarf.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/e/ef/Old_woman_with_a_Yellow_Scarf.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Fawzi Demmane",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "elderly woman, headscarf (hard negative), weathered skin",
+   "labels": [
+    "headwear"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": null,
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "laughboy",
+   "file": "laughboy.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Laughing_boy_in_sunshine.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/Laughing_boy_in_sunshine.jpg/960px-Laughing_boy_in_sunshine.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/2c/Laughing_boy_in_sunshine.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Basile Morin",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "child, Southeast Asian, wide-open laughing mouth",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "laoboy",
+   "file": "laoboy.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Smiling_little_boy_of_Laos.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Smiling_little_boy_of_Laos.jpg/960px-Smiling_little_boy_of_Laos.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Smiling_little_boy_of_Laos.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Basile Morin",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "toddler, Southeast Asian, smile, slight yaw",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "teenboy",
+   "file": "teenboy.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Happy_Young_Smiling_Teenage_Boy.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Happy_Young_Smiling_Teenage_Boy.jpg/1280px-Happy_Young_Smiling_Teenage_Boy.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Happy_Young_Smiling_Teenage_Boy.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "ProperAndPolite",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "white teen, brown hair with fringe, open smile, dark background",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "medium",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "redhead",
+   "file": "redhead.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Woman_redhead_natural_portrait_1.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/Woman_redhead_natural_portrait_1.jpg/1280px-Woman_redhead_natural_portrait_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/0/03/Woman_redhead_natural_portrait_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "dusdin on flickr, cropped by Gridge",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "personality",
+   "tests": "white woman, long curly red hair, light freckles, neutral",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "long",
+    "freckles": "some"
+   }
+  },
+  {
+   "key": "blondegirl",
+   "file": "blondegirl.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Blonde_girl_portrait_looking_at_camera.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/Blonde_girl_portrait_looking_at_camera.jpg/960px-Blonde_girl_portrait_looking_at_camera.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/7b/Blonde_girl_portrait_looking_at_camera.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Nenad Stojkovic",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "young woman, long blonde hair over half the face (hard case)",
+   "labels": [
+    "hairOverFace"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": "long",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "obama-face",
+   "file": "obama.jpg",
+   "crop": [
+    0.1078,
+    0,
+    0.7761,
+    0.6214
+   ],
+   "page": "https://commons.wikimedia.org/wiki/File:President_Barack_Obama.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/President_Barack_Obama.jpg/960px-President_Barack_Obama.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/8d/President_Barack_Obama.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Official White House Photo by Pete Souza",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "Black man, short black/grey hair, open smile (face crop)",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "chari-face",
+   "file": "chari.jpg",
+   "crop": [
+    0.0561,
+    0.0003,
+    0.817,
+    0.6536
+   ],
+   "page": "https://commons.wikimedia.org/wiki/File:Raja_Chari_official_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Raja_Chari_official_portrait.jpg/960px-Raja_Chari_official_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/2d/Raja_Chari_official_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Bill Stafford",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "South Asian/white man, short black hair, smile (face crop)",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "watkins-face",
+   "file": "watkins.jpg",
+   "crop": [
+    0.1171,
+    0.0129,
+    0.7771,
+    0.6217
+   ],
+   "page": "https://commons.wikimedia.org/wiki/File:Jessica_Watkins_official_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Jessica_Watkins_official_portrait.jpg/960px-Jessica_Watkins_official_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/81/Jessica_Watkins_official_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Bill Stafford",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "Black woman, short natural curly hair, open smile (face crop)",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "ginsburg-face",
+   "file": "ginsburg.jpg",
+   "crop": [
+    0.2131,
+    0.0537,
+    0.6438,
+    0.5151
+   ],
+   "page": "https://commons.wikimedia.org/wiki/File:Ruth_Bader_Ginsburg_2016_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Ruth_Bader_Ginsburg_2016_portrait.jpg/960px-Ruth_Bader_Ginsburg_2016_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/76/Ruth_Bader_Ginsburg_2016_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Supreme Court of the United States, Photographer: Steve Petteway [1]",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "elderly woman, dark hair tied back, glasses (face crop)",
+   "labels": [
+    "glasses"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "jemison-face",
+   "file": "jemison.jpg",
+   "crop": [
+    0.3341,
+    0.0709,
+    0.506,
+    0.4048
+   ],
+   "page": "https://commons.wikimedia.org/wiki/File:Mae_Carol_Jemison.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Mae_Carol_Jemison.jpg/960px-Mae_Carol_Jemison.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/5/55/Mae_Carol_Jemison.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "NASA",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "Black woman, short black hair, smile (face crop)",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "sotomayor-face",
+   "file": "sotomayor.jpg",
+   "crop": [
+    0.1859,
+    0.0473,
+    0.6224,
+    0.4979
+   ],
+   "page": "https://commons.wikimedia.org/wiki/File:Sonia_Sotomayor_in_SCOTUS_robe.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Sonia_Sotomayor_in_SCOTUS_robe.jpg/960px-Sonia_Sotomayor_in_SCOTUS_robe.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/1/15/Sonia_Sotomayor_in_SCOTUS_robe.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Collection of the Supreme Court of the United States, Steve Petteway source",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "Latina woman, dark brown curly chin-length hair, smile, yaw ~11 (face crop)",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "medium",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "chawla-face",
+   "file": "chawla.jpg",
+   "crop": [
+    0.1597,
+    0.1248,
+    0.6474,
+    0.5179
+   ],
+   "page": "https://commons.wikimedia.org/wiki/File:Kalpana_Chawla,_NASA_photo_portrait_in_orange_suit.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Kalpana_Chawla%2C_NASA_photo_portrait_in_orange_suit.jpg/960px-Kalpana_Chawla%2C_NASA_photo_portrait_in_orange_suit.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/9/9c/Kalpana_Chawla%2C_NASA_photo_portrait_in_orange_suit.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "NASA",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "restrictions": "personality",
+   "tests": "South Asian woman, long black hair, smile (face crop)",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "long",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "curlysenior-face",
+   "file": "curlysenior.jpg",
+   "crop": [
+    0.1151,
+    0.0564,
+    0.5717,
+    0.3817
+   ],
+   "page": "https://commons.wikimedia.org/wiki/File:Smiling_senior_woman_with_curly_hair_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Smiling_senior_woman_with_curly_hair_portrait.jpg/960px-Smiling_senior_woman_with_curly_hair_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/81/Smiling_senior_woman_with_curly_hair_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Shixart1985",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "older woman, grey-blonde curly hair, hand on cheek, yaw ~13 (face crop)",
+   "labels": [
+    "handOnFace"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": "medium",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "obama",
+   "file": "obama.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:President_Barack_Obama.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/President_Barack_Obama.jpg/960px-President_Barack_Obama.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/8d/President_Barack_Obama.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Official White House Photo by Pete Souza",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "upper body to the hips, arms crossed",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   }
+  },
+  {
+   "key": "jemison",
+   "file": "jemison.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Mae_Carol_Jemison.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Mae_Carol_Jemison.jpg/960px-Mae_Carol_Jemison.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/5/55/Mae_Carol_Jemison.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "NASA",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "upper body, holding a helmet",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   }
+  },
+  {
+   "key": "ginsburg",
+   "file": "ginsburg.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Ruth_Bader_Ginsburg_2016_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Ruth_Bader_Ginsburg_2016_portrait.jpg/960px-Ruth_Bader_Ginsburg_2016_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/76/Ruth_Bader_Ginsburg_2016_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Supreme Court of the United States, Photographer: Steve Petteway [1]",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "seated, to the knees",
+   "labels": [
+    "glasses"
+   ],
+   "expect": {
+    "region": "upper"
+   }
+  },
+  {
+   "key": "sotomayor",
+   "file": "sotomayor.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Sonia_Sotomayor_in_SCOTUS_robe.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Sonia_Sotomayor_in_SCOTUS_robe.jpg/960px-Sonia_Sotomayor_in_SCOTUS_robe.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/1/15/Sonia_Sotomayor_in_SCOTUS_robe.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Collection of the Supreme Court of the United States, Steve Petteway source",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "seated, to the knees",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   }
+  },
+  {
+   "key": "chari",
+   "file": "chari.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Raja_Chari_official_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Raja_Chari_official_portrait.jpg/960px-Raja_Chari_official_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/2d/Raja_Chari_official_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Bill Stafford",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "seated at a table, face 0.251 of image height (CLOSE_UP boundary)",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   }
+  },
+  {
+   "key": "watkins",
+   "file": "watkins.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Jessica_Watkins_official_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Jessica_Watkins_official_portrait.jpg/960px-Jessica_Watkins_official_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/81/Jessica_Watkins_official_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Bill Stafford",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "same framing as chari, face 0.239 of image height (CLOSE_UP boundary)",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   }
+  },
+  {
+   "key": "chawla",
+   "file": "chawla.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Kalpana_Chawla,_NASA_photo_portrait_in_orange_suit.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Kalpana_Chawla%2C_NASA_photo_portrait_in_orange_suit.jpg/960px-Kalpana_Chawla%2C_NASA_photo_portrait_in_orange_suit.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/9/9c/Kalpana_Chawla%2C_NASA_photo_portrait_in_orange_suit.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "NASA",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "restrictions": "personality",
+   "tests": "head-and-chest official portrait, face 0.199 of image height (close-up gate)",
+   "labels": [],
+   "expect": {
+    "region": "face"
+   }
+  },
+  {
+   "key": "curlysenior",
+   "file": "curlysenior.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Smiling_senior_woman_with_curly_hair_portrait.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Smiling_senior_woman_with_curly_hair_portrait.jpg/960px-Smiling_senior_woman_with_curly_hair_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/81/Smiling_senior_woman_with_curly_hair_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Shixart1985",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "seated, crossed legs, hand on face",
+   "labels": [
+    "handOnFace"
+   ],
+   "expect": {
+    "region": "upper"
+   }
+  },
+  {
+   "key": "blondefull",
+   "file": "blondefull.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Blonde_Girl_Photographic_Portrait_(full_length).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/Blonde_Girl_Photographic_Portrait_%28full_length%29.jpg/1280px-Blonde_Girl_Photographic_Portrait_%28full_length%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Blonde_Girl_Photographic_Portrait_%28full_length%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Photogman Shares",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "personality",
+   "tests": "full body standing, yaw ~30, small face",
+   "labels": [],
+   "expect": {
+    "region": "full"
+   }
+  },
+  {
+   "key": "david",
+   "file": "david.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Michelangelo%27s_David_2015.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Michelangelo%27s_David_2015.jpg/960px-Michelangelo%27s_David_2015.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/84/Michelangelo%27s_David_2015.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Livioandronico2013",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "statue, full body, three-quarter head (existing dev image)",
+   "labels": [
+    "monochrome"
+   ],
+   "expect": {
+    "region": "full"
+   }
+  },
+  {
+   "key": "sikh",
+   "file": "sikh.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Sikh_pilgrim_at_the_Golden_Temple_(Harmandir_Sahib)_in_Amritsar,_India.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Sikh_pilgrim_at_the_Golden_Temple_%28Harmandir_Sahib%29_in_Amritsar%2C_India.jpg/1280px-Sikh_pilgrim_at_the_Golden_Temple_%28Harmandir_Sahib%29_in_Amritsar%2C_India.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/4/41/Sikh_pilgrim_at_the_Golden_Temple_%28Harmandir_Sahib%29_in_Amritsar%2C_India.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Paulrudd",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "full body, turban, face too small for face/appearance fits",
+   "labels": [
+    "headwear",
+    "beard"
+   ],
+   "expect": {
+    "region": "full"
+   }
+  },
+  {
+   "key": "back",
+   "file": "back.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Man_Standing_-_Back_View_-_Kolkata_2011-01-25_0236.JPG",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Man_Standing_-_Back_View_-_Kolkata_2011-01-25_0236.JPG/960px-Man_Standing_-_Back_View_-_Kolkata_2011-01-25_0236.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Man_Standing_-_Back_View_-_Kolkata_2011-01-25_0236.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Biswarup Ganguly",
+   "licence": "CC BY 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "restrictions": "personality",
+   "tests": "man from behind to mid-thigh (existing dev image)",
+   "labels": [],
+   "expect": {
+    "region": "back"
+   }
+  },
+  {
+   "key": "ponytail",
+   "file": "ponytail.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Indian_woman_in_ponytail.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Indian_woman_in_ponytail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Indian_woman_in_ponytail.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Sonisha2112",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "tests": "seated woman from behind, long ponytail",
+   "labels": [],
+   "expect": {
+    "region": "back"
+   }
+  },
+  {
+   "key": "profile1",
+   "file": "profile1.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Man_in_Profile_(8183895681).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Man_in_Profile_%288183895681%29.jpg/1280px-Man_in_Profile_%288183895681%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Man_in_Profile_%288183895681%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Tony Alter from Newport News, USA",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "man in profile, cap and sunglasses (hard negative)",
+   "labels": [
+    "headwear",
+    "sunglasses",
+    "beard"
+   ],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "profile2",
+   "file": "profile2.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Man_in_Profile_(Imagicity_463).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Man_in_Profile_%28Imagicity_463%29.jpg/1280px-Man_in_Profile_%28Imagicity_463%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/a/a9/Man_in_Profile_%28Imagicity_463%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Graham Crumb",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "restrictions": "personality",
+   "tests": "Black man in profile, low key lighting",
+   "labels": [],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "cat3",
+   "file": "cat3.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Cat_November_2010-1a.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Cat_November_2010-1a.jpg/960px-Cat_November_2010-1a.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/4/4d/Cat_November_2010-1a.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Alvesgaspar",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "tests": "non-human: cat face",
+   "labels": [],
+   "expect": {
+    "region": "skip"
+   }
+  },
+  {
+   "key": "dog",
+   "file": "dog.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Golden_Retriever_Dukedestiny01_drvd.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/b/bd/Golden_Retriever_Dukedestiny01_drvd.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/b/bd/Golden_Retriever_Dukedestiny01_drvd.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Dukedestiny01.jpg: \"Janneke Vreugdenhil\" derivative work: Anka Friedrich ([[User talk:Ankaaswe Trix Friedrich|talk]])",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "non-human: dog",
+   "labels": [],
+   "expect": {
+    "region": "skip"
+   }
+  },
+  {
+   "key": "balaclava",
+   "file": "balaclava.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Portrait_of_a_young_woman_wearing_a_gray_balaclava.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/21/Portrait_of_a_young_woman_wearing_a_gray_balaclava.jpg/1280px-Portrait_of_a_young_woman_wearing_a_gray_balaclava.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/21/Portrait_of_a_young_woman_wearing_a_gray_balaclava.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Basile Morin",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "young woman in a grey balaclava (hard negative: hair and jaw hidden), yaw ~20 at the front/three-quarter boundary",
+   "labels": [
+    "headwear"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": null,
+    "freckles": "none"
+   }
+  }
+ ]
+}
