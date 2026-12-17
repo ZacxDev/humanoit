@@ -236,6 +236,25 @@ test('view hair length: ears place the chin (0.68 head units below them); short,
   assert.deepEqual(lengths,{short:'Hair_S_Casual',medium:'Hair_M_BobStraight',long:'Hair_L_Long'})
 })
 
+test('view hair measure: where the chin and the face height land (ears path and face-skin path)',async()=>{
+  const {headBlob,measureViewHair}=await import('../../src/app/match-image/views.js')
+  const near=(a,b,eps)=>assert.ok(Math.abs(a-b)<=eps,`${a} != ${b}`)
+  // Ears path. Head top .36, ears .25: unit .11 → chin .175, face height .1254;
+  // hair to y .14 → 0.28 face heights below the chin.
+  const p=pose({view:'back'})
+  for(const k of [7,8])p.points[k]={...p.points[k],y:.25,confidence:.9}
+  const back=person({view:'back',hairTo:.14}).segment
+  const m=measureViewHair(back,headBlob(back),p.points)
+  assert.equal(m.from,'ears')
+  near(m.belowChin,.28,.03)
+  // Face-skin path (no pose): face skin ends at the head bottom y .14, top .36:
+  // unit .22/1.68 → face height .149, chin .14; hair to y .1 → 0.27.
+  const side=person({view:'left',hairTo:.1}).segment
+  const s=measureViewHair(side,headBlob(side),null)
+  assert.equal(s.from,'face skin')
+  near(s.belowChin,.27,.03)
+})
+
 test('style pick without a visible forehead (fringe null): no style is preferred for its fringe; the reach decides',()=>{
   const styles=[{id:'a',name:'Long bangs',length:'long',fringe:true,belowChin:1.6},{id:'b',name:'Long plain',length:'long',fringe:false,belowChin:3}]
   const pick=pickHairStyle({confident:true,length:'long',fringe:null,belowChin:1.5,reachesBottom:false},styles)
