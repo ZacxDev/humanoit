@@ -5,11 +5,13 @@
 // them with download.mjs first.
 //
 //   HUMANOIT_URL=http://127.0.0.1:5875/ CHROME=$(which chromium) \
-//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE]
+//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only]
 //
 // --overrides: JSON [{file:'/src/app/x.js', from:'NAME=1', to:'NAME=2'}].
 //   Each replacement must match EXACTLY ONCE in the served module, or the
 //   run fails: a sweep whose edit never landed would report "insensitive".
+// --pose-only: skip the face-scope fits (page.js evaluate poseOnly) for
+//   quick body/head pose sweeps; limb measures equal a full run's.
 // --extra: a manifest-shaped JSON of local-only images (e.g. a private
 //   photo). Its rows are written to the output but marked private.
 import {chromium} from 'playwright-core'
@@ -21,7 +23,7 @@ import {rowOf} from './measures.js'
 import {writeReport} from './report.mjs'
 
 const {values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
-  only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},
+  only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},
   manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}})
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').replace(/\/?$/,'/')
 const sha=execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8'}).trim()
@@ -69,11 +71,12 @@ async function one(image){
     await page.waitForTimeout(2000)
     if(process.env.V)console.error(image.key,'editor ready')
     const bytes=[...await readFile(join(arg.images,image.file??image.key+'.jpg'))]
-    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region})
+    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region,poseOnly:arg['pose-only']})
   }catch(e){result={error:String(e?.message||e)}}
   for(const [o,n] of applied)if(n!==1)result={...result,error:`override ${o.file} '${o.from}' matched ${n}× (must be exactly 1)`}
   await context.close()
   if(result.viewPng){await writeFile(join(out,image.key+'.view.png'),Buffer.from(result.viewPng.split(',')[1],'base64'));delete result.viewPng}
+  if(result.posePng){await writeFile(join(out,image.key+'.pose.png'),Buffer.from(result.posePng.split(',')[1],'base64'));delete result.posePng}
   if(result.renderPng){await writeFile(join(out,image.key+'.render.png'),Buffer.from(result.renderPng.split(',')[1],'base64'));delete result.renderPng}
   await writeFile(join(out,image.key+'.json'),JSON.stringify({image,errors,...result}))
   const row=rowOf({image,errors,...result})
