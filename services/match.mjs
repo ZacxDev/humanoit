@@ -67,8 +67,13 @@ function closed(schema){
 // as noseRequest, as one chatCompletion step. maxTokens leaves room for the
 // model's reasoning (measured: 1127 reasoning tokens at default effort on a
 // two-image control; 146 at "low"); a reply cut short is unreadable.
+// The image key MUST be camelCase `imageUrl`: the orchestrator silently drops
+// OpenAI's `image_url` and the model answers blind (measured: a two-digit
+// control read -1/-1 with `image_url` and 4/7 with `imageUrl`; prompt tokens
+// 98 vs 2276). detail "low" (~256 tokens per image, Gemini's size for images
+// up to 384 px) still read both digits, and the crops are 256 px.
 export function civitaiRequest(model,photo,render){
-  const image=data=>({type:'image_url',image_url:{url:'data:image/png;base64,'+data,detail:'high'}})
+  const image=data=>({type:'image_url',imageUrl:{url:'data:image/png;base64,'+data,detail:'low'}})
   return {steps:[{$type:'chatCompletion',input:{model,temperature:0,maxTokens:2000,reasoningEffort:'low',
     messages:[{role:'user',content:[{type:'text',text:'Image 1 (the person):'},image(photo),
       {type:'text',text:'Image 2 (the character):'},image(render),{type:'text',text:NOSE_PROMPT}]}],

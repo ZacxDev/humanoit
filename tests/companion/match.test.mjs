@@ -169,7 +169,9 @@ test('civitai: one chatCompletion workflow, photo then render, fixed prompt, str
   assert.deepEqual([model,temperature,maxTokens,reasoningEffort],['google/gemini-3.6-flash',0,2000,'low'])
   const content=messages[0].content
   assert.deepEqual(content.map(c=>c.type),['text','image_url','text','image_url','text'])
-  assert.deepEqual([content[1].image_url,content[3].image_url],[{url:photo,detail:'high'},{url:render,detail:'high'}])
+  // camelCase only: the orchestrator ignores OpenAI's image_url (the model then answers blind).
+  assert.deepEqual([content[1].imageUrl,content[3].imageUrl],[{url:photo,detail:'low'},{url:render,detail:'low'}])
+  assert.deepEqual(content.map(c=>Object.keys(c).sort()),[['text','type'],['imageUrl','type'],['text','type'],['imageUrl','type'],['text','type']])
   assert.match(content[4].text,/PERSON's nose \(image 1\) relative to the CHARACTER's nose \(image 2\)/)
   assert.equal(responseFormat.type,'json_schema')
   assert.equal(responseFormat.jsonSchema.strict,true)
