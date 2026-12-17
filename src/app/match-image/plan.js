@@ -81,6 +81,9 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
         steps.push({region:'face',face:true,angle:face.band==='front'?'Front':face.side,scope:'face',mouthAware:true})
         allowed.add('head').add('angles.head')
         if((face.mouth??0)>=MOUTH_LIMIT)notes.push('Lips and chin not fitted (expression)')
+        // Nose by comparison with a render (nose.js), after the shape fit
+        // has registered the camera. It gates itself (Gemini, view, size).
+        if(engine==='epic'&&face.band==='front')steps.push({region:'nose'})
       }
       // Colour sampling projects the model onto a frontal photo.
       if(engine==='epic'&&face.band==='front'){

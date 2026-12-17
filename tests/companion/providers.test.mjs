@@ -89,6 +89,13 @@ if(process.env.COMPANION_BROWSER==='1')test('provider panels pair on demand and 
   await page.evaluate(()=>window.allow=true)
   await connect.first().click()
   await page.locator('#humanoit-gemini:enabled').waitFor()
+  // Photo nose matching is opt-in: unset means off, unlike the other permissions.
+  assert.equal(await page.getByLabel('Lip textures').isChecked(),true)
+  assert.equal(await page.getByLabel('Photo nose matching').isChecked(),false)
+  assert.deepEqual(await page.evaluate(()=>settings.pages[0].patch()),{})
+  await page.getByLabel('Photo nose matching').check()
+  assert.deepEqual(await page.evaluate(()=>settings.pages[0].patch()),{geminiMatch:true})
+  await page.getByLabel('Photo nose matching').uncheck()
   await page.getByLabel('Gemini API key').fill('synthetic')
   await page.evaluate(()=>settings.save())
   assert.equal(await page.getByLabel('Gemini API key').inputValue(),'')

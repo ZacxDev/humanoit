@@ -10,6 +10,8 @@ import {scleraWhite,balance} from './skin.js'
 import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
+import {fitNoseChoice,noseGate,applyNose,NOSE_FAILURES} from './nose.js'
+import {NOSE_STEPS} from './nose-steps.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
 // a render) and, when the posed mouth drops the lip corners, mouth width.
@@ -75,7 +77,17 @@ export const defaults={
     const {getAsset}=await import('../storage.js')
     studio.attach(item.id,await getAsset(item.id))
   },
-  bodyHeight:ctx=>ctx.stage?.figure?.geometry?.boundingBox?.max.y
+  bodyHeight:ctx=>ctx.stage?.figure?.geometry?.boundingBox?.max.y,
+  // Nose by comparison with a render (nose.js), through the Companion.
+  nose:{
+    status:async()=>(await import('./nose-client.js')).noseStatus(),
+    choose:async(attribute,photo,candidates)=>(await import('./nose-client.js')).chooseNose(attribute,photo,candidates),
+    photo:async(image,face)=>{
+      const {cropNose,canthPixels}=await import('./nose-client.js')
+      return {crop:cropNose(image,face.points,image.naturalWidth/image.naturalHeight),canthPx:canthPixels(image,face.points)}
+    },
+    probe:async(ctx,state,camera)=>(await import('./nose-client.js')).renderProbe(ctx,state,camera)
+  }
 }
 
 // Every style the Hair panel's library offers from packages: installed
@@ -128,6 +140,10 @@ async function groomFor(style){
 // Replays one applied step onto a state. The guard diffs exactly this.
 function applyStep(s,{step,applied}){
   if(step.region==='expression')return applyExpression(s,applied)
+  if(step.region==='nose'){
+    s.head=applyNose(s,applied.deltas).head
+    return s
+  }
   if(step.region==='head'){
     // Turn and tilt only; keep the pitch the pose fit left.
     s.angles={...s.angles,head:[applied.yaw,applied.roll,s.angles.head?.[2]??0]}
@@ -163,8 +179,15 @@ function summary(run){
   const {classified,plan,steps,changed}=run
   const parts=[classified.closeUp?'Close-up':viewNames[classified.view?.angle]??'Photo']
   for(const {step,applied,results,skipped} of steps){
-    if(skipped){parts.push(regionNames[step.region]+' skipped · '+skipped);continue}
+    if(skipped){parts.push(step.region==='nose'?'Nose not fitted ('+skipped+')':regionNames[step.region]+' skipped · '+skipped);continue}
     if(step.region==='expression')parts.push('Expression · '+Object.keys(applied).join(', '))
+    else if(step.region==='nose'){
+      const moved=Object.values(NOSE_STEPS).filter(t=>applied.deltas[t.key]).map(t=>t.label+' '+(applied.deltas[t.key]>0?'+':'')+applied.deltas[t.key])
+      const label=a=>NOSE_STEPS[a.attribute].label
+      const skipped=applied.attributes.filter(a=>a.skipped).map(a=>label(a)+' skipped ('+a.skipped+')')
+      parts.push((moved.length?'Nose · '+moved.join(', '):'Nose unchanged')+(skipped.length?' · '+skipped.join(', '):'')+
+        ' · '+applied.calls+(applied.calls===1?' model call':' model calls'))
+    }
     else if(step.region==='head')parts.push('Head · '+[applied.roll&&'tilt '+applied.roll+'°',applied.yaw&&'turn '+applied.yaw+'°'].filter(Boolean).join(', '))
     else if(step.region==='appearance'){
       const fitted=Object.keys(applied.info).filter(k=>applied.info[k].changed)
@@ -240,6 +263,28 @@ export async function matchImage(ctx,file,deps=defaults){
               (pick?.download?' · '+pick.download.name+' matches · download it in Settings → Packages':''):null
             if(color||style)done(step,{color,style,measure,why,colorWhy:color?null:hair?'mixed colours around the head':'too little hair in view'})
             else steps.push({step,skipped:(hair?'mixed colours around the head':'too little hair in view')+(why?' · '+why:'')})
+            continue
+          }
+          if(step.region==='nose'){
+            // Optional dependency: without it the step is not offered.
+            if(!deps.nose)continue
+            if(!facePlacement){steps.push({step,skipped:'face not registered'});continue}
+            const shot=await deps.nose.photo(photo.image,found.face)
+            const why=noseGate({face:found.face,yaw:classified.face?.yaw,canthPx:shot?.canthPx})
+            if(why){steps.push({step,skipped:why});continue}
+            const status=await deps.nose.status()
+            if(!status.available){steps.push({step,skipped:status.reason});continue}
+            if(!shot.crop){steps.push({step,skipped:'photo not readable'});continue}
+            const probe=await deps.nose.probe(ctx,state,facePlacement.camera)
+            let fit
+            try{
+              fit=await fitNoseChoice({state,photo:shot.crop,choose:deps.nose.choose,
+                render:async(s,key,values)=>{await watch.progress('Comparing the nose',true);return probe.candidates(s,key,values)}})
+            }finally{probe.dispose();ctx.draw?.()}
+            if(stopped())return {cancelled:true}
+            const {deltas,calls,cacheHits,attributes,cost,stop}=fit
+            if(!Object.keys(deltas).length&&NOSE_FAILURES.includes(stop))steps.push({step,skipped:stop,calls})
+            else done(step,{deltas,calls,cacheHits,attributes,cost,stop})
             continue
           }
           if(step.region==='appearance'){
