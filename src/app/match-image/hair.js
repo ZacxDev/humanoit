@@ -214,10 +214,12 @@ export const REACH_WEIGHT=.25,REACH_CAP=3
 // match that needs a download is returned as `download` (never applied).
 export function pickHairStyle(measure,styles){
   if(!measure?.confident||!styles?.length)return null
-  const want=LENGTHS.indexOf(measure.length),fringe=measure.fringe>=FRINGE
+  // fringe null: the photo does not show the forehead (a back or side view);
+  // no style is preferred or penalised for its fringe.
+  const want=LENGTHS.indexOf(measure.length),fringe=measure.fringe==null?null:measure.fringe>=FRINGE
   const rate=style=>{
     const off=Math.abs(LENGTHS.indexOf(style.length)-want)
-    const miss=style.fringe==null?.5:style.fringe===fringe?0:1
+    const miss=fringe==null?0:style.fringe==null?.5:style.fringe===fringe?0:1
     // Tie-break within the same length and fringe: face heights between
     // the photo's reach below the chin and the style's. Capped so it never
     // outweighs a fringe miss (1). Hair cut off by the image bottom is at
@@ -238,7 +240,7 @@ export function pickHairStyle(measure,styles){
   // Nothing installed to apply: still report what could be downloaded.
   if(!pick)return download?{download,noBangs}:null
   return {...pick.style,exact:pick.exact,download,noBangs,
-    differs:[...LENGTHS.indexOf(pick.style.length)!==want?['length']:[],...pick.style.fringe!==fringe?['fringe']:[]]}
+    differs:[...LENGTHS.indexOf(pick.style.length)!==want?['length']:[],...fringe!=null&&pick.style.fringe!==fringe?['fringe']:[]]}
 }
 
 // ---- Brow occlusion ----

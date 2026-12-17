@@ -37,7 +37,7 @@ export function headPose(face){
 }
 
 export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}){
-  const {regions,view,face,closeUp}=classified
+  const {regions,view,face,closeUp,hairView}=classified
   const steps=[],allowed=new Set(),denied=new Set(hairPaths),notes=[]
   const applied=Object.keys(regions).filter(k=>regions[k].status==='apply')
   for(const k of Object.keys(regions))if(regions[k].status==='skipped')notes.push(names[k]+' skipped (low confidence)')
@@ -94,6 +94,14 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
       steps.push({region:'hair'})
       for(const k of hairPaths){allowed.add(k);denied.delete(k)}
     }
+  }
+  // No face: the hair the segmenter reads on a side-on or turned-away head
+  // (classify.js reads that head only when no face was accepted). Colour and
+  // cut only; the face is not fitted.
+  if(hairView){
+    steps.push({region:'hair',view:hairView.angle,side:hairView.side})
+    for(const k of hairPaths){allowed.add(k);denied.delete(k)}
+    notes.push(hairView.angle==='Back'?'Face not visible · turned away':'Face shape skipped · side-on head')
   }
   if(identityLocked)notes.push('Identity locked')
   if(!steps.length&&classified.faceHidden)notes.push('No face found · the head is side-on or turned away')

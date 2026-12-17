@@ -1,4 +1,5 @@
 import {blendshapesOf,expressionFromBlendshapes,mouthActivation} from './expression.js'
+import {faceSkinShare,headView,FACE_SKIN_MIN} from './views.js'
 
 // Deterministic photo classification from MediaPipe landmarks. Pure: no DOM,
 // no three. Input points use detect()'s frame: x and y in image heights about
@@ -127,9 +128,29 @@ function bodyView(points,{torso,arms},face){
   return {angle:'ambiguous',confidence:.5,width}
 }
 
-export function classify({pose,face}={}){
+// Hair read from the head the segmenter sees, when no face was accepted:
+// - a head without face skin, on a body the pose reads as Back;
+// - a head showing face skin, on a body that is not read as Back: side-on;
+// - a head without face skin on a body read Side (a backlit silhouette).
+// The body's side call wins over the head's; a side-on head on a Back body
+// is a contradiction and gets nothing.
+function viewOfHair(head,view){
+  if(!head?.view)return null
+  const body=view?.angle
+  if(head.view==='back'&&body==='Back')return {angle:'Back',side:null}
+  if(head.view==='profile'&&body!=='Back')return {angle:'Side',side:head.side}
+  if(head.view==='back'&&body==='Side')return {angle:'Side',side:null}
+  return null
+}
+
+export function classify({pose,face,segment}={}){
   const points=pose?.points?.length===33?pose.points:null
-  const facing=faceInfo(face)
+  let facing=faceInfo(face),faceRejected=null
+  // A face holding (almost) no face skin is not a face (views.js FACE_SKIN_MIN).
+  if(facing&&segment?.data){
+    const share=faceSkinShare(segment,face.points)
+    if(share!=null&&share<FACE_SKIN_MIN){faceRejected={skin:+share.toFixed(3)};facing=null}
+  }
   const regions={
     head:region(points,regionKeys.head),
     torso:region(points,regionKeys.torso,3),
@@ -148,8 +169,12 @@ export function classify({pose,face}={}){
   const pixels=face?.photo?.height?facing?.height*face.photo.height:null
   const closeUp=!!facing&&!face.crop&&!(points&&pixels!=null&&pixels<MIN_FACE_PX)
   const view=bodyView(points,regions,facing)
-  const person=!!facing||Object.values(regions).some(r=>r.status!=='absent')
+  // What the segmenter's head shows, read only when no face was accepted.
+  const head=!facing&&segment?.data?headView(segment):null
+  const hairView=viewOfHair(head,view)
+  // A side-on head is a person even when neither landmark model found one.
+  const person=!!facing||Object.values(regions).some(r=>r.status!=='absent')||head?.view==='profile'
   // The pose sees the head but no face was found, not even on the head crop.
   const faceHidden=!facing&&!!points&&points[0].confidence>=VISIBLE
-  return {person,regions,closeUp,face:facing,view,faceHidden}
+  return {person,regions,closeUp,face:facing,view,faceHidden,head,hairView,faceRejected}
 }
