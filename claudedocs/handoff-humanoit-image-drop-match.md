@@ -1,4 +1,4 @@
-# Handoff: humanoit-image-drop-match — 2026-12-16
+# Handoff: humanoit-image-drop-match — 2026-12-17
 
 ## Run this first — the index, one command
 ```bash
@@ -7,27 +7,30 @@ $DEVRC/scripts/cairn-ops/read.sh recall --repo "/home/zach/workspace/humanoit"
 Pointers to VERIFY, not live readings. Non-blocking.
 
 ## Goal
-Drag-and-drop a photo onto the humanoit editor viewport and have the character match whatever is visible in it (face close-up → face, back view → back, full body → pose + everything), as one undo step with a summary toast. Fork only (ZacxDev/humanoit), never upstream azakhary/humanoit.
-- **closing-condition:** judgement — Zach reading a source-vs-render side-by-side of his own reference photo (head + full body) after the `feat/match-refine` work lands, and saying it matches; then check — `gh pr view 1 -R ZacxDev/humanoit --json state` = MERGED.
+Drag-and-drop a photo onto the humanoit editor viewport and have the character match whatever is visible in it (face close-up → face, back view → back, full body → pose + everything), as one undo step with a summary toast. Fork only (ZacxDev/humanoit), never upstream azakhary/humanoit. **Operator requirement (2026-12-16): generalise, never overfit the operator's own photo** — every change is judged on the licence-clean eval set (median improves, no image regresses beyond a pre-stated tolerance, visual crops).
+- **closing-condition:** judgement — Zach reading a source-vs-render side-by-side of his reference photo AND the eval-set report (`/tmp/hd-eval/report-<sha>.md`) on the latest fork/main, and saying it matches well enough; then check — no open non-parked PRs on ZacxDev/humanoit (`gh pr list -R ZacxDev/humanoit --state open`).
 
 ## State now
-- Remotes: `fork` = git@github.com:ZacxDev/humanoit.git (ALL pushes), `origin` = azakhary upstream (NEVER push/PR).
-- `feat/image-drop-match` @ 0ac62cc (pushed) — proposal `claudedocs/proposal-image-drop-match.md` + this doc. The main clone `/home/zach/workspace/humanoit` is checked out on it (it also serves the :5848 demo).
-- `local/nixos-demo` @ 0caa924 (pushed) — the 4 NixOS patches (f5c8494) + `handoff-humanoit-local-demo.md`.
-- **PR #1** `feat/image-drop-match-s1` @ 0ed120e → base `feat/image-drop-match`, OPEN — https://github.com/ZacxDev/humanoit/pull/1. Worktree `/home/zach/workspace/humanoit-drop`. Includes merged PRs #2 hands (`feat/match-hands`), #3 hair (`feat/match-hair`), #4 skin/freckles (`feat/match-skin`). Merged-tree scoped tests: 154/154.
-- **IN FLIGHT:** background agent on `feat/match-refine` (worktree `/home/zach/workspace/humanoit-refine`, scratch `/tmp/hd-refine`, headless port 5873). At handoff: 1 commit 4d015e0 (hair renders photo colour on library styles), uncommitted WIP in `auto-align/{fit-iris,index}.js`, `match-image/{expression,index}.js`, new `auto-align/eye-open.js`, `match-image/mouth.js`, `tests/app/match-image-refine.test.mjs`. Brief: (1) hair colour black-not-brown, (2) lips fuller/narrower from bite-robust cues, (3) eyes size/openness + no smile→squint double count, (4) NOSE fit from MediaPipe nose landmarks (scale-free, pitch-corrected ratios vs rig, confidence gate; Mona/David must not regress). It opens a PR on the fork with `--base feat/image-drop-match-s1`. If the agent is gone, the worktree survives: inspect, finish, commit, push, PR yourself.
-- **Deployed locally, verified on 0ed120e (browser, full-res photo):** toast "Close-up · Pose 11 · Head tilt · Expression · Face 38 · skin · White balance · Brows skipped (hidden by hair) · Freckles (N spots) · Hairstyle Shadow Blonde · Layered Waves · Hair colour · Lips and chin not fitted (expression) · Undo to restore". Hand on chest, long layered hair with bangs, freckles, rosy cheeks, smile, tilt. One Undo restored all sliders (checked on the David drop). The refine branch is NOT verified in the browser.
-- Remaining visual gaps on 0ed120e: hair dark brown vs black; nose (photo: longer, wider bridge, bulbous down-pointing tip, visible nostrils); lips thinner; eyes smaller; no pigtails (no tied library style exists); possible ghost sleeve beside the forearm (needs a manual check).
+- Remotes: `fork` = git@github.com:ZacxDev/humanoit.git (ALL pushes/PRs, `gh pr create -R ZacxDev/humanoit --base main`); `origin` = azakhary upstream (NEVER). `handoff_doc.py --push` pushes to `origin` → it is refused (no access); push the commit to `fork` by hand.
+- **fork/main @ bb60c26** — everything merged: #1 feature (+#2 hands, #3 hair styles, #4 skin/freckles), #5 to main, #6 hair colour/smile-scale/eye opening/mouth width, #8 eval harness + manifest + audit (`claudedocs/match-image-generalisation-audit.md`), #9 hair colour from hair mask + freckle detector rework, #10 region classes by combined evidence + stale frontProbe first-frame fix + mouth width fitted on a render.
+- **PR #7 DRAFT, parked** (`feat/match-nose-vlm` @ 0b7f10d): nose fit via vision model through the Civitai orchestrator (`/v1/chat/completions`, `google/gemini-3.6-flash`, civitai CLI OAuth token read Companion-side). 4 rounds FAILED pre-registered criteria (pairwise "wider" bias; forced-choice render-vs-render only 53–57% exact; live photo picks swing to range ends; test-retest 8/16). 874 Buzz spent total, matching the ledger. Plumbing + results kept in the PR body. `feat/match-nose` @ 152e02e = earlier landmark attempt, not accepted.
+- **IN FLIGHT, NOT DONE: skin tone** — `feat/match-skin-gen` (worktree `/home/zach/workspace/humanoit-skin`, pushed to fork, no PR): daea4fe (raw-photo skin hue measure `skinRaw.dh` in the harness), 14722e6 WIP (sclera reference `SCLERA` [1,.85,.72] from 11 non-judged photos + cast gate `CAST`=.4, so only strongly cast photos get white balance), 3b298f4 WIP (base tone from the 2nd+3rd brightest of forehead/cheek/nose-bridge/chin/jaw zones). Unit tests green; sclera mutants S1–S5 killed; S6 and base-tone mutants K1–K6 never scored; **NO eval run, nothing rendered** — the agent stalled (host load 35–50, the heavy-command hook fails closed over its 5 s budget) and then died on a stream watchdog. Scratch: `/tmp/hd-skin` (criteria.md pre-written, msg-*.txt drafted commit messages), scratch worktree `/tmp/hd-skin/wt-main` (bb60c26).
+- **Nothing is serving.** The 5848 editor + 5868 Companion (both run from `humanoit-drop`, which is detached at 3d12dc7, OLDER than main) died with the previous session. Not verified in the browser since PR #6: #9 and #10 are tested + eval-measured only.
 
 ## Next steps (ranked)
-1. humanoit: when the refine agent reports, merge its PR into `feat/image-drop-match-s1` (test-merge first if s1 moved), run scoped tests, rebuild, re-drop, side-by-side (see How to verify). Push s1. forcing: user
-2. humanoit: re-verify agent claims (red→green matrix, mutation results) yourself before merging. forcing: none
-3. humanoit: wrap-up cleanup — kill 5850/5868 by resolved PID (check `/proc/<pid>/cwd` = `humanoit-drop`), restart the ORIGINAL Companion from the main clone: `cd /home/zach/workspace/humanoit && HUMANOIT_CHARACTER_PYTHON=/home/zach/Humanoit/PrivateAssets/Companion/character-python312-venv/bin/python npm run companion`; consider switching main clone back to `local/nixos-demo`; remove merged worktrees (`humanoit-hands/-hair/-skin`, later `-refine`); delete scratch `/tmp/hd-*` (incl. `/tmp/hd-lm/private/` photo fixtures), `/tmp/integ-*`, `/tmp/merge-*.log`, `/tmp/controls.js.bak`, `humanoit-drop/output/web/hdtest/`. forcing: none
-4. humanoit: later candidates — pigtails/tied hair (needs a library style), sleeve/cloth check, Gemini fallback for region classification (not built). forcing: none
+1. humanoit: finish skin tone on `feat/match-skin-gen` — run base-tone mutants K1–K6 + S6, scoped suites, bb60c26 baseline vs branch eval on `skinRaw`, crops; squash WIP commits with the drafted messages in `/tmp/hd-skin/msg-*.txt`; PR base main; verify + merge only if `/tmp/hd-skin/criteria.md` passes. Wait for host load < ~12 first. forcing: user
+2. humanoit: refresh the local demo to fork/main and re-verify in the browser — `git -C /home/zach/workspace/humanoit-drop checkout --detach fork/main`, restart Companion + editor on 5848 (commands in How to verify), drop the reference photo, side-by-side. Not done since PR #6. forcing: user
+3. humanoit: nose — only revisit with a new idea (e.g. make the photo look render-like before comparing); landmarks and the vision-model comparison are both shown not to work. forcing: none
+4. humanoit: wrap-up cleanup — remove merged worktrees (`humanoit-appear`, `-eval`, `-refine`, `-region`, `-nose`, later `-skin`, `-nosevlm` if PR #7 closed, `/tmp/hd-skin/wt-main`, `humanoit-handoff`); delete scratch `/tmp/hd-*` (private photo data under `/tmp/hd-lm/private`, `/tmp/hd-eval/private`, `/tmp/hd-nosevlm/private`, `/tmp/hd-appear/private-row.json`, `/tmp/hd-refine/private`). Keep `/tmp/hd-eval` (eval images) until the effort ends. forcing: none
 
 ## Defects (batched)
-- Ghost sleeve possibly visible next to forearm after pose fit — unconfirmed; cloth can't be simulated headless.
-- Freckles skip ("face too small") when the photo is downscaled to ~800 px — by design of the 120 px inter-pupil gate; use original resolution.
+- Upper-lip measure +1.11 vs +1.0 tolerance after PR #9 on 4 rows — accepted: committed values identical outside hair (detector reads a render with different hair).
+- Obama hair possibly too light grey after PR #9.
+- Mouth slider still at limit on 6/23 faces after PR #10.
+- burnettside (side view, pose reads wide shoulders) was skipped, is now fitted as Back.
+- Toast still starts "Close-up" for upper-body photos that now get face fits (left alone in #10 because PR #7 edits the adjacent line).
+- Profiles/turned-away heads get no detection (5 eval rows; a low-confidence retry produced fake faces, not shipped); capback: face detected on a cap blocks Back.
+- No darker-skinned freckled face in the eval set; arm-fit priors unmeasured (the eval has no arm metric).
 
 ## Gotchas / decisions / dead-ends
 - **Privacy (operator decision):** the operator's reference photo (in ~/Downloads; ask for it) and anything derived from it never go in git; from now on no photo-derived numbers in commit messages / PR bodies either (existing ones left as is). Private fixtures live only under `/tmp/hd-lm/private/`.
@@ -45,10 +48,41 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 - **Ruled out:** 'camera' crash as a pipeline bug — `appearance/cheeks.js:61` reads absent `faceReferenceFront`; fixed by `withPhotoReference` (9733562). via: code
 - Nose "unmeasurable" — RETRACTED (was wrong); now in the refine brief.
 
+- **Privacy:** the operator's reference photo (in ~/Downloads; ask for it) and anything derived from it never go in git, commit messages or PR bodies. Private rows/crops live only under `/tmp/*/private`.
+- **Generalisation (memory `feedback-generalize-not-overfit-photo`):** pre-state criteria before running; constants come from sweeps or stated rationale; judge on medians across the eval set + crops; two eval runs on the same code agree exactly (noise floor 0), but tiny input changes move fits a lot, so only large consistent effects count.
+- **Eval set:** images in `/tmp/hd-eval/img` (NOT in git; licences in `/tmp/hd-eval/tools/meta`), manifest `tests/app/fixtures/match-eval-manifest.json`, harness `scripts/qa/match-eval/`, README `/tmp/hd-eval/README.md`. `/tmp` dies on reboot → re-download with `scripts/qa/match-eval/download.mjs`.
+- **Tests:** `HUMANOIT_PACKAGES_ROOT=$HOME/Humanoit/PrivateAssets/Companion/Packages HUMANOIT_EPIC_ROOT=/tmp/hd-epic node --test --test-reporter=tap --test-concurrency=1 tests/app/<file>`; read `# pass/# fail` (default reporter output doesn't match a TAP grep — use `--test-reporter=tap`). `/tmp/hd-epic` is a symlink overlay of the split Epic Runtime/Tables dirs (rebuild after reboot). Worktrees symlink `node_modules` from `humanoit-refine` (keep it until the effort ends). Last measured on bb60c26 head of #10: 158/158.
+- **Civitai orchestrator:** ignores `image_url` (model answers blind) — use camelCase `imageUrl`; `reasoningEffort: "minimal"`; identical calls billed 1–10 Buzz. Token = civitai CLI OAuth (≈1 h), never refresh it from a second process (refresh-token rotation logs the CLI out).
+- **Agents after a crash:** resuming via SendMessage spawned a DUPLICATE of each running agent (both edited the same worktree/branch; nose branch was reset + re-split at 23:09). Check for a still-live old instance before resuming.
+- **Host load:** at load 35–50 the devrc heavy-command hook times out (>5 s) and fails CLOSED with a misleading "guard_core.py must sit beside this hook" message — it's load, not a missing file.
+- `/proc/<pid>/cmdline` has NULs: the `grep` wrapper (ugrep) won't match it; use `tr '\0' ' ' </proc/<pid>/cmdline | command grep -q …`.
+- **Browser:** `browser_read` with `url` opened a NEW tab (hits "Another Humanoit tab is using the editor"); reload the existing tab via `browser_eval` `location.reload()` instead. Drop recipe: fetch `/hdtest/<img>` → File → DataTransfer → dragenter/dragover/drop at `.viewport` centre; toasts via MutationObserver into `window.__hdToasts`. Test images must be served from `<tree>/output/web/hdtest/` (CSP) and are wiped by every rebuild.
+- **Ruled out:** nose width from MediaPipe landmarks — alar points track rig width ~0.15× and the smile ~1.5×; a broad nose and the operator's small one read the same ratio. via: measurement
+- **Ruled out:** pairwise vision-model nose comparison — systematic "photo wider" bias, 7/8 noses widened. via: measurement
+- **Ruled out:** forced-choice vision-model nose fit — render-vs-render exact 53% width / 57% length; live photos swing to range ends, test-retest 8/16. via: measurement
+
 ## How to verify
 ```bash
-git -C /home/zach/workspace/humanoit-drop fetch fork && git -C /home/zach/workspace/humanoit-drop merge --ff-only fork/feat/image-drop-match-s1
-# scoped tests (from humanoit-drop):
-HUMANOIT_PACKAGES_ROOT=$HOME/Humanoit/PrivateAssets/Companion/Packages HUMANOIT_EPIC_ROOT=/tmp/hd-epic node --test --test-concurrency=1 tests/app/match-image*.test.mjs tests/app/upper-body-fit.test.mjs tests/app/appearance-skin-tone.test.mjs
+R=/home/zach/workspace/humanoit; git -C $R fetch fork
+gh pr list -R ZacxDev/humanoit --state all --limit 12
+# demo on fork/main:
+git -C $R-drop checkout --detach fork/main
+cd $R-drop && HUMANOIT_CHARACTER_PYTHON=/home/zach/Humanoit/PrivateAssets/Companion/character-python312-venv/bin/python node companion/main.mjs   # :5868
+npm --prefix $R-drop run dev -- --port 5848                                                                                              # :5848/editor
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5848/editor
+# scoped tests (from a worktree at the sha under test):
+HUMANOIT_PACKAGES_ROOT=$HOME/Humanoit/PrivateAssets/Companion/Packages HUMANOIT_EPIC_ROOT=/tmp/hd-epic node --test --test-reporter=tap --test-concurrency=1 tests/app/match-image*.test.mjs tests/app/match-eval.test.mjs tests/app/upper-body-fit.test.mjs tests/app/body-fit.test.mjs tests/app/appearance-skin-tone.test.mjs
 ```
-Then restart 5850 (+5868 if `services/package-catalog.mjs` changed), copy the full-resolution photo to `output/web/hdtest/user-orig.jpg`, reload tab 1642111639, drop it, screenshot head + full framing, compose beside the photo at the same scale, and compare hair colour, nose, lips, eyes. Also re-drop Mona/David (`tests/app/fixtures/match-image-real.mjs` sources) to check nothing regressed.
+Eval: see `/tmp/hd-eval/README.md` (run.mjs → report.mjs / compare.mjs).
+## Open investigations — live diagnosis state
+### Skin renders wrong on some faces (curlysenior fair woman → dark brown)
+- as-of: 2026-12-17
+- **Symptom + exact repro:** run the eval on fork/main, look at curlysenior-face crop (e.g. `/tmp/hd-appear/crops-hair.png`): fair elderly woman renders dark brown.
+- **Observed (with values):** photo chin/jaw zones read L* 37/26 (hand + shadow), nose bridge 69 (bluish highlight); old jaw-weighted mix → base ≈ L* 30, render L* 31.6. Old sclera reference [1,.97,.94] vs measured G/R .86, B/R .80 → red cut on all 25 measured photos (hirono a*/b* 23/26 → 0.5/6.5). Chin/jaw mix sweep 0.65/0.35/0: skin ΔE 6.45/5.55/4.83 but hue jumps (3.70/1.70/3.65) — not consistent, not shipped.
+- **Ruled out:** dark-skin-specific error — median |ΔL| 5.0 (L<66) vs 4.8 (lighter) over 21 faces. via: measurement
+- **Ruled out:** "main renders the Gambian woman pale" — main commits skin #4e4e42, render L within 0.1 of the photo; the pale crop came from a harness that rendered the unmatched state. via: measurement
+- **Ruled out:** white-balance clamp causing hue loss — gambian gains ×0.98/1.01/1.01, no clamp hit. via: measurement
+- **Next probe:** with load < ~12, in `/home/zach/workspace/humanoit-skin`: run the bb60c26 baseline on the 23 judged face rows (`scripts/qa/match-eval/run.mjs`, see `/tmp/hd-eval/README.md`), then the branch, then `compare.mjs` on `skinRaw` against `/tmp/hd-skin/criteria.md` (curlysenior must land in the light-skin range; dark faces stay dark); make crops.
+### Gambian face features placed one eye-height low by MediaPipe
+- as-of: 2026-12-17
+- **Observed:** causes her grey eye colour (#676b68 sampled from lower lid/cheek), +28% eye opening, +35% nose length. Iris-vs-skin ΔE 8.5 vs ~30+ on every other face, but the set has only one face with skin L* < 50, so a gate on it can't be shown safe. Not built.
