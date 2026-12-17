@@ -28,7 +28,7 @@ Companion includes dependency notices in `mcp/Dependencies.txt`, including the M
 | Character models, rig data and textures | [Publisher terms](public/licenses/Unreal-Engine.txt) and [OpenRigLogic license](public/licenses/OpenRigLogic.txt) for the corresponding components. |
 | Momentum Human Rig, pose data and studio maps | [Apache 2.0](public/body/LICENSE.txt) and [Meta notice](public/body/NOTICE.txt) |
 | Photo hair generation with SAFE-Hair | The [model and reference data licenses](public/licenses/SAFE-Hair.txt) limit this combination to internal noncommercial research. Companion downloads these inputs separately. |
-| Face and pose landmark models | [MediaPipe model sources and notices](public/licenses/MediaPipe.txt) |
+| Face, pose and hand landmark models, hair segmentation model | [MediaPipe model sources and notices](public/licenses/MediaPipe.txt) |
 | Locally converted facial anatomy | [BodyParts3D, CC BY 4.0](public/licenses/BodyParts3D.txt) · [20130619 archive](https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20130619/) |
 | Locally converted lip detail | [Infinite 3D Head Scan, CC BY 3.0](public/licenses/LipScan.txt) |
 | Local Stocking detail package in `Addons/stockings` and associated behavior | Adapted from Sakura Rabbit’s updated Stocking Tears project. Sources include `Wazi_Normal_Tension.psd`, `Fabric_Linen_Normal.png`, the `Resources/dong` stocking masks, the pull and contour scripts and the tear and fabric shaders. Third-party material. Distribution pending review. |

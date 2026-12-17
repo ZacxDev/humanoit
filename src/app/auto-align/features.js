@@ -5,6 +5,7 @@ import {measureExtremity} from '../../extremities/measure.js'
 import {Matrix4,Vector3} from 'three'
 import {cameraForReference} from '../reference-camera.js'
 import {register,section,maskEdges,meshSpan,mix} from './geometry.js'
+import {blendshapesOf,mouthWeight,mouthIndices,mouthRegions} from '../match-image/expression.js'
 
 // Pair MediaPipe indices with actual LOD0 landmarks. Left is the subject's
 // left. On a profile only the near side and midline participate.
@@ -16,11 +17,14 @@ const bilateral=[
 ]
 const center=[[2935,6,.65],[17088,1,1],[17148,2,1],[2909,0,.8],[2905,13,.4],[12691,14,.4],
   [2879,17,.8],[16958,175,.45],[2977,152,1]]
-function faceMarks(body,angle,{points,retry}){
+// `mouth` scales the weight of landmarks that follow the mouth pose (1 keeps
+// the Reference board's weights).
+export function faceMarks(body,angle,{points,retry},mouth=1){
   const rows=[]
   function add(id,index,weight){
     const photo=points[index]
-    if(photo.confidence)rows.push({id,photo,weight})
+    if(mouthIndices.has(index))weight*=mouth
+    if(photo.confidence&&weight>0)rows.push({id,index,photo,weight})
   }
   for(const [id,l,r,w] of bilateral){
     if(angle!=='Front'&&[9921,5339,5542,4009].includes(id))continue
@@ -34,7 +38,12 @@ const bones=[
   [11,'upperarm','uparm'],[13,'lowerarm','lowarm'],[15,'hand','wrist'],
   [23,'thigh','upleg'],[25,'calf','lowleg'],[27,'foot','foot']
 ]
-function jointMarks(body,angle,{points},scope,model,sideSelection){
+export const HAND_MIN=.8
+// MediaPipe hand landmark → Epic joint at the same point: knuckles (MCP) and
+// the last finger joints (DIP), which say which way the fingers point.
+export const handKnuckles=[[5,'index_01'],[9,'middle_01'],[17,'pinky_01'],[7,'index_03'],[11,'middle_03'],[19,'pinky_03']]
+export function jointMarks(body,angle,detection,scope,model,sideSelection){
+  const {points}=detection
   const rows=[]
   // A back-view detector can label the shoulders as if facing the lens.
   const swap=angle!=='Side'&&(points[11].x<points[12].x)!==(angle==='Back')
@@ -52,6 +61,25 @@ function jointMarks(body,angle,{points},scope,model,sideSelection){
     add(0,17088,.85)
     add(2,4050,.45)
     if(angle==='Front')add(5,body.head.mirrorVertex(4050),.45)
+  }
+  // Photo match: a confident hand detection replaces the pose wrist and adds
+  // the index, middle and pinky knuckles, so the fit turns the hand too.
+  if(detection.hands&&scope!=='feet'&&scope!=='hands'&&body.engine==='epic'){
+    for(const hand of detection.hands){
+      if(!(hand.score>=HAND_MIN))continue
+      const side=hand.side,key=side==='l'?15:16
+      const wrist=rows.find(r=>r.key===key)
+      const at=i=>({x:hand.points[i].x,y:hand.points[i].y,confidence:hand.score})
+      if(wrist)wrist.photo=at(0)
+      else{
+        const id=body.jointNames.indexOf('hand_'+side)
+        if(id>=0)rows.push({id,key,photo:at(0),weight:hand.score})
+      }
+      for(const [i,name] of handKnuckles){
+        const id=body.jointNames.indexOf(name+'_'+side)
+        if(id>=0)rows.push({id,key:'hand'+i+side,hand:side,photo:at(i),weight:hand.score})
+      }
+    }
   }
   if(scope==='feet'||scope==='hands'){
     const hands=scope==='hands'
@@ -103,10 +131,26 @@ function segments(rows,field){
   return out
 }
 
-export function createView(ctx,pair,detection,portrait,scope){
+// options.mouthAware (photo match): read the mouth pose from the detection's
+// blendshapes and down-weight the lips, chin and jaw so a smile or an open
+// mouth is not fitted as face shape.
+// A front outline is one 'jaw' chain from cheek to cheek. Only its part
+// below the mouth corners (61, 291) follows the mouth pose; the cheeks and
+// upper jaw above that line keep full weight, so a smile does not leave the
+// face width unconstrained. Null when nothing is down-weighted.
+export function outlineWeights(angle,samples,points,mouth){
+  if(!(mouth<1)||angle!=='Front'||!samples)return null
+  const corners=[61,291].map(i=>points[i]).filter(p=>p?.confidence)
+  if(corners.length!==2)return null
+  const line=(corners[0].y+corners[1].y)/2
+  return samples.map(s=>s.y>line?1:mouth)
+}
+
+export function createView(ctx,pair,detection,portrait,scope,{mouthAware=false}={}){
   const {body}=ctx,{angle,key}=pair
   const face=portrait||['face','eyes','mouth'].includes(scope)
-  const marks=face?faceMarks(body,angle==='Side'?'Left':angle,detection):
+  const mouth=mouthAware?mouthWeight(blendshapesOf(detection)):1
+  const marks=face?faceMarks(body,angle==='Side'?'Left':angle,detection,mouth):
     jointMarks(body,angle,detection,scope,ctx.model,ctx.side||'both')
   const local=scope==='feet'||scope==='hands'
   if(local&&!marks.some(m=>m.origin))return
@@ -148,7 +192,9 @@ export function createView(ctx,pair,detection,portrait,scope){
           [5117,5118,5120,11424].includes(body.head.mirrorVertex(r.id)))r.weight*=.2
       }
     }
-    return {key,angle,marks,outline,rotation:item.rotation??0,spans:[],
+    const regionWeights=mouth<1?Object.fromEntries(mouthRegions.map(r=>[r,mouth])):null
+    const sampleWeights=outlineWeights(angle,outline?.samples,detection.points,mouth)
+    return {key,angle,marks,outline,regionWeights,sampleWeights,mouth,rotation:item.rotation??0,spans:[],
       frame:item.camera?null:item.height*detection.ratio,pixels:detection.photo?.height,
       landmarks(m,camera){
         const point=(camera?projector(camera):project)(m)
@@ -156,7 +202,8 @@ export function createView(ctx,pair,detection,portrait,scope){
       }}
   }
   // Outstretched arms should drive the pose, not shrink the photo.
-  const align=rows=>register(face?rows:rows.filter(r=>!r.origin).map(r=>
+  // Hand knuckles pose the hand; they do not register the photo.
+  const align=rows=>register(face?rows:rows.filter(r=>!r.origin&&!r.hand).map(r=>
     r.key>=13&&r.key<=16?{...r,weight:r.weight*.08}:r),portrait)
   function projected(m,point){
     const xy=new Float32Array(2*m.positions.length/3)

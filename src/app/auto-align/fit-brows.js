@@ -6,6 +6,9 @@ import {createPortraitSampler,evaluatePortrait} from './portrait-sampler.js'
 
 export async function fitBrows(ctx,state,data,progress=async()=>{}){
   const skip=reason=>({state,info:{changed:0,reason}})
+  // The photo match marks brows covered by hair (bangs) so the fringe is not
+  // read as brow hair.
+  if(data?.browsHidden)return skip('Brows hidden by hair.')
   const item=state.attachments?.faceReferenceFront
   if(!item?.height||!data?.photo||!data.points?.[336]||data.crop)return skip('Use a clear front face reference.')
   if(state.look.browDensity===0)return skip('Eyebrow hair is hidden.')
