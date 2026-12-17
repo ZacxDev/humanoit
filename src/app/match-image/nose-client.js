@@ -20,13 +20,14 @@ export async function noseStatus(){
   try{
     const r=await request('status',null,AbortSignal.timeout(5000))
     if(r.available===true)return {available:true}
-    return {available:false,reason:r.reason==='key'?'no Gemini key':'Gemini off'}
+    return {available:false,reason:r.reason==='key'?'no Gemini key or civitai login':'Gemini off'}
   }catch{return {available:false,reason:'Companion unavailable'}}
 }
 
 export async function askNose(photo,render,signal){
   const r=await request('nose',{requestId:crypto.randomUUID(),photo,render},signal)
-  return {verdict:r.verdict??null,cached:r.cached===true}
+  // cost: Buzz billed for this call (Civitai), 0 when cached, null if unknown.
+  return {verdict:r.verdict??null,cached:r.cached===true,cost:typeof r.cost==='number'?r.cost:null}
 }
 
 // A CROP×CROP grayscale PNG of `source` around the nose, or null.

@@ -61,6 +61,12 @@ export function providerConfig(server,store=keyStore()){
     FORMA_GOOGLE_TOKEN:env.FORMA_GOOGLE_TOKEN,
     FORMA_TRIPO_MODEL:env.FORMA_TRIPO_MODEL,
     FORMA_GEMINI_MATCH_MODEL:env.FORMA_GEMINI_MATCH_MODEL,
+    // Photo match via the Civitai orchestrator: read at request time, from
+    // the Companion's own environment (never the editor's).
+    get HUMANOIT_MATCH_PROVIDER(){return process.env.HUMANOIT_MATCH_PROVIDER},
+    get HUMANOIT_CIVITAI_TOKEN(){return process.env.HUMANOIT_CIVITAI_TOKEN},
+    get HUMANOIT_CIVITAI_CONFIG(){return process.env.HUMANOIT_CIVITAI_CONFIG},
+    get HUMANOIT_CIVITAI_MATCH_MODEL(){return process.env.HUMANOIT_CIVITAI_MATCH_MODEL},
     get integrations(){return store.status()},
     get GEMINI_API_KEY(){return store.read().gemini},
     get TRIPO_API_KEY(){return store.read().tripo}

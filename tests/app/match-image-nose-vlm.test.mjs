@@ -166,7 +166,7 @@ function drop({found=face(),answers=[],status,canthPx=100,env={GEMINI_API_KEY:'m
       placements:[[pairs[0].key,{x:0,height:.3,camera:{focal:50}}]],changed:[{mode:'face',changed:1}],local:false}}),
     appearance:async(ctx,state)=>({state,info:{}}),
     nose:{
-      status:async()=>status??(service.status.available?{available:true}:{available:false,reason:service.status.reason==='key'?'no Gemini key':'Gemini off'}),
+      status:async()=>status??(service.status.available?{available:true}:{available:false,reason:service.status.reason==='key'?'no Gemini key or civitai login':'Gemini off'}),
       ask:async(photo,render)=>service.nose({requestId:randomUUID(),photo,render}),
       photo:async()=>({crop:png(7),canthPx}),
       probe:async(ctx,state,camera)=>({crop:async s=>{renders.push({noseWidth:s.head.values?.noseWidth??0,camera});return png(100+renders.length)},dispose(){}})
@@ -190,7 +190,7 @@ test('drop: "much narrower" narrows the nose inside the ONE edit, rendered from 
 test('drop gating: Gemini off, no key, side view and small face skip with a toast reason and no call',async()=>{
   const cases=[
     [{env:{GEMINI_API_KEY:'mock'}},'Gemini off'],
-    [{env:{integrations:{geminiMatch:true}}},'no Gemini key'],
+    [{env:{integrations:{geminiMatch:true}}},'no Gemini key or civitai login'],
     [{found:face({yaw:17})},'side view'],
     [{canthPx:40},'face too small']]
   for(const [options,reason] of cases){

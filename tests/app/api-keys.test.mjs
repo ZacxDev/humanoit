@@ -122,7 +122,7 @@ test('integration switches survive restart, retain keys and block disabled provi
   const match=createMatchService(config,rejectCall)
   assert.deepEqual(match.status,{available:false,reason:'off',message:'Enable photo matching in Settings → Nano Banana.'})
   store.save({geminiMatch:true})
-  assert.deepEqual(match.status,{available:true})
+  assert.deepEqual(match.status,{available:true,provider:'gemini'})
   store.save({geminiEnabled:false})
   assert.equal(match.status.available,false)
   assert.throws(()=>store.save({geminiMatch:'yes'}))
