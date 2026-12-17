@@ -583,12 +583,12 @@
    "author": "Shixart1985",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
-   "tests": "seated, crossed legs, hand on face",
+   "tests": "seated, crossed legs in view (legs visible: full), hand on face",
    "labels": [
     "handOnFace"
    ],
    "expect": {
-    "region": "upper"
+    "region": "full"
    }
   },
   {

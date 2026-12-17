@@ -101,9 +101,18 @@ export async function evaluate({bytes,type,crop}){
     }finally{renderer.setRenderTarget(prev);surface.dispose();ctx.draw?.()}
     for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
     g.putImageData(frame,0,0)
-    const r=await detect(canvas,true),mask=await segmentHair(canvas).catch(()=>null)
+    let shot=canvas,r=await detect(canvas,true)
+    // A second, spurious face (seen once in 22 renders) fails detect();
+    // re-read the central 80%: every measure is scale-free.
+    if(r.error==='Crop to one person'){
+      shot=Object.assign(document.createElement('canvas'),{width:.8*w,height:.8*h})
+      shot.getContext('2d').drawImage(canvas,-.1*w,-.1*h)
+      r=await detect(shot,true)
+      if(!r.error)r.recropped=true
+    }
+    const mask=await segmentHair(shot).catch(()=>null)
     result.renderPng=canvas.toDataURL('image/png')
-    if(!r.error)result.render={...slimFace(r),skin:M.skinLab(r.photo,r.points,mask),hair:M.hairLab(r.photo,mask,r.points)}
+    if(!r.error)result.render={...slimFace(r),recropped:!!r.recropped,skin:M.skinLab(r.photo,r.points,mask),hair:M.hairLab(r.photo,mask,r.points)}
     else result.render={error:r.error}
   }
   return result

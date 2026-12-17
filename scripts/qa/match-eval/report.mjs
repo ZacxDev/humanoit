@@ -7,12 +7,16 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {rowOf,aggregate,spread,markdown} from './measures.js'
 
+// Labels come from the current manifest (a corrected label re-scores old
+// runs); rows not in it (--extra) keep the image they were run with.
+const manifest=JSON.parse(await readFile(new URL('../../../tests/app/fixtures/match-eval-manifest.json',import.meta.url),'utf8'))
+const labelled=new Map(manifest.images.map(i=>[i.key,i]))
 export async function readRows(dir){
   const names=(await readdir(dir)).filter(f=>f.endsWith('.json')&&!['rows.json','summary.json','noise.json'].includes(f))
   const rows=[]
   for(const f of names){
     const r=JSON.parse(await readFile(join(dir,f),'utf8'))
-    if(r.image)rows.push(rowOf(r))
+    if(r.image)rows.push(rowOf({...r,image:r.image.private?r.image:labelled.get(r.image.key)??r.image}))
   }
   return rows.sort((a,b)=>a.key.localeCompare(b.key))
 }
