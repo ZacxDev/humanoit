@@ -131,3 +131,37 @@ a change helps. This applies to any fit compared on this set, the nose fit inclu
 **RETUNE: none.** No constant met the bar of a different value that improves the medians with no
 regression and evidence from more than one image. The two single-image improvements (head box 2,
 HEAD_LIMIT 45) and SIDE_WIDTH .25 (one image, no side-view negatives) are recorded and left unchanged.
+
+## Follow-up: region classes and mouth width (feat/match-region-gen)
+Acceptance criteria were written before the runs. Public rows only; noise floor 0 (two runs of one code agree).
+
+**Region classes.** Scored as a set (`regionSet`/`regionOk` in measures.js): the body class the plan fits
+plus `face` when the face fits run; the single label is still reported. 23 Commons rows were added where
+classes were thin (9 profiles, 5 back views, 9 close-ups turned 15–44°). On the same detections:
+fork/main 52/64 (set) and 51/64 (single label); branch 57/64. No row fork/main got right is wrong.
+- `CLOSE_UP` is gone: the face fits run when the face detector resolved the face on the whole photo (not
+  only on the pose-head crop), with `MIN_FACE_PX` 128 beside a body. Fixes blondegirl and chawla; the
+  .239/.248/.251 cliff no longer exists. Upper-body rows now also get the face fits: on 6–8 reliable
+  wide/cropped pairs of the same face, the wide frame's median |error| is within 0.7 pt of the crop's
+  except face height (6.1 vs 3.1) and nose width (4.5 vs 2.6); better on jaw (3.7 vs 6.6) and hair.
+- Side needs narrow shoulders and no contradicting face (blondefull: Front). A missing face where the pose
+  sees the head reads front-ordered shoulders as Back (ponytail).
+- Still wrong: profile1/2, nazarbayev, johnstonside, vestback (no face and no usable pose; now skipped with
+  a reason naming side-on/turned-away heads), capback (a face found on the back of a cap vetoes Back),
+  burnettside (side view the pose reads with wide shoulders: now Back, was skipped).
+- Low-confidence face detection on profiles is not usable: at confidence 0.1 profile2 is found but with a
+  matrix yaw of −45° (true ≈ 80°), and crops of the ponytail back view yield frontal faces at ~0°.
+
+**Mouth width.** Two causes, measured with render probes: the rig vertices (6135/3896) sit 1–7 px medial
+of where the detector puts the corners on a render of that mesh (vertex ratio 0.013–0.05 low), and the
+matched look moves the detected corners by ±2.5 %. The width is now fitted after the appearance step on
+the detector's read of a render. MOUTH_RANGE 40 (pre-registered against 20). On the 23 old face rows:
+mouth width median 2.49 → 0.90 % (15 better, 5 worse), slider at the bound 19 → 6 of 23 (20: 1.42 %,
+14 of 23). Every other median within the stated tolerance (largest: nose length 2.48 → 3.28).
+Re-run after rebasing onto 779aa2e (PR #9, hair colour and freckles): mouth width 0.96 %, 6 of 23 at the
+bound; other medians again within tolerance (largest: nose width 2.75 → 3.42, nose length 2.48 → 3.25).
+
+**frontProbe's first frame was stale**: it showed the viewport's figure, not the probed model, so the
+smile-scale fit compared against a wrong baseline and the iris fit started from a wrong "before". Fixed
+by drawing the first model twice; alone it changes 3 smile-scale choices and moves eye opening
+7.97 → 7.33, nose length 2.48 → 3.54 (within the perturbation floor above).
