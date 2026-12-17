@@ -67,7 +67,7 @@ test('face-only drop: ONE edit, head changes, targets/pose/digits byte-identical
   // Appearance projects through the face fit's registration, not a default.
   assert.deepEqual(calls.find(c=>c.appearance),{appearance:'all',placement:{name:'Dropped photo',height:.31,x:.2,y:0,rotation:0,flip:false}})
   assert.ok(calls.includes('release'))
-  assert.deepEqual(log.toasts,[['Close-up · Face · 3 controls · Appearance unchanged · Hair colour skipped · too little hair in view · hairstyle: no hair mask · Undo to restore',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Face · 3 controls · Appearance unchanged · Hair colour skipped · no hair mask · Undo to restore',false,8000]])
 })
 
 test('merge guard: a fitter writing outside the plan aborts with that path and applies nothing',async()=>{
@@ -147,7 +147,7 @@ test('rigged character: identity locked, no shape fit; skin colour only via a ph
   assert.equal(log.edits.length,1)
   assert.equal(ctx.s.look.skin,'#c08070')
   assert.equal(bytes(ctx.s,'head'),bytes(before,'head'))
-  assert.deepEqual(log.toasts,[['Close-up · Appearance · skin · Hair colour skipped · too little hair in view · hairstyle: no hair mask · Identity locked · Undo to restore',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Appearance · skin · Hair colour skipped · no hair mask · Identity locked · Undo to restore',false,8000]])
 })
 
 test('no person, a fitter error, and a busy editor are reported or ignored',async()=>{
@@ -157,7 +157,7 @@ test('no person, a fitter error, and a busy editor are reported or ignored',asyn
   ;({ctx,log}=editor())
   await matchImage(ctx,{name:'x.png',type:'image/png'},deps({pose:null,face:face()},()=>({outcome:{error:'Front · No clear face. Try a clearer crop.'}})).deps)
   assert.equal(log.edits.length,0)
-  assert.deepEqual(log.toasts,[['Close-up · Face skipped · Front · No clear face. Try a clearer crop. · Appearance skipped · face not registered · Hair colour skipped · too little hair in view · hairstyle: no hair mask · Nothing changed',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Face skipped · Front · No clear face. Try a clearer crop. · Appearance skipped · face not registered · Hair colour skipped · no hair mask · Nothing changed',false,8000]])
   ;({ctx,log}=editor())
   ctx.pending={}
   await matchImage(ctx,{name:'x.png',type:'image/png'},deps({pose:null,face:face()},()=>assert.fail()).deps)
@@ -239,33 +239,61 @@ test('expression, face shape, appearance and hair colour land in ONE edit; the e
   const hairScene=scene()
   const base=face({height:.32})
   const points=base.points.map((p,i)=>hairScene.points[i]??p)
-  const found={pose:null,face:{...base,points,blendshapes:{mouthSmileLeft:.5,mouthSmileRight:.6,eyeBlinkLeft:.3}}}
+  const found={pose:null,face:{...base,points,blendshapes:{mouthSmileLeft:.5,mouthSmileRight:.6,eyeBlinkLeft:.3}},hair:hairScene.hairMask}
   const seen=[]
   const {deps:d}=deps(found,(state,pair)=>{
     seen.push(structuredClone(state.head))
     return {results:[{mode:'face',changed:2}],outcome:{state:{...state,head:{...state.head,jaw:4}},
       placements:[[pair.key,{x:0,height:.3}]],changed:[{mode:'face',changed:2}]}}
   },{pixels:hairScene.pixels,appearance:state=>({state:{...state,look:{...state.look,skin:'#c08070'}},info:{skin:{changed:1}}})})
+  d.hairStyles=async()=>[]
   await matchImage(ctx,{name:'me.jpg',type:'image/jpeg'},d)
   assert.deepEqual(seen[0].expression,{blinkL:.3,smile:.55},'the shape fit sees the expression')
   assert.equal(log.edits.length,1)
   assert.deepEqual(ctx.s.head,{jaw:4,expression:{blinkL:.3,smile:.55},rawExpression:{}})
   assert.deepEqual(ctx.s.look,{skin:'#c08070',hairColor:'#34221a'})
-  assert.deepEqual(log.toasts,[['Close-up · Expression · blinkL, smile · Face · 2 controls · Appearance · skin · Hairstyle skipped · no hair mask · Hair colour #34221a · Lips and chin not fitted (expression) · Undo to restore',false,8000]])
+  assert.deepEqual(log.toasts,[['Close-up · Expression · blinkL, smile · Face · 2 controls · Appearance · skin · Hairstyle skipped · no installed style · Hair colour #34221a · Lips and chin not fitted (expression) · Undo to restore',false,8000]])
 })
 
-test('hair colour is skipped, not guessed, when the band around the head is mixed',async()=>{
+// Hair colour from the segmenter mask, never from a band around the head.
+// scene(): skin oval #e0b4a0, hair ring #34221a (hair.js hairColor tests).
+async function hairDrop(paint){
   const {ctx,log}=editor()
-  const hairScene=scene()
-  const {data,width}=hairScene.pixels
-  for(let k=0;k<data.length;k+=4)if(data[k]===52&&((k/4%width)>>2)%2)data.set([200,170,120],k)
+  const hairScene=scene(),{pixels,hairMask}=hairScene,{data,width,height}=pixels,ratio=width/height
+  // paint(x, y) -> [rgb, inMask] or null: repaint a pixel and set its mask bit.
+  for(let v=0;v<height;v++)for(let u=0;u<width;u++){
+    const p=paint(((u+.5)/width-.5)*ratio,.5-(v+.5)/height)
+    if(!p)continue
+    data.set(p[0],4*(v*width+u));hairMask.data[v*width+u]=p[1]?1:0
+  }
   const base=face({height:.32})
-  const found={pose:null,face:{...base,points:base.points.map((p,i)=>hairScene.points[i]??p)}}
-  const {deps:d}=deps(found,(state,pair)=>({results:[],outcome:{state,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),{pixels:hairScene.pixels})
+  const found={pose:null,face:{...base,points:base.points.map((p,i)=>hairScene.points[i]??p)},hair:hairMask}
+  const {deps:d}=deps(found,(state,pair)=>({results:[],outcome:{state,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),{pixels})
+  d.hairStyles=async()=>[]
   await matchImage(ctx,{name:'me.jpg',type:'image/jpeg'},d)
-  assert.equal(log.edits.length,0)
-  assert.equal(ctx.s.look.hairColor,undefined)
-  assert.match(log.toasts[0][0],/ · Hair colour skipped · mixed colours around the head · hairstyle: no hair mask · Nothing changed$/)
+  return {look:ctx.s.look,toast:log.toasts[0][0]}
+}
+const ring=(x,y,a,b)=>{const r=Math.hypot(x/.12,y/.16);return r>a&&r<=b&&y>-.05}
+
+test('a bald or covered head: skin round the head is not written as hair colour',async()=>{
+  // Bald: skin colour where the hair was; the segmenter finds only a wisp.
+  const {look,toast}=await hairDrop((x,y)=>ring(x,y,1,1.6)?[[224,180,160],y>.245&&Math.abs(x)<.03]:null)
+  assert.equal(look.hairColor,undefined)
+  assert.match(toast,/ · Hair colour skipped · too little hair in view · hairstyle: too little hair in view · Nothing changed$/)
+})
+
+test('a headscarf the segmenter calls hair, the colour of the skin, is not written as hair colour',async()=>{
+  // 4.27 ΔE from the skin, the whole ring under the mask.
+  const {look,toast}=await hairDrop((x,y)=>ring(x,y,1,1.6)?[[210,170,150],true]:null)
+  assert.equal(look.hairColor,undefined)
+  assert.match(toast,/ · Hair colour skipped · hair too close to the skin colour \(covered or bald head\?\) · /)
+})
+
+test('white hair behind a bare forehead and temples is read from the hair, not the skin beside it',async()=>{
+  // Skin out to 1.25x the oval (receding hairline), white hair from there to 1.6x.
+  const {look,toast}=await hairDrop((x,y)=>ring(x,y,1,1.25)?[[224,180,160],false]:ring(x,y,1.25,1.6)?[[236,234,230],true]:null)
+  assert.equal(look.hairColor,'#eceae6')
+  assert.match(toast,/ · Hair colour #eceae6 · /)
 })
 
 test('head tilt from the photo is applied as head pose in the same single edit, keeping pitch',async()=>{

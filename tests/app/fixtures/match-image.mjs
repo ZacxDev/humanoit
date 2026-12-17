@@ -64,12 +64,34 @@ export function scene({background=[250,250,250]}={}){
     points[id]={x:cx+rx*Math.cos(t),y:cy+ry*Math.sin(t),confidence:1}
   })
   for(const id of [70,63,105,66,107,336,296,334,293,300])points[id]={x:0,y:.05,confidence:1}
+  // Eye corners and the skin discs hair.js hairColor compares hair with
+  // (cheeks 50/280, forehead 151), all on the skin oval.
+  Object.assign(points,{33:{x:-.05,y:.03,confidence:1},263:{x:.05,y:.03,confidence:1},
+    50:{x:-.06,y:-.04,confidence:1},280:{x:.06,y:-.04,confidence:1},151:{x:0,y:.1,confidence:1}})
   const ellipse=(x,y,s)=>((x-cx)/(rx*s))**2+((y-cy)/(ry*s))**2<=1
+  const hair=(x,y)=>ellipse(x,y,1.6)&&y>-.05
   for(let v=0;v<height;v++)for(let u=0;u<width;u++){
     const x=((u+.5)/width-.5)*ratio,y=.5-(v+.5)/height
-    const c=ellipse(x,y,1)?[224,180,160]:ellipse(x,y,1.6)&&y>-.05?[52,34,26]:background
+    const c=ellipse(x,y,1)?[224,180,160]:hair(x,y)&&!ellipse(x,y,1)?[52,34,26]:background
     data.set([...c,255],4*(v*width+u))
   }
-  return {pixels:{data,width,height},points,mask:(x,y)=>ellipse(x,y,1.6)&&y>-.05}
+  // The hair segmenter's mask of the same photo: {width, height, data}.
+  const hairMask={width,height,data:new Uint8Array(width*height)}
+  for(let v=0;v<height;v++)for(let u=0;u<width;u++)
+    hairMask.data[v*width+u]=hair(((u+.5)/width-.5)*ratio,.5-(v+.5)/height)&&!ellipse(((u+.5)/width-.5)*ratio,.5-(v+.5)/height,1)?1:0
+  return {pixels:{data,width,height},points,mask:hair,hairMask}
+}
+
+// Paint hair-coloured pixels wherever a (coarser or differently sized)
+// segmenter mask says hair, outside the skin oval of scene(): a photo whose
+// hair matches the mask a test hands to the match.
+export function paintHair(pixels,mask,color=[52,34,26]){
+  const {data,width,height}=pixels,ratio=width/height
+  for(let v=0;v<height;v++)for(let u=0;u<width;u++){
+    const x=((u+.5)/width-.5)*ratio,y=.5-(v+.5)/height
+    if((x/.12)**2+(y/.16)**2<=1)continue
+    if(mask.data[Math.floor(v*mask.height/height)*mask.width+Math.floor(u*mask.width/width)])data.set([...color,255],4*(v*width+u))
+  }
+  return pixels
 }
 

@@ -19,7 +19,7 @@ export function faceTargets(face){
   return out
 }
 import {freckleScore,freckleLook} from './freckles.js'
-import {sampleHair,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
+import {hairColor,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 
 const TOAST_MS=8000
 
@@ -229,8 +229,11 @@ export async function matchImage(ctx,file,deps=defaults){
         try{
           if(step.region==='expression'||step.region==='head'){done(step,step.values??step.angles);continue}
           if(step.region==='hair'){
-            const hair=sampleHair(deps.pixels(photo.image),found.face.points,{inside:found.pose?.inside})
-            const color=hair?.uniform?hair.color:null
+            // Colour from the segmenter's hair pixels only (hair.js hairColor).
+            const mask=found.hair?.data?found.hair:null
+            const tone=mask?hairColor(deps.pixels(photo.image),mask,found.face.points):null
+            const color=tone?.color??null
+            const colorWhy=color?null:mask?tone.reason:found.hair?.error?'hair model unavailable':'no hair mask'
             const measure=found.hair?.data?measureHair(found.hair,found.face.points,found.pose?.points):null
             const pick=measure?.confident?pickHairStyle(measure,await deps.hairStyles()):null
             const style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
@@ -238,8 +241,9 @@ export async function matchImage(ctx,file,deps=defaults){
             const why=found.hair?.error?'hairstyle: hair model unavailable':!found.hair?'hairstyle: no hair mask':
               !measure?.confident?'hairstyle: too little hair in view':!style?'hairstyle: no installed style'+
               (pick?.download?' · '+pick.download.name+' matches · download it in Settings → Packages':''):null
-            if(color||style)done(step,{color,style,measure,why,colorWhy:color?null:hair?'mixed colours around the head':'too little hair in view'})
-            else steps.push({step,skipped:(hair?'mixed colours around the head':'too little hair in view')+(why?' · '+why:'')})
+            if(color||style)done(step,{color,style,measure,why,colorWhy})
+            // Without a mask the hairstyle reason only repeats the colour's.
+            else steps.push({step,skipped:colorWhy+(why&&mask?' · '+why:'')})
             continue
           }
           if(step.region==='appearance'){

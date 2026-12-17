@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {matchImage} from '../../src/app/match-image/index.js'
-import {face,scene} from './fixtures/match-image.mjs'
+import {face,scene,paintHair} from './fixtures/match-image.mjs'
 
 globalThis.window??=new EventTarget()
 
@@ -34,7 +34,7 @@ test('a library cut applied from a photo takes the sampled colour in its accent,
     async task(_,fn){ctx.loading=true;try{return await fn()}finally{ctx.loading=false}},edit(w){w(ctx.s)},notify(){}}
   const style={source:'epic',cut:'Hair_M_BobStraight',id:'epic:Hair_M_BobStraight',name:'Bob Straight',length:'medium',fringe:false}
   await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},{decode:async()=>({image:{},release(){}}),detect:async()=>found,locked:async()=>false,bodyHeight:()=>1.7,
-    pixels:()=>hairScene.pixels,
+    pixels:()=>paintHair(hairScene.pixels,found.hair),
     compute:async(_,[pair],f,scope,{base})=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),
     appearance:async(_,state)=>({state,info:{skin:{changed:0}}}),
     hairStyles:async()=>[style],
