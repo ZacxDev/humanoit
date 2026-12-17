@@ -88,12 +88,15 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
         steps.push({region:'appearance',mode})
         allowed.add('look')
         if(mode==='all')allowed.add('head')
+        // Mouth width on a render with the matched look (mouth.js).
+        if(!locked)steps.push({region:'mouth'})
       }
       steps.push({region:'hair'})
       for(const k of hairPaths){allowed.add(k);denied.delete(k)}
     }
   }
   if(identityLocked)notes.push('Identity locked')
+  if(!steps.length&&classified.faceHidden)notes.push('No face found · the head is side-on or turned away')
   if(!steps.length&&!notes.length)notes.push('Nothing to fit · show the torso or a close-up face')
   return {steps,allowedPaths:[...allowed],deniedPaths:[...denied],visibleJoints,notes}
 }

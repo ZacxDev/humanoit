@@ -1,7 +1,6 @@
 import {fitFace} from './fit-face.js'
 import {irisFractions,neutralEyes} from './iris-height.js'
 import {fitIris,fitSmileScale} from './fit-iris.js'
-import {fitMouthWidth} from '../match-image/mouth.js'
 import {fitBody} from './fit-body.js'
 import {correspondences} from './overlay.js'
 import {detect,detectHead,hipCrop} from './detect.js'
@@ -84,19 +83,12 @@ export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJo
         const front=views.find(v=>v.angle==='Front')
         const camera=front&&(fit.placements.find(([key])=>key===front.key)?.[1].camera??pairs.find(p=>p.key===front.key).item().camera)
         // Photo match: scale the smile so the render's eyes and mouth match
-        // the photo's (same detector), before fitting the mouth width.
+        // the photo's (same detector). The mouth width itself is fitted after
+        // the appearance step (match-image/mouth.js): the matched look moves
+        // where the detector puts the lip corners.
         if(front&&eyeOpen&&mouthWidth){
           const smile=await fitSmileScale(ctx,fit.state,{open:eyeOpen,mouth:mouthWidth},camera,progress)
           if(smile){fit.state=smile.state;fit.info.smile=smile.result;fit.info.changed++}
-        }
-        // Photo match: the smile drops the lip corners from the shape fit, so
-        // fit the mouth width on the rig with the photo's expression.
-        if(mouthWidth&&ctx.body.head){
-          const r=fitMouthWidth(fit.state,mouthWidth,s=>ctx.fitIdentity(false,s).positions.slice(),ctx.body.head.mirrorVertex)
-          if(r&&r.value!==r.start){
-            fit.state={...fit.state,head:{...fit.state.head,values:{...fit.state.head.values,mouthWidth:r.value}}}
-            fit.info.mouth=r;fit.info.changed++
-          }
         }
         await progress('Checking face fit',true)
         results.push(fit.info)

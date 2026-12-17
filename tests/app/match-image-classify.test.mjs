@@ -36,9 +36,19 @@ test('face-only close-up: no pose, the face drives a close-up with the head regi
   assert.deepEqual({band:c.face.band,side:c.face.side},{band:'front',side:null})
 })
 
-test('a face without a pose is a close-up even when it is small in the frame',()=>{
+test('a face resolved on the whole photo gets the face fits at any size in image heights',()=>{
   assert.equal(classify({pose:null,face:face({height:.15})}).closeUp,true)
-  assert.equal(classify({pose:pose(),face:face({height:.15})}).closeUp,false)
+  // Beside a body: no image-height cutoff (fork/main: CLOSE_UP .25 → false).
+  assert.equal(classify({pose:pose(),face:face({height:.15})}).closeUp,true)
+  // Found only on the pose-head crop: too small for the detector.
+  assert.equal(classify({pose:pose(),face:{...face({height:.15}),crop:{x:0,y:0,side:.3}}}).closeUp,false)
+})
+
+test('boundary: beside a body the face needs MIN_FACE_PX 128 (140 px yes, 116 px no; no pose: any size)',()=>{
+  const at=(height,pose)=>classify({pose,face:{...face({height}),photo:{width:750,height:1000}}}).closeUp
+  assert.equal(at(.14,pose()),true)
+  assert.equal(at(.116,pose()),false)
+  assert.equal(at(.116,null),true)
 })
 
 test('nothing detected → no person, no view',()=>{
@@ -49,10 +59,16 @@ test('nothing detected → no person, no view',()=>{
   assert.equal(classify().person,false)
 })
 
-test('front shoulder order without a face is ambiguous (pose mirrors backs as fronts)',()=>{
+test('front shoulder order, no face, the pose sees the head → a mirrored Back (the head crop found no face)',()=>{
   const c=classify({pose:pose({view:'front'}),face:null})
-  assert.equal(c.view.angle,'ambiguous')
-  assert.equal(c.view.confidence,.5)
+  assert.deepEqual(c.view,{angle:'Back',confidence:.75,width:.667})
+  // Nose below VISIBLE: detectHead never searched the head, so no evidence.
+  const unseen=classify({pose:pose({view:'front',conf:{0:.4}}),face:null})
+  assert.deepEqual(unseen.view,{angle:'ambiguous',confidence:.5,width:.667})
+  // Head-and-shoulders route (no hips): the same rule.
+  const upper=pose({regions:{legs:0,feet:0},conf:{23:0,24:0}})
+  assert.deepEqual(classify({pose:upper,face:null}).view,{angle:'Back',confidence:.75,width:null,upper:true})
+  assert.equal(classify({pose:{...upper,points:upper.points.map((p,i)=>i===0?{...p,confidence:.4}:p)},face:null}).view.angle,'ambiguous')
 })
 
 test('boundary: landmark visibility 0.5 (0.56 counts, 0.44 does not)',()=>{
@@ -83,10 +99,6 @@ test('boundary: the torso needs three of shoulders and hips',()=>{
   assert.equal(three.view.angle,'Front')
 })
 
-test('boundary: close-up at 0.25 of image height (0.29 yes, 0.21 no)',()=>{
-  assert.equal(classify({pose:pose(),face:face({height:.29})}).closeUp,true)
-  assert.equal(classify({pose:pose(),face:face({height:.21})}).closeUp,false)
-})
 
 test('boundary: face yaw bands 20° and 55°, with the profile side',()=>{
   const band=yaw=>{const f=classify({face:face({yaw})}).face;return [f.band,f.side]}
@@ -97,10 +109,18 @@ test('boundary: face yaw bands 20° and 55°, with the profile side',()=>{
   assert.deepEqual(band(-60),['profile','Left'])
 })
 
-test('boundary: side width 0.35 (0.28 Side, 0.42 Front)',()=>{
-  assert.equal(classify({pose:pose({width:.28}),face:fullBodyFace()}).view.angle,'Side')
+test('boundary: side width 0.35 (0.28 Side, 0.42 Front) when no face contradicts it',()=>{
+  const profile={...face({height:.08,cy:.42,yaw:70}),crop:{x:0,y:.42,side:.2}}
+  assert.equal(classify({pose:pose({width:.28}),face:profile}).view.angle,'Side')
   assert.equal(classify({pose:pose({width:-.28})}).view.angle,'Side')
   assert.equal(classify({pose:pose({width:.42}),face:fullBodyFace()}).view.angle,'Front')
+})
+
+test('narrow shoulders with a front or three-quarter face are a turned body, not a side view',()=>{
+  const turned=yaw=>({...face({height:.08,cy:.42,yaw}),crop:{x:0,y:.42,side:.2}})
+  assert.deepEqual(classify({pose:pose({width:.28}),face:turned(0)}).view,{angle:'Front',confidence:.9,width:.28})
+  assert.deepEqual(classify({pose:pose({width:.28}),face:turned(-30)}).view,{angle:'Front',confidence:.9,width:.28})
+  assert.equal(classify({pose:pose({width:.28}),face:turned(-60)}).view.angle,'Side')
 })
 
 test('boundary: Front needs nose ≥ 0.6 (0.66 Front, 0.54 ambiguous)',()=>{
@@ -130,7 +150,7 @@ test('yaw falls back to landmark geometry without a matrix, and a mirrored retry
 
 test('plan: face-only close-up fits face shape only',()=>{
   const p=planMatch(classify({face:face()}))
-  assert.deepEqual(p.steps,[{region:'face',face:true,angle:'Front',scope:'face',mouthAware:true},{region:'appearance',mode:'all'},{region:'hair'}])
+  assert.deepEqual(p.steps,[{region:'face',face:true,angle:'Front',scope:'face',mouthAware:true},{region:'appearance',mode:'all'},{region:'mouth'},{region:'hair'}])
   assert.deepEqual(p.allowedPaths,['head','angles.head','look','look.hairColor','look.hair','look.groom','look.showHair','look.head','look.shade','attachments.groom'])
   assert.deepEqual(p.deniedPaths,[])
   assert.deepEqual(p.notes,[])
@@ -181,7 +201,7 @@ test('plan: rigged or fixed characters report identity locked instead of a silen
 })
 
 test('plan: ambiguous view and low-confidence regions are skipped with a reason',()=>{
-  const p=planMatch(classify({pose:pose({regions:{arms:.54}}),face:null}))
+  const p=planMatch(classify({pose:pose({regions:{arms:.54},conf:{0:.4}}),face:null}))
   assert.deepEqual(p.steps,[])
   assert.deepEqual(p.notes,['Arms skipped (low confidence)','Body skipped (view unclear)'])
 })
