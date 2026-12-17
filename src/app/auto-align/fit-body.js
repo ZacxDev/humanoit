@@ -20,6 +20,13 @@ export async function fitBody(ctx,original,views,modes,progress,{visibleJoints}=
   let state=!modes.includes('pose')?original:coversLimbs(visibleJoints)?seedPose(ctx,original,views):
     seedArms(ctx,original,views,visibleJoints)
   if(!support.valid(model(state)))state=original
+  // A photo (visibleJoints) with every limb in view also seeds each arm after
+  // the stance, or from the start when no stance keeps the feet planted: a
+  // stance moves both arms together, so a mixed pose (one arm down, one
+  // raised; walking) kept an arm at the T-stance and the local fit stalled
+  // there (eval rows p_walk21, p_full5, david, 2026-12-17).
+  // Arm seeds leave the feet where they are, so the support check above holds.
+  if(modes.includes('pose')&&visibleJoints&&coversLimbs(visibleJoints))state=seedArms(ctx,state,views,visibleJoints)
   async function calibrate(){
     const m=model(state)
     for(const view of views){
