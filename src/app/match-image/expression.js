@@ -7,6 +7,7 @@
 // a per-channel calibration.
 
 export const NOISE=.1          // ignore weaker activations
+export const SMILE_SQUINT=.5   // squint explained per unit of smile
 export const MOUTH_LIMIT=.4    // mouth activation at which mouth/jaw/chin landmarks are dropped
 
 // A mirrored retry was detected on a flipped canvas, which swaps the
@@ -26,7 +27,10 @@ const table={
   blinkL:b=>b.eyeBlinkLeft??0,
   blinkR:b=>b.eyeBlinkRight??0,
   widen:b=>avg(b,'eyeWideLeft','eyeWideRight'),
-  squint:b=>avg(b,'eyeSquintLeft','eyeSquintRight'),
+  // A smile pushes the lower lids up, which MediaPipe also reads as eye
+  // squint; the rig's smile already raises the cheeks (eyeCheekRaise), so
+  // only squint beyond SMILE_SQUINT of the smile is applied.
+  squint:b=>avg(b,'eyeSquintLeft','eyeSquintRight')-SMILE_SQUINT*avg(b,'mouthSmileLeft','mouthSmileRight'),
   cheekRaise:b=>avg(b,'cheekSquintLeft','cheekSquintRight'),
   lookX:b=>avg(b,'eyeLookInLeft','eyeLookOutRight')-avg(b,'eyeLookOutLeft','eyeLookInRight'),
   lookY:b=>avg(b,'eyeLookUpLeft','eyeLookUpRight')-avg(b,'eyeLookDownLeft','eyeLookDownRight'),
@@ -49,9 +53,9 @@ export function expressionFromBlendshapes(b){
   if(!b)return null
   const out={}
   for(const [id,read] of Object.entries(table)){
-    const v=read(b)
+    const v=Math.max(signed.has(id)?-1:0,Math.min(1,read(b)))
     if(!Number.isFinite(v)||Math.abs(v)<NOISE)continue
-    out[id]=+Math.max(signed.has(id)?-1:0,Math.min(1,v)).toFixed(2)
+    out[id]=+v.toFixed(2)
   }
   return out
 }
