@@ -9,8 +9,9 @@ function dataDir(){
   if(process.platform==='win32')return join(process.env.LOCALAPPDATA||join(homedir(),'AppData','Local'),'Humanoit')
   return join(process.env.XDG_CONFIG_HOME||join(homedir(),'.config'),'humanoit')
 }
-// Missing switches preserve the behavior of existing installations.
-const switches=['geminiEnabled','geminiHair','geminiLips','tripoEnabled','tripoSingle','tripoMulti']
+// Missing switches preserve the behavior of existing installations; a
+// missing geminiMatch means off (photo match is opt-in, see services/match.mjs).
+const switches=['geminiEnabled','geminiHair','geminiLips','geminiMatch','tripoEnabled','tripoSingle','tripoMulti']
 const valid=data=>data&&typeof data==='object'&&!Array.isArray(data)&&Object.entries(data).every(([id,key])=>
   switches.includes(id)?typeof key==='boolean':['gemini','tripo'].includes(id)&&(key===null||typeof key==='string'&&/^[!-~]{1,1024}$/.test(key)))
 
@@ -59,6 +60,7 @@ export function providerConfig(server,store=keyStore()){
     FORMA_GOOGLE_PROJECT:env.FORMA_GOOGLE_PROJECT,
     FORMA_GOOGLE_TOKEN:env.FORMA_GOOGLE_TOKEN,
     FORMA_TRIPO_MODEL:env.FORMA_TRIPO_MODEL,
+    FORMA_GEMINI_MATCH_MODEL:env.FORMA_GEMINI_MATCH_MODEL,
     get integrations(){return store.status()},
     get GEMINI_API_KEY(){return store.read().gemini},
     get TRIPO_API_KEY(){return store.read().tripo}

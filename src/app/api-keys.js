@@ -30,8 +30,11 @@ export function integrationPages(changed){
     const removeButton=button('Remove',()=>{remove=!remove;update();changed()},'','link')
     const enabled=toggle('Enable '+title,true,()=>{update();changed()},'provider-switch')
     const flags={[id+'Enabled']:enabled.querySelector('input')}
+    // Opt-in permissions are off until saved on; the rest are on until saved off.
+    const optIn=new Set(options.filter(o=>o[3]==='opt-in').map(o=>o[0]))
+    const on=key=>optIn.has(key)?saved?.[key]===true:saved?.[key]!==false
     const permissions=options.map(([key,name,description])=>{
-      const control=toggle(name,true,changed)
+      const control=toggle(name,!optIn.has(key),changed)
       flags[key]=control.querySelector('input')
       return div('setting-check',control,info(description))
     })
@@ -52,7 +55,7 @@ export function integrationPages(changed){
       message.textContent=text
       retry.hidden=!canRetry
       retry.lastElementChild.textContent=companionEnabled('keys')?'Try again':companionEnabled('connection')?'Load settings':'Connect companion'
-      if(saved)for(const [key,box] of Object.entries(flags))box.checked=saved[key]!==false
+      if(saved)for(const [key,box] of Object.entries(flags))box.checked=on(key)
       update()
     }
     function patch(){
@@ -60,7 +63,7 @@ export function integrationPages(changed){
       if(!saved)return changes
       if(remove)changes[id]=null
       else if(input.value.trim())changes[id]=input.value.trim()
-      for(const [key,box] of Object.entries(flags))if(box.checked!==(saved[key]!==false))changes[key]=box.checked
+      for(const [key,box] of Object.entries(flags))if(box.checked!==on(key))changes[key]=box.checked
       return changes
     }
     show('')
@@ -71,7 +74,8 @@ export function integrationPages(changed){
   const pages=[
     provider('gemini','Nano Banana','Gemini',[
       ['geminiHair','Hair designs','Generate hairstyle concepts and additional views in Hair Studio.'],
-      ['geminiLips','Lip textures','Generate a height map from a lip texture.']
+      ['geminiLips','Lip textures','Generate a height map from a lip texture.'],
+      ['geminiMatch','Photo nose matching','When you drop a photo, compare small grayscale nose crops of the photo and the character. Sends them to Google. Off by default.','opt-in']
     ],'Use Gemini for image generation. Turning this off also disables Vertex AI requests.'),
     provider('tripo','Tripo','Tripo',[
       ['tripoSingle','Single-image jobs','Build a 3D hairstyle from one approved image.'],

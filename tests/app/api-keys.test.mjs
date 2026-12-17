@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {test} from 'node:test'
 import {keyStore,keysMiddleware,providerConfig} from '../../services/api-keys.mjs'
 import {createService} from '../../services/hair-studio.mjs'
+import {createMatchService} from '../../services/match.mjs'
 import {createLipService} from '../../services/lips.mjs'
 
 async function fixture(t){
@@ -117,6 +118,14 @@ test('integration switches survive restart, retain keys and block disabled provi
   assert.equal(hair.status.concept,true)
   assert.equal(lips.status.available,false)
   await assert.rejects(hair.submit('shape',{key:'lime',extra:{back:'x'}}),/multi-view/)
+  // Photo match is opt-in: a saved key and Gemini on are not enough.
+  const match=createMatchService(config,rejectCall)
+  assert.deepEqual(match.status,{available:false,reason:'off',message:'Enable photo matching in Settings → Nano Banana.'})
+  store.save({geminiMatch:true})
+  assert.deepEqual(match.status,{available:true})
+  store.save({geminiEnabled:false})
+  assert.equal(match.status.available,false)
+  assert.throws(()=>store.save({geminiMatch:'yes'}))
   assert.equal(config.GEMINI_API_KEY,'example')
   assert.equal(config.TRIPO_API_KEY,'test')
   assert.deepEqual(await readdir(root),['settings'])

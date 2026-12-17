@@ -152,7 +152,7 @@ test('remembered approvals do not have a time limit',async t=>{
 test('status only probes the selected authorized feature',async t=>{
   const {send,pair,probes}=await fixture(t)
   const auth=await pair()
-  for(const feature of ['cloth','garment','voice','keys','hair','lips','mcp','connection']){
+  for(const feature of ['cloth','garment','voice','keys','hair','lips','match','mcp','connection']){
     const route='/v1/status?feature='+feature
     assert.equal((await send(route,{'access-control-request-method':'GET'},'OPTIONS')).status,204)
     assert.equal((await (await send(route)).json()).paired,false)
@@ -160,7 +160,7 @@ test('status only probes the selected authorized feature',async t=>{
   }
   for(const invalid of ['','secret','voice&feature=keys','voice&unused=true'])
     assert.equal((await send('/v1/status?feature='+invalid,auth)).status,404)
-  assert.equal(probes(),8)
+  assert.equal(probes(),9)
 })
 
 test('approval and session expiry, bounded pending requests and process reset',t=>{
@@ -190,7 +190,8 @@ test('only exact approved service routes are reachable and browser credentials a
     res.end('ok')
   })
   const auth=await pair()
-  for(const path of ['/api/projects','/api/forma-hair','/api/forma-hair/status?x','/api/forma-hair/status/','/api/forma-lips/%68eight'])
+  for(const path of ['/api/projects','/api/forma-hair','/api/forma-hair/status?x','/api/forma-hair/status/','/api/forma-lips/%68eight',
+    '/api/forma-match','/api/forma-match/nose/','/api/forma-match/%6eose','/api/forma-match/classify'])
     assert.equal((await send(path,auth)).status,404)
   assert.equal((await send('/api/voice/bake',auth)).status,405)
   assert.equal(calls.length,0)
