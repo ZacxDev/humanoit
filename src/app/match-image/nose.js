@@ -95,6 +95,12 @@ export function noseMoves(verdict,memory={}){
   return {moves,memory:next}
 }
 
+// A slider's current value: sliders() bounds travel to [-100-v, 100-v].
+function sliderValue(head,key){
+  const p=sliders(head).find(q=>q.key===key)
+  return p?-100-p.lo:0
+}
+
 // Apply slider travel (keys from NOSE_STEPS) to a state's head, as the
 // inspectors do; each key's total travel stays within ±MAX_TRAVEL.
 export function applyNose(state,deltas){
@@ -138,6 +144,12 @@ export async function fitNose({state,photo,render,ask,rounds=MAX_ROUNDS,maxCalls
     }
     current=applyNose(current,step.moves)
   }
-  for(const k of Object.keys(total))if(!total[k])delete total[k]
-  return {state:current,deltas:total,rounds:log,calls,cacheHits,requests,stop}
+  // Report the travel that landed: a slider stops at ±100 (e.g. a broad nose
+  // already at +55 can only gain 45), and the edit replays exactly this.
+  const deltas={}
+  for(const k of Object.keys(total)){
+    const d=Math.round(sliderValue(current.head,k)-sliderValue(state.head,k))
+    if(d)deltas[k]=d
+  }
+  return {state:current,deltas,rounds:log,calls,cacheHits,requests,stop}
 }

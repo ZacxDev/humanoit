@@ -119,6 +119,10 @@ test('fit loop: render → ask → move until "same"; counts calls and cache hit
   assert.deepEqual([half.deltas,half.stop],[{tipSpan:21},'unreadable reply'])
   const failed=await fitNose({state:{head:{values:{}}},photo:'P',render:async()=>'R',ask:async()=>{throw Error('quota')}})
   assert.deepEqual([failed.deltas,failed.stop,failed.calls],[{},'Gemini request failed',1])
+  // At the slider's end the reported travel is what landed (90 → 100: +10).
+  const end=await fitNose({state:{head:{values:{noseWidth:90}}},photo:'P',render:async()=>'R',
+    ask:async()=>({verdict:say({width:['much wider','high']})}),rounds:1})
+  assert.deepEqual([end.deltas,end.state.head.values.noseWidth],[{noseWidth:10},100])
   const blind=await fitNose({state:{head:{values:{}}},photo:'P',render:async()=>null,ask:()=>assert.fail('asked without a render')})
   assert.equal(blind.stop,'render not readable')
 })
