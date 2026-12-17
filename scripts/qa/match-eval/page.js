@@ -9,7 +9,7 @@ import {planMatch} from '../../../src/app/match-image/plan.js'
 import {detect,segmentHair} from '../../../src/app/auto-align/detect.js'
 import {cameraForReference} from '../../../src/app/reference-camera.js'
 import {scleraWhite,balance} from '../../../src/app/match-image/skin.js'
-import {sampleHair,browCover} from '../../../src/app/match-image/hair.js'
+import {hairColor,browCover} from '../../../src/app/match-image/hair.js'
 import {freckleScore} from '../../../src/app/match-image/freckles.js'
 import * as M from './measures.js'
 
@@ -62,10 +62,10 @@ export async function evaluate({bytes,type,crop}){
   // Run-length hair mask for offline threshold sweeps.
   const rle=m=>{if(!m?.data)return null;const r=[];let v=0,n=0;for(const b of m.data){if((b?1:0)===v)n++;else{r.push(n);v^=1;n=1}}r.push(n);return {width:m.width,height:m.height,rle:r}}
   // Raw inputs of the threshold gates, for offline sweeps: the hair band
-  // sample (MAX_SPREAD), brow cover (BROW_HIDDEN), the freckle score
+  // hair colour (HAIR_COLOR_COVER, HAIR_SKIN_MARGIN), brow cover (BROW_HIDDEN), the freckle score
   // (FRECKLED, SHARP) and the sclera gains (GAIN_LIMIT).
   const gates={}
-  if(face&&pixels){const h=sampleHair(pixels,face.points,{inside:found.pose?.inside});gates.hairSample=h&&{color:h.color,samples:h.samples,spread:+h.spread.toFixed(2),uniform:h.uniform}}
+  if(face&&pixels&&found.hair?.data)gates.hairTone=hairColor(pixels,found.hair,face.points)
   if(face&&found.hair?.data)gates.browCover=browCover(found.hair,face.points)
   if(face?.photo?.data){
     const fr=freckleScore(face.photo,face.points)

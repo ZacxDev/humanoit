@@ -1,20 +1,25 @@
-// Deterministic hair colour from photo pixels. Pure: pixels in, '#rrggbb' out.
-// Samples the band around the upper face: above the brows, outside the face
-// oval, inside a wider copy of the oval, and inside the person mask when the
-// pose detector supplied one. The colour is the mean of the middle half of
-// the samples by luminance, which drops highlights, deep shadow and a few
-// stray background pixels.
+// Deterministic hair colour from photo pixels and the hair segmenter's mask.
+// Pure: pixels, mask and landmarks in, '#rrggbb' or a reason out.
+//
+// The colour is read from the pixels the segmenter calls hair, never from a
+// band around the head: a band is as uniform on a bald, thinning or covered
+// head as on hair, so a uniformity gate wrote skin as hair colour (white hair
+// over pale skin, a headscarf). The colour is the mean of the middle half of
+// the hair pixels by luminance, which drops highlights and deep shadow.
 
 // MediaPipe FACEMESH_FACE_OVAL, in order.
 export const oval=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]
-const brows=[70,63,105,66,107,336,296,334,293,300]
-export const MASKED_SCALE=1.45   // outer band with a person mask
-export const UNMASKED_SCALE=1.2  // narrower without one: less background
-export const MIN_SAMPLES=40
-// Interquartile luminance range above which the band is mixed (background,
-// veil, sculpted shading) rather than hair. Measured on real photos: black
-// hair 18.9-21.8; Mona Lisa crop 126-128; marble David 76-84.
-export const MAX_SPREAD=60
+
+// Hair pixels (head box, outside the face oval, above the chin) per face box
+// area below which there is too little hair to read. On the evaluation set a
+// covered or sculpted head gives .015-.089 (yellowscarf, david, gambian) and
+// the thinnest real hair .191 (duddridge); this sits between them.
+export const HAIR_COLOR_COVER=.13
+// CIELAB distance the hair colour must keep from the sampled skin. Skin read
+// as hair by the old band sampler measured 4.6 and 4.7 (gambian, biden); the
+// closest real hair to its skin on the set is 5.9 (blondefull). Grey and
+// white hair over pale skin sits far above it (biden 14.7, curlysenior 8.3).
+export const HAIR_SKIN_MARGIN=5
 
 function insidePolygon(poly,x,y){
   let inside=false
@@ -25,40 +30,67 @@ function insidePolygon(poly,x,y){
   return inside
 }
 
+const srgbLin=c=>(c/=255)<=.04045?c/12.92:((c+.055)/1.055)**2.4
+const labF=t=>t>216/24389?Math.cbrt(t):(24389/27*t+16)/116
+// sRGB (0-255) to CIELAB, D65.
+export function toLab([r,g,b]){
+  const R=srgbLin(r),G=srgbLin(g),B=srgbLin(b)
+  const x=labF((.4124564*R+.3575761*G+.1804375*B)/.95047),y=labF(.2126729*R+.7151522*G+.0721750*B),
+    z=labF((.0193339*R+.1191920*G+.9503041*B)/1.08883)
+  return [116*y-16,500*(x-y),200*(y-z)]
+}
+const deltaE=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
+const lum=([r,g,b])=>.2126*r+.7152*g+.0722*b
+const midMean=s=>{
+  s.sort((a,b)=>lum(a)-lum(b))
+  const m=s.slice(Math.floor(s.length/4),Math.ceil(s.length*3/4))
+  return [0,1,2].map(c=>m.reduce((n,p)=>n+p[c],0)/m.length)
+}
+const toHex=rgb=>'#'+rgb.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')
+// Skin: discs on both cheeks and the forehead, a tenth of the eye span wide.
+const SKIN_AT=[50,280,151]
+
 // pixels: {data, width, height} RGBA rows top-down, the photo's own
-// orientation. points: face landmarks in detect()'s frame (image heights
-// about the centre, y up). inside(x,y): optional person mask, same frame.
-export function sampleHair(pixels,points,{inside}={}){
-  const {data,width,height}=pixels
-  const ratio=width/height
+// orientation. mask: segmentHair() output over the same photo. points: face
+// landmarks in detect()'s frame (image heights about the centre, y up).
+// Returns {color, cover, fromSkin} or {reason, cover?, fromSkin?}.
+export function hairColor(pixels,mask,points){
+  const {data,width,height}=pixels,ratio=width/height
+  if([10,152,234,454,33,263,...SKIN_AT,...oval].some(i=>!points[i]))return {reason:'face not fully in view'}
   const poly=oval.map(i=>points[i])
-  if(poly.some(p=>!p))return null
-  const cx=poly.reduce((n,p)=>n+p.x,0)/poly.length,cy=poly.reduce((n,p)=>n+p.y,0)/poly.length
-  const scale=inside?MASKED_SCALE:UNMASKED_SCALE
-  const outer=poly.map(p=>({x:cx+(p.x-cx)*scale,y:cy+(p.y-cy)*scale}))
-  const browY=Math.max(...brows.map(i=>points[i]?.y??-Infinity))
-  const xs=outer.map(p=>p.x),ys=outer.map(p=>p.y)
-  const toU=x=>Math.floor((.5+x/ratio)*width),toV=y=>Math.floor((.5-y)*height)
-  const u0=Math.max(0,toU(Math.min(...xs))),u1=Math.min(width-1,toU(Math.max(...xs)))
-  // Rows from the top of the band down to the brow line only.
-  const v0=Math.max(0,toV(Math.max(...ys))),v1=Math.min(height-1,toV(browY))
-  const stride=Math.max(1,Math.floor(Math.sqrt(Math.max(1,(u1-u0+1)*(v1-v0+1))/6000)))
-  const samples=[]
-  for(let v=v0;v<=v1;v+=stride)for(let u=u0;u<=u1;u+=stride){
-    const x=((u+.5)/width-.5)*ratio,y=.5-(v+.5)/height
-    if(!insidePolygon(outer,x,y)||insidePolygon(poly,x,y))continue
-    if(inside&&inside(x,y)!==true)continue
-    const k=4*(v*width+u)
-    samples.push([data[k],data[k+1],data[k+2]])
+  const top=points[10].y,chin=points[152].y,faceH=top-chin
+  const faceW=Math.abs(points[454].x-points[234].x),cx=(points[454].x+points[234].x)/2
+  // Head box: 1.5 face widths either side, a face height above landmark 10
+  // down to the chin. Inside the oval are brows and beard; below the chin, beard.
+  const hairPx=[]
+  for(let v=0;v<height;v++){
+    const y=.5-(v+.5)/height
+    if(y>top+faceH||y<chin)continue
+    for(let u=0;u<width;u++){
+      const x=((u+.5)/width-.5)*ratio
+      if(Math.abs(x-cx)>1.5*faceW)continue
+      if(!mask.data[Math.floor(v*mask.height/height)*mask.width+Math.floor(u*mask.width/width)])continue
+      if(insidePolygon(poly,x,y))continue
+      const k=4*(v*width+u);hairPx.push([data[k],data[k+1],data[k+2]])
+    }
   }
-  if(samples.length<MIN_SAMPLES)return null
-  const lum=([r,g,b])=>.2126*r+.7152*g+.0722*b
-  samples.sort((a,b)=>lum(a)-lum(b))
-  const mid=samples.slice(Math.floor(samples.length/4),Math.ceil(samples.length*3/4))
-  // Interquartile luminance range: how mixed the band is.
-  const spread=+(lum(mid.at(-1))-lum(mid[0])).toFixed(1)
-  const mean=[0,1,2].map(c=>mid.reduce((n,s)=>n+s[c],0)/mid.length)
-  return {color:'#'+mean.map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''),samples:samples.length,masked:!!inside,spread,uniform:spread<=MAX_SPREAD}
+  const cover=+(hairPx.length/(height*height)/(faceW*faceH)).toFixed(3)
+  if(cover<HAIR_COLOR_COVER)return {reason:'too little hair in view',cover}
+  const skinPx=[]
+  const toPx=p=>[(.5+p.x/ratio)*width,(.5-p.y)*height]
+  const [ax,ay]=toPx(points[33]),[bx,by]=toPx(points[263]),r=.1*Math.hypot(bx-ax,by-ay)
+  for(const i of SKIN_AT){
+    const [qx,qy]=toPx(points[i])
+    for(let v=Math.floor(qy-r);v<=qy+r;v++)for(let u=Math.floor(qx-r);u<=qx+r;u++){
+      if(u<0||v<0||u>=width||v>=height||(u-qx)**2+(v-qy)**2>r*r)continue
+      const k=4*(v*width+u);skinPx.push([data[k],data[k+1],data[k+2]])
+    }
+  }
+  if(skinPx.length<20)return {reason:'face not fully in view',cover}
+  const hair=midMean(hairPx)
+  const fromSkin=+deltaE(toLab(hair),toLab(midMean(skinPx))).toFixed(1)
+  if(fromSkin<HAIR_SKIN_MARGIN)return {reason:'hair too close to the skin colour (covered or bald head?)',cover,fromSkin}
+  return {color:toHex(hair),cover,fromSkin}
 }
 
 // ---- Hairstyle from a hair segmentation mask (MediaPipe hair segmenter) ----

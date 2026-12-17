@@ -5,7 +5,7 @@ import {matchImage,hairStyles} from '../../src/app/match-image/index.js'
 import {planMatch} from '../../src/app/match-image/plan.js'
 import {classify} from '../../src/app/match-image/classify.js'
 import {outsidePaths} from '../../src/app/match-image/diff.js'
-import {face,scene} from './fixtures/match-image.mjs'
+import {face,scene,paintHair} from './fixtures/match-image.mjs'
 
 globalThis.window??=new EventTarget()
 
@@ -97,20 +97,22 @@ function run(hair,{styles}={}){
   const found={pose:null,face:{...base,points:pts},hair}
   const {ctx,log}=editor({engine:'epic',attachments:{},head:{jaw:1},look:{skin:'#c',hairColor:'#4f392c',hair:'none',showHair:false,head:'scalp',shade:'clay'},angles:{}})
   const calls=[]
+  let seen=found
   const deps={decode:async()=>({image:{src:'b'},release(){}}),detect:async()=>found,locked:async()=>false,bodyHeight:()=>1.7,
-    pixels:()=>hairScene.pixels,
+    // The photo's hair is where the segmenter mask says it is.
+    pixels:()=>seen.hair?.data?paintHair(hairScene.pixels,seen.hair):hairScene.pixels,
     compute:async(_,[pair],isFace,scope,{base})=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),
     appearance:async(_,state)=>({state,info:{skin:{changed:0}}}),
     hairStyles:async()=>styles??[['Hair_S_Casual','Short Casual','short'],['Hair_M_BobStraight','Bob Straight','medium']]
       .map(([cut,name,length])=>({source:'epic',cut,id:'epic:'+cut,name,length,fringe:false})),
     groomFor:async style=>{calls.push(style.cut);return {groom:{cut:style.cut,density:20000},item:null}}}
-  return {ctx,log,calls,deps}
+  return {ctx,log,calls,deps,seen:f=>(seen=f)}
 }
 
 test('a long fringed photo applies the closest installed cut with the sampled colour in ONE edit',async()=>{
   const t=run(null)
   const found=await t.deps.detect()
-  t.deps.detect=async()=>({...found,hair:maskFor(found.face.points)})
+  t.deps.detect=async()=>(t.seen({...found,hair:maskFor(found.face.points)}))
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
   assert.equal(t.log.edits.length,1)
   assert.deepEqual(t.calls,['Hair_M_BobStraight'])
@@ -123,20 +125,20 @@ test('a long fringed photo applies the closest installed cut with the sampled co
   assert.match(t.log.toasts[0][0],/ · Hairstyle · Bob Straight \(closest available; photo: long\) · Hair colour #34221a · /)
 })
 
-test('no hair package: the cut is skipped with a reason and the colour still applies',async()=>{
+test('no hair package: the cut and the colour are skipped with one reason (no mask, no hair pixels to read)',async()=>{
   const t=run({error:'Package unavailable. Check Settings → Packages.'})
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
   assert.deepEqual(t.calls,[])
   assert.equal(t.ctx.s.look.hair,'none')
-  assert.equal(t.ctx.s.look.hairColor,'#34221a')
-  assert.match(t.log.toasts[0][0],/ · Hairstyle skipped · hair model unavailable · Hair colour #34221a · /)
+  assert.equal(t.ctx.s.look.hairColor,'#4f392c')
+  assert.match(t.log.toasts[0][0],/ · Hair colour skipped · hair model unavailable · Nothing changed$/)
 })
 
 test('no hair in the mask (bald or a hat): no cut',async()=>{
   const t=run({width:4,height:4,data:new Uint8Array(16)})
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
   assert.deepEqual(t.calls,[])
-  assert.match(t.log.toasts[0][0],/ · Hairstyle skipped · too little hair in view · /)
+  assert.match(t.log.toasts[0][0],/ · Hair colour skipped · too little hair in view · hairstyle: too little hair in view · /)
 })
 
 // Hair everywhere outside the face oval down to the image bottom.
@@ -335,7 +337,7 @@ function setup({styles,bangs=true,yaw=0,state={}}={}){
     edit(write,phase,options){log.push('edit');edits.push(options);write(ctx.s)},
     restoreAssets:async()=>{log.push('restore')},notify:(...a)=>toasts.push(a),error:e=>{throw e}}
   const deps={decode:async()=>({image:{src:'b'},release(){}}),detect:async()=>found,locked:async()=>false,bodyHeight:()=>1.7,
-    pixels:()=>hairScene.pixels,
+    pixels:()=>paintHair(hairScene.pixels,found.hair),
     compute:async(_,[pair],isFace,scope,{base})=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),
     appearance:async(_,state)=>({state,info:{skin:{changed:0}}}),
     hairStyles:async()=>styles,

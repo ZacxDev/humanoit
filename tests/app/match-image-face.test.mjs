@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {expressionFromBlendshapes,mouthActivation,mouthWeight,blendshapesOf,applyExpression} from '../../src/app/match-image/expression.js'
-import {sampleHair,oval} from '../../src/app/match-image/hair.js'
+import {hairColor,HAIR_COLOR_COVER,HAIR_SKIN_MARGIN} from '../../src/app/match-image/hair.js'
 import {applyAppearance} from '../../src/app/appearance/apply.js'
 import {classify} from '../../src/app/match-image/classify.js'
 import {planMatch} from '../../src/app/match-image/plan.js'
@@ -42,50 +42,55 @@ test('expression applies like a Face-panel preset: replaces values, clears raw o
   assert.deepEqual(applyExpression(s,{smile:.5}).head,{jaw:1,expression:{smile:.5},rawExpression:{}})
 })
 
-test('hair colour: samples the band above the brows outside the face oval',()=>{
-  const {pixels,points,mask}=scene()
-  const masked=sampleHair(pixels,points,{inside:mask})
-  assert.equal(masked.color,'#34221a')
-  assert.equal(masked.masked,true)
-  assert.deepEqual([masked.spread,masked.uniform],[0,true])
-  assert.ok(masked.samples>200,String(masked.samples))
-  // Without a mask the narrower band still lands on hair, not skin or background.
-  assert.equal(sampleHair(pixels,points).color,'#34221a')
-  // Below the brows the band reaches cheeks, ears and background: a mid-grey
-  // there (which luminance trimming cannot drop) must not reach the colour.
-  const grey=scene({background:[120,120,120]})
-  assert.equal(sampleHair(grey.pixels,grey.points).color,'#34221a')
-  // Missing oval landmarks or too few pixels: no guess.
-  assert.equal(sampleHair(pixels,points.map((p,i)=>i===10?undefined:p)),null)
-  assert.equal(sampleHair({data:new Uint8ClampedArray(4),width:1,height:1},points),null)
+// hairColor: expected values computed independently (Python, CIE 1976 Lab,
+// D65) from the scene's geometry: 5572 hair pixels over the face box (234-454 = .2364
+// wide, 10-152 = .32 tall) in a 320 px tall image = cover .719; hair #34221a vs skin #e0b4a0 = 62.2 ΔE.
+const sceneMask=(keep=()=>true)=>{
+  const {pixels,points,hairMask}=scene(),{width,height}=hairMask,ratio=width/height
+  for(let v=0;v<height;v++)for(let u=0;u<width;u++)
+    if(!keep(((u+.5)/width-.5)*ratio,.5-(v+.5)/height))hairMask.data[v*width+u]=0
+  return {pixels,points,mask:hairMask}
+}
+const paint=(pixels,mask,rgb)=>{for(let i=0;i<mask.data.length;i++)if(mask.data[i])pixels.data.set(rgb,4*i);return pixels}
+
+test('hair colour: read from the segmenter mask, compared with the skin',()=>{
+  const {pixels,points,mask}=sceneMask()
+  assert.deepEqual(hairColor(pixels,mask,points),{color:'#34221a',cover:.719,fromSkin:62.2})
+  // White hair over pale skin is hair, not skin (25.0 ΔE apart).
+  assert.deepEqual(hairColor(paint(pixels,mask,[236,234,230]),mask,points),{color:'#eceae6',cover:.719,fromSkin:25})
+  assert.deepEqual(hairColor(pixels,mask,points.map((p,i)=>i===151?undefined:p)),{reason:'face not fully in view'})
 })
 
-test('hair colour: the person mask keeps background out where the band overshoots the hair',()=>{
-  // Hair only in a thin ring; the band beyond it is bright green background.
-  const {pixels,points}=scene({background:[0,255,0]})
-  const thin=(x,y)=>((x/.12)**2+(y/.16)**2)<=1.25**2&&y>-.05
-  const {data,width,height}=pixels,ratio=width/height
-  for(let v=0;v<height;v++)for(let u=0;u<width;u++){
-    const x=((u+.5)/width-.5)*ratio,y=.5-(v+.5)/height
-    if(!thin(x,y)&&((x/.12)**2+(y/.16)**2)>1)data.set([0,255,0,255],4*(v*width+u))
-  }
-  assert.equal(sampleHair(pixels,points,{inside:thin}).color,'#34221a')
-  // Control: the same wide band with a mask that admits everything picks up green.
-  assert.notEqual(sampleHair(pixels,points,{inside:()=>true}).color,'#34221a')
+test('hair colour: too little hair in the mask (bald, thin, covered) is skipped',()=>{
+  // Mask cut to the top of the ring: 944 px = cover .122, 1184 px = .153 (HAIR_COLOR_COVER .13).
+  const low=sceneMask((x,y)=>y>.2),high=sceneMask((x,y)=>y>.19)
+  assert.deepEqual(hairColor(low.pixels,low.mask,low.points),{reason:'too little hair in view',cover:.122})
+  assert.deepEqual(hairColor(high.pixels,high.mask,high.points),{color:'#34221a',cover:.153,fromSkin:62.2})
+  assert.equal(HAIR_COLOR_COVER,.13)
 })
 
-test('hair colour: a mixed band (background, veil, shading) is measured as not uniform',()=>{
-  const {pixels,points}=scene()
-  const {data,width,height}=pixels,ratio=width/height
-  // Stripe the hair band light/dark, like hair against a busy background.
+test('hair colour: mask pixels the colour of the skin (a scarf, a bald scalp) are not hair',()=>{
+  // 4.27 ΔE from the skin: skipped; 5.87: written (HAIR_SKIN_MARGIN 5).
+  const near=sceneMask(),far=sceneMask()
+  assert.deepEqual(hairColor(paint(near.pixels,near.mask,[210,170,150]),near.mask,near.points),
+    {reason:'hair too close to the skin colour (covered or bald head?)',cover:.719,fromSkin:4.3})
+  assert.deepEqual(hairColor(paint(far.pixels,far.mask,[205,166,147]),far.mask,far.points),{color:'#cda693',cover:.719,fromSkin:5.9})
+  assert.equal(HAIR_SKIN_MARGIN,5)
+})
+
+test('hair colour: beard (inside the oval, below the chin) and highlights do not reach it',()=>{
+  // Hair only above y .1 (3288 px), so the 1656 masked beard pixels inside the
+  // oval are a third of the mask: luminance trimming alone could not drop them.
+  const {pixels,points,mask}=sceneMask((x,y)=>y>.1)
+  const {width,height}=mask,ratio=width/height
   for(let v=0;v<height;v++)for(let u=0;u<width;u++){
-    const x=((u+.5)/width-.5)*ratio,y=.5-(v+.5)/height
-    const k=4*(v*width+u)
-    if(data[k]===52&&(u>>2)%2)data.set([200,170,120],k)
+    const x=((u+.5)/width-.5)*ratio,y=.5-(v+.5)/height,i=v*width+u
+    // Green-grey beard as bright as the hair, inside the oval and below the chin.
+    if((x/.12)**2+(y/.16)**2<1&&y<-.06||y<-.17&&y>-.3&&Math.abs(x)<.1){mask.data[i]=1;pixels.data.set([20,45,20],4*i)}
+    // A few glints on the hair (well under a quarter of it).
+    else if(mask.data[i]&&u%9===0)pixels.data.set([255,255,255],4*i)
   }
-  const mixed=sampleHair(pixels,points)
-  assert.ok(mixed.spread>60,String(mixed.spread))
-  assert.equal(mixed.uniform,false)
+  assert.equal(hairColor(pixels,mask,points).color,'#34221a')
 })
 
 // Expected states produced by running the PRE-SPLIT inline commit body
