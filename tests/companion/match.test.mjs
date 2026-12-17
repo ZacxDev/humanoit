@@ -143,7 +143,7 @@ const civ=(value=pick,extra={})=>Response.json({status:'succeeded',cost:{base:2,
   steps:[{$type:'chatCompletion',status:'succeeded',output:{choices:[{message:{content:JSON.stringify(value)}}],parsed:value}}],...extra})
 const civService=(fetcher,env={},read)=>createMatchService({HUMANOIT_MATCH_PROVIDER:'civitai',HUMANOIT_CIVITAI_TOKEN:'civ-mock',integrations:on,...env},fetcher,read)
 
-test('civitai: one chatCompletion workflow, labelled imageUrl parts, strict closed schema, low reasoning',async()=>{
+test('civitai: one chatCompletion workflow, labelled imageUrl parts, strict closed schema, minimal reasoning',async()=>{
   const calls=[]
   const s=civService(async(url,init)=>{calls.push([url,init]);return civ()})
   assert.deepEqual(await s.choose(input({model:'x'})),{choice:'C',confidence:'high',cached:false,cost:2,prompt:CHOICE_PROMPT_VERSION,provider:'civitai'})
@@ -155,7 +155,7 @@ test('civitai: one chatCompletion workflow, labelled imageUrl parts, strict clos
   assert.equal(step.length,1)
   assert.equal(step[0].$type,'chatCompletion')
   const {model,temperature,maxTokens,reasoningEffort,messages,responseFormat}=step[0].input
-  assert.deepEqual([model,temperature,maxTokens,reasoningEffort],['google/gemini-3.6-flash',0,2000,'low'])
+  assert.deepEqual([model,temperature,maxTokens,reasoningEffort],['google/gemini-3.6-flash',0,2000,'minimal'])
   const content=messages[0].content
   // camelCase only: the orchestrator ignores OpenAI's image_url (the model then answers blind).
   assert.deepEqual(content.map(c=>Object.keys(c).sort().join()),[...Array(6)].flatMap(()=>['text,type','imageUrl,type']).concat('text,type'))

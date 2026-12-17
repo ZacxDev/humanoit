@@ -67,12 +67,15 @@ export function geminiRequest(attribute,photo,candidates){
 // key MUST be camelCase `imageUrl`: the orchestrator silently drops OpenAI's
 // `image_url` and the model answers blind (measured: a two-digit control read
 // -1/-1 with `image_url` and 4/7 with `imageUrl`). detail "low" (~256 tokens
-// per image) still read both digits; the crops are 256 px. maxTokens leaves
-// room for reasoning (1127 tokens at default effort on a control; 146 at
-// "low"); a reply cut short is unreadable. Strict schemas need closed objects.
+// per image) still read both digits; the crops are 256 px. Reasoning effort
+// "minimal": on a known-answer choice (one candidate as the photo) it picked
+// the right candidate with no reasoning tokens for 2 Buzz, where "low" spent
+// 448 reasoning tokens and 5 Buzz and picked the wrong one; "none" fails.
+// maxTokens still leaves room in case a model reasons anyway. Strict schemas
+// need closed objects.
 export function civitaiRequest(model,attribute,photo,candidates){
   const image=data=>({type:'image_url',imageUrl:{url:'data:image/png;base64,'+data,detail:'low'}})
-  return {steps:[{$type:'chatCompletion',input:{model,temperature:0,maxTokens:2000,reasoningEffort:'low',
+  return {steps:[{$type:'chatCompletion',input:{model,temperature:0,maxTokens:2000,reasoningEffort:'minimal',
     messages:[{role:'user',content:sequence(attribute,photo,candidates,image,text=>({type:'text',text}))}],
     responseFormat:{type:'json_schema',jsonSchema:{name:'nose_choice',strict:true,
       schema:{...choiceSchema(candidates.length),additionalProperties:false}}}}}]}
