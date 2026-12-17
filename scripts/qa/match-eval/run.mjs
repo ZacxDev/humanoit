@@ -17,7 +17,8 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
 import {join,resolve} from 'node:path'
 import {parseArgs} from 'node:util'
-import {score,unreliable,aggregate,markdown} from './measures.js'
+import {rowOf} from './measures.js'
+import {writeReport} from './report.mjs'
 
 const {values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
   only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},
@@ -69,14 +70,7 @@ async function one(image){
   await context.close()
   if(result.renderPng){await writeFile(join(out,image.key+'.render.png'),Buffer.from(result.renderPng.split(',')[1],'base64'));delete result.renderPng}
   await writeFile(join(out,image.key+'.json'),JSON.stringify({image,errors,...result}))
-  const flags=unreliable(image.labels,result.found?.face)
-  const got={region:result.region??'error',
-    hairLength:result.steps?{photo:result.steps.find(s=>s.region==='hair')?.hair?.measure?.length??null,style:result.steps.find(s=>s.region==='hair')?.hair?.style?.length??null}:null,
-    freckles:result.steps?.find(s=>s.region==='appearance')?.freckles?.count}
-  const photo=result.found?.face&&result.photo?{...result.found.face,...result.photo}:null
-  const row={key:image.key,private:!!image.private,flags,seconds:result.seconds,
-    notes:[result.error,...errors.slice(0,1),result.render?.error&&'render: '+result.render.error].filter(Boolean).join('; '),
-    score:score({photo,render:result.render?.points?result.render:null,expected:image.expect,got})}
+  const row=rowOf({image,errors,...result})
   rows.push(row)
   console.error(image.key,result.seconds+'s',row.score.region.got,row.notes)
 }
@@ -86,13 +80,5 @@ const queue=[...images]
 await Promise.all(Array.from({length:Math.max(1,+arg.jobs||1)},async()=>{while(queue.length)await one(queue.shift())}))
 rows.sort((a,b)=>images.findIndex(i=>i.key===a.key)-images.findIndex(i=>i.key===b.key))
 await browser.close()
-const pub=rows.filter(r=>!r.private)
-const summary=aggregate(pub)
-let noise=null
-try{noise=JSON.parse(await readFile(join(out,'noise.json'),'utf8'))}catch{}
-await writeFile(join(out,'rows.json'),JSON.stringify(rows,null,1))
-await writeFile(join(out,'summary.json'),JSON.stringify(summary,null,1))
-// The public report never contains private rows; they get their own file.
-await writeFile(join(out,'report.md'),markdown({sha:label,rows:pub,summary,noise}))
-if(rows.some(r=>r.private))await writeFile(join(out,'report-private.md'),markdown({sha:label+' (private rows)',rows:rows.filter(r=>r.private),summary:aggregate(rows.filter(r=>r.private)),noise}))
+await writeReport(out,rows,label)
 console.log(join(out,'report.md'))

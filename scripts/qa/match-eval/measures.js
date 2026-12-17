@@ -133,7 +133,9 @@ export const FLAG_MEASURES={
   hairOverFace:['eyeOpen','faceRatios','skin'],
   beard:['jawWidth','chinHeight','skin'],
   monochrome:['skin','hair'],
-  mouthPosed:['mouthWidth','upperLip','chinHeight'],
+  // Lip heights move with the pose; the corner span is what the mouth-width
+  // fit itself targets (mouth.js photoMouthRatio), so it stays scored.
+  mouthPosed:['upperLip','chinHeight'],
   lipRolled:['upperLip','mouthWidth'],
   turned:['faceRatios'],
   bald:['hair'],
@@ -233,4 +235,17 @@ export function markdown({sha,rows,summary,noise}){
       ` | ${h?[h.expected,h.photo??'–',h.style??'–'].join('/'):'–'} | ${s.freckles?s.freckles.expected+'/'+s.freckles.count:'–'} | ${r.notes??''} |`)
   }
   return lines.join('\n')+'\n'
+}
+
+// A report row from one saved run.mjs image result.
+export function rowOf(result){
+  const {image,errors=[]}=result
+  const hair=result.steps?.find(s=>s.region==='hair')?.hair
+  const got={region:result.region??'error',
+    hairLength:result.steps?{photo:hair?.measure?.length??null,style:hair?.style?.length??null}:null,
+    freckles:result.steps?.find(s=>s.region==='appearance')?.freckles?.count}
+  const photo=result.found?.face&&result.photo?{...result.found.face,...result.photo}:null
+  return {key:image.key,private:!!image.private,flags:unreliable(image.labels,result.found?.face),seconds:result.seconds,
+    notes:[result.error,...errors.slice(0,1),result.render?.error&&'render: '+result.render.error].filter(Boolean).join('; '),
+    score:score({photo,render:result.render?.points?result.render:null,expected:image.expect,got})}
 }

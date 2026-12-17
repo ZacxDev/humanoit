@@ -41,6 +41,9 @@ export async function evaluate({bytes,type,crop}){
     }}
   const toasts=[],notify=ctx.notify
   ctx.notify=(...a)=>{toasts.push(String(a[0]));return notify.apply(ctx,a)}
+  // Primitive look values the appearance fit writes (skin, eyes, brows, hair).
+  const lookOf=l=>Object.fromEntries(Object.entries(l??{}).filter(([k,v])=>v!==Object(v)&&/skin|eye|iris|brow|hair|shade|sun|freckle/i.test(k)))
+  const lookBefore=lookOf(ctx.s.look)
   const t0=performance.now()
   const run=await matchImage(ctx,file,deps)
   const seconds=+((performance.now()-t0)/1000).toFixed(1)
@@ -69,7 +72,7 @@ export async function evaluate({bytes,type,crop}){
     gates.freckles=fr&&{score:fr.score!=null?+fr.score.toFixed(3):null,count:fr.count??null,sharp:fr.sharp!=null?+fr.sharp.toFixed(4):null,pupils:fr.pupils!=null?+fr.pupils.toFixed(1):null,reason:fr.reason??null}
     const wb=scleraWhite(face.photo,face.points);gates.white=wb&&{gains:wb.gains,rgb:wb.rgb,samples:wb.samples}
   }
-  const result={seconds,toasts,steps,notes:plan?.notes??[],classified,camera,faceFit,gates,
+  const result={seconds,toasts,steps,notes:plan?.notes??[],classified,camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},
     found:found&&{face:slimFace(face),pose:found.pose&&{points:found.pose.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))},
       hair:rle(found.hair),hands:found.hands?.length??0,error:found.error},
     region:M.regionClass(classified,plan?.steps??[])}

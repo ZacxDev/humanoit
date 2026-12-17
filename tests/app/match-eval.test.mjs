@@ -77,7 +77,9 @@ test('reliability flags from labels and blendshapes', ()=>{
   assert.equal(isReliable('eyeOpen',['glasses']),false)
   assert.equal(isReliable('faceHeight',['turned']),false)
   assert.equal(isReliable('skin',['turned']),true)
-  assert.equal(isReliable('mouthWidth',['mouthPosed']),false)
+  assert.equal(isReliable('mouthWidth',['mouthPosed']),true)
+  assert.equal(isReliable('upperLip',['mouthPosed']),false)
+  assert.equal(isReliable('mouthWidth',['lipRolled']),false)
 })
 
 test('score, aggregate and spread over rows', ()=>{
