@@ -656,7 +656,8 @@
    "tests": "man from behind to mid-thigh (existing dev image)",
    "labels": [],
    "expect": {
-    "region": "back"
+    "region": "back",
+    "hairLength": "short"
    }
   },
   {
@@ -671,7 +672,8 @@
    "tests": "seated woman from behind, long ponytail",
    "labels": [],
    "expect": {
-    "region": "back"
+    "region": "back",
+    "hairLength": "long"
    }
   },
   {
@@ -690,7 +692,8 @@
     "beard"
    ],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": null
    }
   },
   {
@@ -706,7 +709,8 @@
    "tests": "Black man in profile, low key lighting",
    "labels": [],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": "short"
    }
   },
   {
@@ -973,7 +977,8 @@
    "tests": "older man in right profile, head and shoulders, ~85° yaw, far eye hidden",
    "labels": [],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": "short"
    }
   },
   {
@@ -988,7 +993,8 @@
    "tests": "woman in right profile, head and shoulders, ~85° yaw, ponytail, far eye hidden",
    "labels": [],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": "long"
    }
   },
   {
@@ -1005,7 +1011,8 @@
     "glasses"
    ],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": null
    }
   },
   {
@@ -1020,7 +1027,8 @@
    "tests": "Black woman looking left, head and shoulders, ~75° yaw, far eye barely hidden, flower in hair",
    "labels": [],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": null
    }
   },
   {
@@ -1035,7 +1043,8 @@
    "tests": "older man in left profile, head bowed, head and shoulders, ~80° yaw",
    "labels": [],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": "short"
    }
   },
   {
@@ -1052,7 +1061,8 @@
     "monochrome"
    ],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": "long"
    }
   },
   {
@@ -1067,7 +1077,8 @@
    "tests": "older man waist-up in left-facing profile holding a microphone, ~85° yaw",
    "labels": [],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": "short"
    }
   },
   {
@@ -1084,7 +1095,8 @@
     "monochrome"
    ],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": null
    }
   },
   {
@@ -1101,7 +1113,8 @@
     "monochrome"
    ],
    "expect": {
-    "region": "profile"
+    "region": "profile",
+    "hairLength": null
    }
   },
   {
@@ -1116,7 +1129,8 @@
    "tests": "woman with long blonde hair walking away, full body from behind",
    "labels": [],
    "expect": {
-    "region": "back"
+    "region": "back",
+    "hairLength": "long"
    }
   },
   {
@@ -1131,7 +1145,8 @@
    "tests": "woman with red curly hair, waist-up from behind, carrying a bag",
    "labels": [],
    "expect": {
-    "region": "back"
+    "region": "back",
+    "hairLength": "medium"
    }
   },
   {
@@ -1146,7 +1161,8 @@
    "tests": "woman seated on a park chair by a fountain, seen from behind",
    "labels": [],
    "expect": {
-    "region": "back"
+    "region": "back",
+    "hairLength": null
    }
   },
   {
@@ -1161,7 +1177,8 @@
    "tests": "man with short white hair seated, waist-up from behind, patched leather vest",
    "labels": [],
    "expect": {
-    "region": "back"
+    "region": "back",
+    "hairLength": "short"
    }
   },
   {
@@ -1178,7 +1195,8 @@
     "headwear"
    ],
    "expect": {
-    "region": "back"
+    "region": "back",
+    "hairLength": null
    }
   },
   {
@@ -1338,6 +1356,205 @@
    ],
    "expect": {
     "region": "face"
+   }
+  },
+  {
+   "key": "braidwalk",
+   "file": "braidwalk.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Braid_Rapunzel.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/6/6d/Braid_Rapunzel.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/6/6d/Braid_Rapunzel.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "R@punseLL",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "woman with a long blonde braid walking away, full body from behind",
+   "labels": [],
+   "expect": {
+    "region": "back",
+    "hairLength": "long"
+   }
+  },
+  {
+   "key": "modelponytail",
+   "file": "modelponytail.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Asian_model_in_skirt_3.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/9/9f/Asian_model_in_skirt_3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/9/9f/Asian_model_in_skirt_3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Sherry Zhang",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "woman in a dress from behind, studio, long dark ponytail",
+   "labels": [],
+   "expect": {
+    "region": "back",
+    "hairLength": "long"
+   }
+  },
+  {
+   "key": "seacurls",
+   "file": "seacurls.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Deepness_(Unsplash).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Deepness_%28Unsplash%29.jpg/960px-Deepness_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/c/c2/Deepness_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Jonatán Becerra ionass86",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "tests": "woman by the sea from behind, shoulder-length dark curly hair reaching the shoulders, waist-up",
+   "labels": [],
+   "expect": {
+    "region": "back",
+    "hairLength": "long"
+   }
+  },
+  {
+   "key": "grillman",
+   "file": "grillman.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:19th_Annual_Downtown_Barbecue_Cook-Off_18.JPG",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/19th_Annual_Downtown_Barbecue_Cook-Off_18.JPG/960px-19th_Annual_Downtown_Barbecue_Cook-Off_18.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/1/1b/19th_Annual_Downtown_Barbecue_Cook-Off_18.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Michael Rivera",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "man at a barbecue grill from behind, short dark hair, full body",
+   "labels": [],
+   "expect": {
+    "region": "back",
+    "hairLength": "short"
+   }
+  },
+  {
+   "key": "officeman",
+   "file": "officeman.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:%22Look_who_didn%27t_iron_today_!%22_(2193026852).jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/8/8d/%22Look_who_didn%27t_iron_today_%21%22_%282193026852%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/8d/%22Look_who_didn%27t_iron_today_%21%22_%282193026852%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "foshie",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "man in an office from behind, short dark hair, waist-up",
+   "labels": [],
+   "expect": {
+    "region": "back",
+    "hairLength": "short"
+   }
+  },
+  {
+   "key": "policeback",
+   "file": "policeback.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:22.BPD.TrumpRally.BaltimoreMD.12September2016_(44505316852).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/22.BPD.TrumpRally.BaltimoreMD.12September2016_%2844505316852%29.jpg/960px-22.BPD.TrumpRally.BaltimoreMD.12September2016_%2844505316852%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/28/22.BPD.TrumpRally.BaltimoreMD.12September2016_%2844505316852%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Elvert Barnes",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "tests": "police officer from behind, hands behind his back, shaved head, waist-up",
+   "labels": [],
+   "expect": {
+    "region": "back",
+    "hairLength": "short"
+   }
+  },
+  {
+   "key": "gymnastback",
+   "file": "gymnastback.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2019-06-29_1st_FIG_Artistic_Gymnastics_JWCH_Men%27s_Apparatus_finals_Floor_exercise_(Martin_Rulsch)_026.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/2019-06-29_1st_FIG_Artistic_Gymnastics_JWCH_Men%27s_Apparatus_finals_Floor_exercise_%28Martin_Rulsch%29_026.jpg/960px-2019-06-29_1st_FIG_Artistic_Gymnastics_JWCH_Men%27s_Apparatus_finals_Floor_exercise_%28Martin_Rulsch%29_026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/5/56/2019-06-29_1st_FIG_Artistic_Gymnastics_JWCH_Men%27s_Apparatus_finals_Floor_exercise_%28Martin_Rulsch%29_026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Martin Rulsch, Wikimedia Commons",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "male gymnast from behind, short dark hair, full body",
+   "labels": [],
+   "expect": {
+    "region": "back",
+    "hairLength": "short"
+   }
+  },
+  {
+   "key": "redtankback",
+   "file": "redtankback.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:161121_Infinite_Effect_in_Shanghai_%EB%8F%99%EC%9A%B0_1.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/161121_Infinite_Effect_in_Shanghai_%EB%8F%99%EC%9A%B0_1.jpg/960px-161121_Infinite_Effect_in_Shanghai_%EB%8F%99%EC%9A%B0_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/8c/161121_Infinite_Effect_in_Shanghai_%EB%8F%99%EC%9A%B0_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "sunshinedw",
+   "licence": "CC BY 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
+   "tests": "man in a tank top from behind, arms up, short reddish hair, stage light",
+   "labels": [],
+   "expect": {
+    "region": "back",
+    "hairLength": "short"
+   }
+  },
+  {
+   "key": "bikeback",
+   "file": "bikeback.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:0B3A0265.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/df/0B3A0265.jpg/960px-0B3A0265.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/df/0B3A0265.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Camilopiz",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "tests": "Black man with a bicycle from behind, short hair, full body",
+   "labels": [],
+   "expect": {
+    "region": "back",
+    "hairLength": "short"
+   }
+  },
+  {
+   "key": "hatprofile",
+   "file": "hatprofile.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Georg_Thomas_(July_1945,_USAAF_58041AC).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Georg_Thomas_%28July_1945%2C_USAAF_58041AC%29.jpg/960px-Georg_Thomas_%28July_1945%2C_USAAF_58041AC%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/dd/Georg_Thomas_%28July_1945%2C_USAAF_58041AC%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "U.S. Army Air Forces (photographer unknown)",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "older man in right profile, fedora, head and shoulders, B&W",
+   "labels": [
+    "headwear",
+    "monochrome"
+   ],
+   "expect": {
+    "region": "profile",
+    "hairLength": "short"
+   }
+  },
+  {
+   "key": "sailorprofile",
+   "file": "sailorprofile.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:150625-N-XM324-031-_U.S._Navy_sailor_takes_navigational_bearing_aboard_USS_Fitzgerald.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/150625-N-XM324-031-_U.S._Navy_sailor_takes_navigational_bearing_aboard_USS_Fitzgerald.jpg/960px-150625-N-XM324-031-_U.S._Navy_sailor_takes_navigational_bearing_aboard_USS_Fitzgerald.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/24/150625-N-XM324-031-_U.S._Navy_sailor_takes_navigational_bearing_aboard_USS_Fitzgerald.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Seaman Patrick Dionne",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "sailor in right profile with a cap and headset, waist-up, hair hidden",
+   "labels": [
+    "headwear"
+   ],
+   "expect": {
+    "region": "profile",
+    "hairLength": null
+   }
+  },
+  {
+   "key": "soldierside",
+   "file": "soldierside.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:160803-N-RY232-003_-_Navy_Working_Uniform_(NWU)_Type_III.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/160803-N-RY232-003_-_Navy_Working_Uniform_%28NWU%29_Type_III.jpg/960px-160803-N-RY232-003_-_Navy_Working_Uniform_%28NWU%29_Type_III.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/9/91/160803-N-RY232-003_-_Navy_Working_Uniform_%28NWU%29_Type_III.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "USN",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "woman soldier standing side-on in left profile, cap, full body, white background, hair under the cap",
+   "labels": [
+    "headwear"
+   ],
+   "expect": {
+    "region": "profile",
+    "hairLength": null
    }
   }
  ]
