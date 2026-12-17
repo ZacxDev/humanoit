@@ -86,21 +86,39 @@ test('smile scale: keep the scale whose render matches the photo eyes and mouth,
   assert.equal(mouthSpan(p),.6)
 })
 
-test('mouth width: photo and model ratios, conservative search',async()=>{
-  const {photoMouthRatio,modelMouthRatio,fitMouthWidth,MOUTH_RANGE,CORNER,EYE_OUTER}=await import('../../src/app/match-image/mouth.js')
+test('mouth width: the photo span, and the slider chosen on detector reads of the render',async()=>{
+  const {photoMouthRatio,chooseMouthWidth}=await import('../../src/app/match-image/mouth.js')
   const pts=[];pts[61]={x:-.3,y:0};pts[291]={x:.3,y:0};pts[33]={x:-.5,y:.4};pts[263]={x:.5,y:.4}
   assert.equal(photoMouthRatio(pts),.6)
   assert.equal(photoMouthRatio([]),null)
-  const mirror=i=>i+100000
-  const positions=w=>{const a=new Float32Array(3*200000);a[3*CORNER]=w;a[3*mirror(CORNER)]=-w;a[3*EYE_OUTER]=1;a[3*mirror(EYE_OUTER)]=-1;return a}
-  assert.ok(Math.abs(modelMouthRatio(positions(.32),mirror)-.32)<1e-6)
-  // Corner half-width .32 at 0, .002 per slider unit.
-  const evaluate=s=>positions(.32+.002*(s.head.values?.mouthWidth??0))
-  const state={head:{values:{}}}
-  assert.equal(fitMouthWidth(state,.3,evaluate,mirror).value,-10)
-  const far=fitMouthWidth(state,.2,evaluate,mirror)
-  assert.deepEqual([far.value,far.before,far.after],[-MOUTH_RANGE,.32,.28])
-  assert.equal(fitMouthWidth(state,null,evaluate,mirror),null)
+  // A render reading 0.7731 at slider 5, 0.0007 per unit (harris-like).
+  const reads=[]
+  const linear=(at,slope)=>async v=>{reads.push(v);return +(at+slope*(v-5)).toFixed(6)}
+  assert.deepEqual(await chooseMouthWidth(.7801,5,linear(.7731,.0007)),{value:15,start:5,before:.7731,after:.7801,target:.7801})
+  // Start, both range ends, then the chosen value.
+  assert.deepEqual(reads,[5,-35,45,15])
+  // Off the grid: the line says +8.6, the nearest MOUTH_STEP multiple from the start is +8.
+  assert.equal((await chooseMouthWidth(.7791,5,linear(.7731,.0007))).value,13)
+  // Beyond the range (MOUTH_RANGE 40): stops at it, read already taken.
+  reads.length=0
+  assert.deepEqual(await chooseMouthWidth(.7,5,linear(.7731,.0007)),{value:-35,start:5,before:.7731,after:.7451,target:.7})
+  assert.deepEqual(reads,[5,-35,45])
+  // Already matched (rounds to the start), no target, a flat or reversed response: nothing.
+  assert.equal(await chooseMouthWidth(.7733,5,linear(.7731,.0007)),null)
+  assert.equal(await chooseMouthWidth(null,5,linear(.7731,.0007)),null)
+  assert.equal(await chooseMouthWidth(.79,5,linear(.7731,0)),null)
+  assert.equal(await chooseMouthWidth(.79,5,linear(.7731,-.0007)),null)
+  // The start read failing: nothing to compare with.
+  assert.equal(await chooseMouthWidth(.79,5,async v=>v===5?null:.78),null)
+})
+
+test('mouth width: the chosen value is kept only if its own read is closer to the target than the start',async()=>{
+  const {chooseMouthWidth}=await import('../../src/app/match-image/mouth.js')
+  // Line through the three reads says +10; the read at +10 is off the line.
+  const table={5:.7731,'-35':.7451,45:.8011,15:.7700}
+  assert.equal(await chooseMouthWidth(.7801,5,async v=>table[v]),null)
+  table[15]=.7790
+  assert.deepEqual(await chooseMouthWidth(.7801,5,async v=>table[v]),{value:15,start:5,before:.7731,after:.779,target:.7801})
 })
 
 test('the front face fit gets the photo eye opening, and the mouth width only for a posed mouth',async()=>{

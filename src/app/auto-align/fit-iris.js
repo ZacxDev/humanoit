@@ -4,6 +4,7 @@ import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
 import {irisFractions,refineIris} from './iris-height.js'
 import {eyeOpening,mouthSpan,chooseSmileScale} from './eye-open.js'
+import {chooseMouthWidth} from '../match-image/mouth.js'
 
 // Render the model from the reference camera and run the photo's face
 // detector on it: the same detector on both images includes corneal
@@ -80,3 +81,19 @@ export async function fitSmileScale(ctx,state,target,camera,progress){
   }finally{probe.dispose()}
 }
 
+// Photo match: the mouthWidth slider whose render shows the photo's mouth
+// span to the same detector (see match-image/mouth.js). Run on the state
+// with its matched look; returns {state, result} or nothing.
+export async function fitMouthWidth(ctx,state,target,camera,progress){
+  if(!(target>0)||!state.head)return
+  const probe=frontProbe(ctx,state,camera)
+  const at=v=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth:v}}})
+  try{
+    const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,async v=>{
+      await progress('Matching the mouth width',true)
+      const r=await probe.read(ctx.fitIdentity(false,at(v)))
+      return r?.error?null:mouthSpan(r.points)
+    })
+    if(result)return {state:at(result.value),result}
+  }finally{probe.dispose()}
+}

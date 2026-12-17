@@ -64,6 +64,7 @@ export const defaults={
   pixels,
   compute:async(...args)=>(await import('../auto-align/index.js')).computeAlign(...args),
   appearance:async(...args)=>(await import('../appearance/solve.js')).computeAppearance(...args),
+  mouth:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthWidth(...args),
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),
   groomFor,
@@ -133,6 +134,10 @@ function applyStep(s,{step,applied}){
     s.angles={...s.angles,head:[applied.yaw,applied.roll,s.angles.head?.[2]??0]}
     return s
   }
+  if(step.region==='mouth'){
+    s.head={...s.head,values:{...s.head.values,mouthWidth:applied.value}}
+    return s
+  }
   if(step.region==='appearance'){
     applyAppearance(s,applied)
     if(applied.freckles?.values)s.look={...s.look,...applied.freckles.values}
@@ -157,7 +162,7 @@ function applyStep(s,{step,applied}){
 }
 
 const viewNames={Front:'Front photo',Back:'Back photo',Side:'Side photo'}
-const regionNames={body:'Body',head:'Head',face:'Face',expression:'Expression',appearance:'Appearance',hair:'Hair colour'}
+const regionNames={body:'Body',head:'Head',face:'Face',expression:'Expression',appearance:'Appearance',mouth:'Mouth width',hair:'Hair colour'}
 
 function summary(run){
   const {classified,plan,steps,changed}=run
@@ -173,7 +178,8 @@ function summary(run){
       if(applied.browsHidden)parts.push('Brows skipped · '+Math.round(100*applied.browsHidden)+'% hidden by hair')
       const f=applied.freckles
       if(f)parts.push(f.values?'Freckles · '+f.count+(f.count===1?' spot':' spots'):'Freckles skipped · '+f.reason)
-    }else if(step.region==='hair'){
+    }else if(step.region==='mouth')parts.push('Mouth width '+(applied.value>applied.start?'+':'')+(applied.value-applied.start))
+    else if(step.region==='hair'){
       const {color,style,measure,why,colorWhy}=applied
       if(style){
         const traits=[measure.length,measure.fringe>=FRINGE?'fringe':null].filter(Boolean).join(', ')
@@ -188,7 +194,6 @@ function summary(run){
       const shown=applied.changed.some(r=>r.mode==='neck')?applied.changed:results
       for(const {mode,changed:n} of shown)parts.push(fitLabels[mode]+(n?' · '+n+(n===1?' control':' controls'):' unchanged'))
       const face=results.find(r=>r.mode==='face')
-      if(face?.mouth)parts.push('Mouth width '+(face.mouth.value>face.mouth.start?'+':'')+(face.mouth.value-face.mouth.start))
       if(face?.smile)parts.push('Smile ×'+face.smile.scale+' (eyes and mouth matched to the photo)')
     }
   }
@@ -245,6 +250,16 @@ export async function matchImage(ctx,file,deps=defaults){
             if(color||style)done(step,{color,style,measure,why,colorWhy})
             // Without a mask the hairstyle reason only repeats the colour's.
             else steps.push({step,skipped:colorWhy+(why&&mask?' · '+why:'')})
+            continue
+          }
+          if(step.region==='mouth'){
+            // Optional dependency, and only after a front face fit registered
+            // the photo; a mouth the shape fit already sized has no target.
+            const target=faceTargets(found.face).mouthWidth
+            if(!deps.mouth||!facePlacement||!target)continue
+            const fit=await deps.mouth(ctx,state,target,facePlacement.camera,watch.progress)
+            if(stopped())return {cancelled:true}
+            if(fit)done(step,fit.result)
             continue
           }
           if(step.region==='appearance'){

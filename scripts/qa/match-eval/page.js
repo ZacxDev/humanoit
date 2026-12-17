@@ -55,6 +55,7 @@ export async function evaluate({bytes,type,crop}){
     white:applied?.white,freckles:applied?.freckles?{count:applied.freckles.count??0,reason:applied.freckles.reason}:undefined,
     hair:step.region==='hair'&&applied?{color:applied.color,measure:applied.measure,style:applied.style&&{name:applied.style.name,length:applied.style.length,fringe:applied.style.fringe,exact:applied.style.exact},why:applied.why}:undefined,
     expression:step.region==='expression'?applied:undefined,head:step.region==='head'?applied:undefined,
+    mouth:step.region==='mouth'&&applied?{value:applied.value,start:applied.start,before:applied.before,after:applied.after,target:applied.target}:undefined,
     face:step.region==='face'&&applied?{mouth:run.steps.find(s=>s.step===step)?.results?.[0]?.mouth?.value,smile:run.steps.find(s=>s.step===step)?.results?.[0]?.smile?.scale}:undefined}))
   const face=found?.face
   const slimFace=f=>f&&{matrix:f.matrix,retry:!!f.retry,crop:f.crop,photo:f.photo?.height?{height:f.photo.height}:undefined,blendshapes:f.blendshapes&&Object.fromEntries(Object.entries(f.blendshapes).map(([k,v])=>[k,+v.toFixed(4)])),

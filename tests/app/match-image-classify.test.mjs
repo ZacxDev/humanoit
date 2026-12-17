@@ -150,7 +150,7 @@ test('yaw falls back to landmark geometry without a matrix, and a mirrored retry
 
 test('plan: face-only close-up fits face shape only',()=>{
   const p=planMatch(classify({face:face()}))
-  assert.deepEqual(p.steps,[{region:'face',face:true,angle:'Front',scope:'face',mouthAware:true},{region:'appearance',mode:'all'},{region:'hair'}])
+  assert.deepEqual(p.steps,[{region:'face',face:true,angle:'Front',scope:'face',mouthAware:true},{region:'appearance',mode:'all'},{region:'mouth'},{region:'hair'}])
   assert.deepEqual(p.allowedPaths,['head','angles.head','look','look.hairColor','look.hair','look.groom','look.showHair','look.head','look.shade','attachments.groom'])
   assert.deepEqual(p.deniedPaths,[])
   assert.deepEqual(p.notes,[])

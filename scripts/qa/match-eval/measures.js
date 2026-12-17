@@ -127,7 +127,7 @@ export function regionClass(classified,steps=[]){
 // 'profile' for a profile face). A photo can honestly be a close-up AND an
 // upper-body shot; one priority label scores one of the two as wrong.
 // steps: planned or executed steps ({region}).
-const FACE_STEPS=['head','expression','face','appearance','hair']
+const FACE_STEPS=['head','expression','face','appearance','mouth','hair']
 export function regionSet(classified,steps=[]){
   if(!classified?.person||!steps.length)return []
   const {face,view,regions}=classified
