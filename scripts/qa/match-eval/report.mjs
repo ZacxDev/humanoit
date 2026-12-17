@@ -1,0 +1,48 @@
+// Re-score saved run.mjs output with the current measures and write the
+// report. With a second run of the same code, the run-to-run spread per
+// measure is the noise floor (written to noise.json and the report).
+//   node scripts/qa/match-eval/report.mjs <runDir> [<secondRunDir>] [--label L]
+import {readFile,readdir,writeFile} from 'node:fs/promises'
+import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {rowOf,aggregate,spread,markdown} from './measures.js'
+
+// Labels come from the current manifest (a corrected label re-scores old
+// runs); rows not in it (--extra) keep the image they were run with.
+const manifest=JSON.parse(await readFile(new URL('../../../tests/app/fixtures/match-eval-manifest.json',import.meta.url),'utf8'))
+const labelled=new Map(manifest.images.map(i=>[i.key,i]))
+export async function readRows(dir){
+  const names=(await readdir(dir)).filter(f=>f.endsWith('.json')&&!['rows.json','summary.json','noise.json'].includes(f))
+  const rows=[]
+  for(const f of names){
+    const r=JSON.parse(await readFile(join(dir,f),'utf8'))
+    if(r.image)rows.push(rowOf({...r,image:r.image.private?r.image:labelled.get(r.image.key)??r.image}))
+  }
+  return rows.sort((a,b)=>a.key.localeCompare(b.key))
+}
+
+export async function writeReport(out,rows,label,noise=null){
+  noise??=await readFile(join(out,'noise.json'),'utf8').then(JSON.parse,()=>null)
+  const pub=rows.filter(r=>!r.private),summary=aggregate(pub)
+  await writeFile(join(out,'rows.json'),JSON.stringify(rows,null,1))
+  await writeFile(join(out,'summary.json'),JSON.stringify(summary,null,1))
+  // The public report never contains private rows; they get their own file.
+  await writeFile(join(out,'report.md'),markdown({sha:label,rows:pub,summary,noise}))
+  const own=rows.filter(r=>r.private)
+  if(own.length)await writeFile(join(out,'report-private.md'),markdown({sha:label+' (private rows)',rows:own,summary:aggregate(own),noise}))
+  return summary
+}
+
+if(import.meta.url===pathToFileURL(process.argv[1]).href){
+  const args=process.argv.slice(2),li=args.indexOf('--label')
+  const label=li>=0?args.splice(li,2)[1]:args[0]
+  const [dir,other]=args
+  const rows=await readRows(dir)
+  let noise=null
+  if(other){
+    noise=spread(rows.filter(r=>!r.private),(await readRows(other)).filter(r=>!r.private))
+    await writeFile(join(dir,'noise.json'),JSON.stringify(noise,null,1))
+  }
+  await writeReport(dir,rows,label,noise)
+  console.log(join(dir,'report.md'))
+}

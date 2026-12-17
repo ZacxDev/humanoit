@@ -1,0 +1,120 @@
+// Browser side of run.mjs, served by the dev server: run the real photo
+// match with instrumented dependencies (to capture the detections and the
+// face camera), then render the committed character from that camera and
+// read the render with the same detectors.
+import * as three from 'three'
+import {matchImage,defaults} from '../../../src/app/match-image/index.js'
+import {classify} from '../../../src/app/match-image/classify.js'
+import {planMatch} from '../../../src/app/match-image/plan.js'
+import {detect,segmentHair} from '../../../src/app/auto-align/detect.js'
+import {cameraForReference} from '../../../src/app/reference-camera.js'
+import {scleraWhite,balance} from '../../../src/app/match-image/skin.js'
+import {sampleHair,browCover} from '../../../src/app/match-image/hair.js'
+import {freckleScore} from '../../../src/app/match-image/freckles.js'
+import * as M from './measures.js'
+
+export async function evaluate({bytes,type,crop}){
+  const ctx=window.humanoit
+  // Decode, then crop (fractions of the downloaded image) on a canvas.
+  let blob=new Blob([new Uint8Array(bytes)],{type})
+  if(crop){
+    const bmp=await createImageBitmap(blob),[x,y,w,h]=crop
+    const c=Object.assign(document.createElement('canvas'),{width:Math.round(w*bmp.width),height:Math.round(h*bmp.height)})
+    c.getContext('2d').drawImage(bmp,-x*bmp.width,-y*bmp.height)
+    blob=await new Promise(r=>c.toBlob(r,'image/png'))
+  }
+  const file=new File([blob],'photo.png',{type:blob.type})
+  let found,camera=null,faceFit=false
+  let pixels=null
+  const deps={...defaults,
+    detect:async image=>(found=await defaults.detect(image)),
+    pixels:image=>(pixels=defaults.pixels(image)),
+    compute:async(c,pairs,face,scope,o)=>{
+      const r=await defaults.compute(c,pairs,face,scope,o)
+      // As computeAlign's refine(): the placement's camera, else the pair's own.
+      // No camera (no lens estimate) means cameraDefaults, as frontProbe does.
+      if(face&&scope==='face'&&pairs[0].angle==='Front'&&r?.outcome?.state){
+        faceFit=true
+        camera=r.outcome.placements?.find(([key])=>key===pairs[0].key)?.[1]?.camera??pairs[0].item().camera??null
+      }
+      return r
+    }}
+  const toasts=[],notify=ctx.notify
+  ctx.notify=(...a)=>{toasts.push(String(a[0]));return notify.apply(ctx,a)}
+  // Primitive look values the appearance fit writes (skin, eyes, brows, hair).
+  const lookOf=l=>Object.fromEntries(Object.entries(l??{}).filter(([k,v])=>v!==Object(v)&&/skin|eye|iris|brow|hair|shade|sun|freckle/i.test(k)))
+  const lookBefore=lookOf(ctx.s.look)
+  const t0=performance.now()
+  const run=await matchImage(ctx,file,deps)
+  const seconds=+((performance.now()-t0)/1000).toFixed(1)
+  ctx.notify=notify
+  const classified=run?.classified??(found?classify(found):null)
+  const plan=run?.plan??(classified?.person?planMatch(classified,{engine:ctx.s.engine}):null)
+  const steps=(run?.steps??[]).map(({step,applied,skipped})=>({region:step.region,skipped:skipped??null,
+    info:step.region==='appearance'&&applied?Object.fromEntries(Object.entries(applied.info).map(([k,v])=>[k,{changed:v.changed,reason:v.reason}])):undefined,
+    white:applied?.white,freckles:applied?.freckles?{count:applied.freckles.count??0,reason:applied.freckles.reason}:undefined,
+    hair:step.region==='hair'&&applied?{color:applied.color,measure:applied.measure,style:applied.style&&{name:applied.style.name,length:applied.style.length,fringe:applied.style.fringe,exact:applied.style.exact},why:applied.why}:undefined,
+    expression:step.region==='expression'?applied:undefined,head:step.region==='head'?applied:undefined,
+    face:step.region==='face'&&applied?{mouth:run.steps.find(s=>s.step===step)?.results?.[0]?.mouth?.value,smile:run.steps.find(s=>s.step===step)?.results?.[0]?.smile?.scale}:undefined}))
+  const face=found?.face
+  const slimFace=f=>f&&{matrix:f.matrix,retry:!!f.retry,crop:f.crop,blendshapes:f.blendshapes&&Object.fromEntries(Object.entries(f.blendshapes).map(([k,v])=>[k,+v.toFixed(4)])),
+    points:f.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))}
+  // Run-length hair mask for offline threshold sweeps.
+  const rle=m=>{if(!m?.data)return null;const r=[];let v=0,n=0;for(const b of m.data){if((b?1:0)===v)n++;else{r.push(n);v^=1;n=1}}r.push(n);return {width:m.width,height:m.height,rle:r}}
+  // Raw inputs of the threshold gates, for offline sweeps: the hair band
+  // sample (MAX_SPREAD), brow cover (BROW_HIDDEN), the freckle score
+  // (FRECKLED, SHARP) and the sclera gains (GAIN_LIMIT).
+  const gates={}
+  if(face&&pixels){const h=sampleHair(pixels,face.points,{inside:found.pose?.inside});gates.hairSample=h&&{color:h.color,samples:h.samples,spread:+h.spread.toFixed(2),uniform:h.uniform}}
+  if(face&&found.hair?.data)gates.browCover=browCover(found.hair,face.points)
+  if(face?.photo?.data){
+    const fr=freckleScore(face.photo,face.points)
+    gates.freckles=fr&&{score:fr.score!=null?+fr.score.toFixed(3):null,count:fr.count??null,sharp:fr.sharp!=null?+fr.sharp.toFixed(4):null,pupils:fr.pupils!=null?+fr.pupils.toFixed(1):null,reason:fr.reason??null}
+    const wb=scleraWhite(face.photo,face.points);gates.white=wb&&{gains:wb.gains,rgb:wb.rgb,samples:wb.samples}
+  }
+  const result={seconds,toasts,steps,notes:plan?.notes??[],classified,camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},
+    found:found&&{face:slimFace(face),pose:found.pose&&{points:found.pose.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))},
+      hair:rle(found.hair),hands:found.hands?.length??0,error:found.error},
+    region:M.regionClass(classified,plan?.steps??[])}
+  // Photo-side colour targets.
+  if(face?.photo?.data){
+    const white=scleraWhite(face.photo,face.points)
+    result.photo={skinRaw:M.skinLab(face.photo,face.points,found.hair),
+      skin:M.skinLab(white?balance(face.photo,white.gains):face.photo,face.points,found.hair),hair:M.hairLab(face.photo,found.hair,face.points)}
+  }
+  // Render the committed character from the photo's camera (as frontProbe
+  // does, plus a pixel readback) and read it with the same detectors.
+  if(faceFit&&run?.changed){
+    const {renderer,figure,scene}=ctx.stage,w=640,h=768
+    const view=cameraForReference()('Front',camera??undefined,w,h,w/.20,w/2,h/2)
+    const model=ctx.fitIdentity(false,ctx.s)
+    const center=new three.Vector3().fromArray(model.joints,ctx.body.jointNames.indexOf('head')*3)
+    center.y+=.052;center.z+=.024
+    view.position.add(center).add(figure.group.position);view.updateMatrixWorld()
+    const surface=new three.WebGLRenderTarget(w,h,{colorSpace:three.SRGBColorSpace,samples:4}),buf=new Uint8Array(w*h*4)
+    const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h}),g=canvas.getContext('2d'),frame=g.createImageData(w,h)
+    const prev=renderer.getRenderTarget()
+    try{
+      figure.update(model,{...ctx.s.look,shade:'studio'})
+      renderer.setRenderTarget(surface);renderer.clear();renderer.render(scene,view)
+      renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
+    }finally{renderer.setRenderTarget(prev);surface.dispose();ctx.draw?.()}
+    for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
+    g.putImageData(frame,0,0)
+    let shot=canvas,r=await detect(canvas,true)
+    // A second, spurious face (seen once in 22 renders) fails detect();
+    // re-read the central 80%: every measure is scale-free.
+    if(r.error==='Crop to one person'){
+      shot=Object.assign(document.createElement('canvas'),{width:.8*w,height:.8*h})
+      shot.getContext('2d').drawImage(canvas,-.1*w,-.1*h)
+      r=await detect(shot,true)
+      if(!r.error)r.recropped=true
+    }
+    const mask=await segmentHair(shot).catch(()=>null)
+    result.renderPng=canvas.toDataURL('image/png')
+    if(!r.error)result.render={...slimFace(r),recropped:!!r.recropped,skin:M.skinLab(r.photo,r.points,mask),hair:M.hairLab(r.photo,mask,r.points)}
+    else result.render={error:r.error}
+  }
+  return result
+}
+
