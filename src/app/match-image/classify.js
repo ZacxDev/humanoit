@@ -7,7 +7,12 @@ import {blendshapesOf,expressionFromBlendshapes,mouthActivation} from './express
 export const VISIBLE=.5          // a landmark counts as seen
 export const APPLY=.6            // a region is fitted
 export const SKIP=.35            // below APPLY: reported as a low-confidence skip; below SKIP: absent
-export const CLOSE_UP=.25        // forehead-to-chin span, in image heights
+// Forehead-to-chin span, in pixels of the detected photo, below which the
+// face fits do not run. Origin: the face landmark model reads a 256 px crop
+// (face_landmarks_detector.tflite input in face.task); below half that the
+// face is upsampled more than 2x. A resolution floor, not tuned on the eval:
+// its nearest faces are 107 px (full-length) and 187 px (waist-up).
+export const MIN_FACE_PX=128
 export const FRONT_YAW=20        // degrees
 export const PROFILE_YAW=55      // degrees
 export const SIDE_WIDTH=.35      // |shoulder width / torso length|
@@ -87,9 +92,19 @@ const mean=ps=>({x:ps.reduce((n,p)=>n+p.x,0)/ps.length,y:ps.reduce((n,p)=>n+p.y,
 // trusted only when the face evidence agrees with it. The face detector is
 // that evidence; the pose model's nose/eye visibility is not: on a real back
 // view (back-8 fixture) it reported nose 0.993 and eyes 0.994.
+// Evidence is combined rather than read off one cutoff:
+// - Side needs narrow shoulders AND a face that does not contradict them: no
+//   face, or a profile one. A front or three-quarter face means a turned
+//   body, not a side view (eval row blondefull: shoulders 0.334, face 30°).
+// - A missing face where the pose sees the head is evidence too: detectPhoto
+//   then also searched a crop around the pose head (detectHead runs when the
+//   pose nose is >= VISIBLE), where a face turned to the lens is found. So
+//   front-ordered shoulders without any face read as a mirrored Back, at the
+//   lower confidence (eval row ponytail, a seated back view).
 function bodyView(points,{torso,arms},face){
   if(!points)return null
   const vis=k=>points[k].confidence>=VISIBLE
+  const back=width=>!face&&(width<0||width>0&&vis(0))
   // Head-and-shoulders photo: both shoulders and the arms, no hips. There is
   // no torso length to normalise the shoulder width, so no Side call; Front
   // needs a near-frontal face hit, Back needs no face at all.
@@ -97,7 +112,7 @@ function bodyView(points,{torso,arms},face){
     if(arms.status!=='apply'||!vis(11)||!vis(12))return null
     const width=points[11].x-points[12].x
     if(width>0&&face&&face.band==='front')return {angle:'Front',confidence:.75,width:null,upper:true}
-    if(width<0&&!face)return {angle:'Back',confidence:.75,width:null,upper:true}
+    if(back(width))return {angle:'Back',confidence:.75,width:null,upper:true}
     return {angle:'ambiguous',confidence:.5,width:null,upper:true}
   }
   if(!vis(11)||!vis(12))return {angle:'ambiguous',confidence:.5,width:null}
@@ -106,9 +121,9 @@ function bodyView(points,{torso,arms},face){
   const length=hip?Math.hypot(shoulder.x-hip.x,shoulder.y-hip.y):0
   if(!(length>0))return {angle:'ambiguous',confidence:.5,width:null}
   const width=+((points[11].x-points[12].x)/length).toFixed(3)
-  if(Math.abs(width)<SIDE_WIDTH)return {angle:'Side',confidence:.9,width}
+  if(Math.abs(width)<SIDE_WIDTH&&(!face||face.band==='profile'))return {angle:'Side',confidence:.9,width}
   if(width>0&&!!face&&points[0].confidence>=FRONT_NOSE)return {angle:'Front',confidence:.9,width}
-  if(width<0&&!face)return {angle:'Back',confidence:.9,width}
+  if(back(width))return {angle:'Back',confidence:width<0?.9:.75,width}
   return {angle:'ambiguous',confidence:.5,width}
 }
 
@@ -124,8 +139,17 @@ export function classify({pose,face}={}){
   }
   if(facing&&facing.confidence>regions.head.confidence)
     regions.head={confidence:facing.confidence,status:status(facing.confidence)}
-  const closeUp=!!facing&&(facing.height>=CLOSE_UP||!points)
+  // The face fits run whenever the face detector resolved the face on the
+  // whole photo. A face found only on the pose-head crop (detectHead sets
+  // `crop`) was too small for it, as in a full-length photo; beside a body
+  // (pose points) the face must also span MIN_FACE_PX. Without a pose the
+  // face is all there is to fit, at any size. No cutoff in image heights: a
+  // face can be a close-up AND the subject of an upper-body fit.
+  const pixels=face?.photo?.height?facing?.height*face.photo.height:null
+  const closeUp=!!facing&&!face.crop&&!(points&&pixels!=null&&pixels<MIN_FACE_PX)
   const view=bodyView(points,regions,facing)
   const person=!!facing||Object.values(regions).some(r=>r.status!=='absent')
-  return {person,regions,closeUp,face:facing,view}
+  // The pose sees the head but no face was found, not even on the head crop.
+  const faceHidden=!facing&&!!points&&points[0].confidence>=VISIBLE
+  return {person,regions,closeUp,face:facing,view,faceHidden}
 }

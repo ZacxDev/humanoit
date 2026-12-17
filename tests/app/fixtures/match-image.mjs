@@ -48,8 +48,9 @@ export function face({yaw=0,height=.6,cx=0,cy=0,matrix=true,retry=false}={}){
   return {points,ratio:.75,retry,...(matrix?{matrix:[Math.cos(m),0,-Math.sin(m),0,0,1,0,0,Math.sin(m),0,Math.cos(m),0,0,0,0,1]}:{})}
 }
 
-// A small face in a full-length photo: the head box is ~8% of the image.
-export const fullBodyFace=()=>face({height:.08,cy:.42})
+// A small face in a full-length photo: the head box is ~8% of the image. As
+// detectPhoto returns it, from the pose-head crop (detectHead sets `crop`).
+export const fullBodyFace=()=>({...face({height:.08,cy:.42}),crop:{x:0,y:.42,side:.2}})
 
 // MediaPipe FACEMESH_FACE_OVAL (as in src/app/match-image/hair.js).
 const hairOval=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]

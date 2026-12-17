@@ -57,7 +57,7 @@ export async function evaluate({bytes,type,crop}){
     expression:step.region==='expression'?applied:undefined,head:step.region==='head'?applied:undefined,
     face:step.region==='face'&&applied?{mouth:run.steps.find(s=>s.step===step)?.results?.[0]?.mouth?.value,smile:run.steps.find(s=>s.step===step)?.results?.[0]?.smile?.scale}:undefined}))
   const face=found?.face
-  const slimFace=f=>f&&{matrix:f.matrix,retry:!!f.retry,crop:f.crop,blendshapes:f.blendshapes&&Object.fromEntries(Object.entries(f.blendshapes).map(([k,v])=>[k,+v.toFixed(4)])),
+  const slimFace=f=>f&&{matrix:f.matrix,retry:!!f.retry,crop:f.crop,photo:f.photo?.height?{height:f.photo.height}:undefined,blendshapes:f.blendshapes&&Object.fromEntries(Object.entries(f.blendshapes).map(([k,v])=>[k,+v.toFixed(4)])),
     points:f.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))}
   // Run-length hair mask for offline threshold sweeps.
   const rle=m=>{if(!m?.data)return null;const r=[];let v=0,n=0;for(const b of m.data){if((b?1:0)===v)n++;else{r.push(n);v^=1;n=1}}r.push(n);return {width:m.width,height:m.height,rle:r}}
@@ -75,7 +75,7 @@ export async function evaluate({bytes,type,crop}){
   const result={seconds,toasts,steps,notes:plan?.notes??[],classified,camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},
     found:found&&{face:slimFace(face),pose:found.pose&&{points:found.pose.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))},
       hair:rle(found.hair),hands:found.hands?.length??0,error:found.error},
-    region:M.regionClass(classified,plan?.steps??[])}
+    region:M.regionClass(classified,plan?.steps??[]),planned:plan?.steps?.map(s=>s.region)??[]}
   // Photo-side colour targets.
   if(face?.photo?.data){
     const white=scleraWhite(face.photo,face.points)

@@ -960,6 +960,385 @@
     "hairLength": "short",
     "freckles": "none"
    }
+  },
+  {
+   "key": "nazarbayev",
+   "file": "nazarbayev.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Nursultan_Nazarbayev_profile_2014_(cropped).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Nursultan_Nazarbayev_profile_2014_%28cropped%29.jpg/960px-Nursultan_Nazarbayev_profile_2014_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Nursultan_Nazarbayev_profile_2014_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "EC AV Portal",
+   "licence": "CC BY 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
+   "tests": "older man in right profile, head and shoulders, ~85° yaw, far eye hidden",
+   "labels": [],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "somekprofile",
+   "file": "somekprofile.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Petra_Somek_-_profil.JPG",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Petra_Somek_-_profil.JPG/960px-Petra_Somek_-_profil.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/79/Petra_Somek_-_profil.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Silverije",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "woman in right profile, head and shoulders, ~85° yaw, ponytail, far eye hidden",
+   "labels": [],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "shabnamprofile",
+   "file": "shabnamprofile.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Shabnam_(225062295).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Shabnam_%28225062295%29.jpg/960px-Shabnam_%28225062295%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/76/Shabnam_%28225062295%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Hamed Saber",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "young woman in right profile, tight head crop, ~85° yaw, glasses",
+   "labels": [
+    "glasses"
+   ],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "battistelli",
+   "file": "battistelli.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Mariam_Battistelli_(cropped).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Mariam_Battistelli_%28cropped%29.jpg/960px-Mariam_Battistelli_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/f/f3/Mariam_Battistelli_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Erica Fava",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "Black woman looking left, head and shoulders, ~75° yaw, far eye barely hidden, flower in hair",
+   "labels": [],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "gatesprofile",
+   "file": "gatesprofile.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Robert_M._Gates_pays_his_respects_to_the_India_Gate_Memorial_(crop).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/Robert_M._Gates_pays_his_respects_to_the_India_Gate_Memorial_%28crop%29.jpg/960px-Robert_M._Gates_pays_his_respects_to_the_India_Gate_Memorial_%28crop%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/7b/Robert_M._Gates_pays_his_respects_to_the_India_Gate_Memorial_%28crop%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "U.S. Air Force Tech. Sgt. Jerry Morrison (crop by a Commons user)",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "older man in left profile, head bowed, head and shoulders, ~80° yaw",
+   "labels": [],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "silhouetteside",
+   "file": "silhouetteside.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Katherine_-_N3A0625.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Katherine_-_N3A0625.jpg/960px-Katherine_-_N3A0625.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Katherine_-_N3A0625.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "jorgemejia",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "woman standing side-on, thigh-up, true left-facing profile, backlit B&W",
+   "labels": [
+    "monochrome"
+   ],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "amdahlside",
+   "file": "amdahlside.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Amdahl_march_13_2008.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/7/79/Amdahl_march_13_2008.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/79/Amdahl_march_13_2008.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Perry Kivolowitz (Pkivolowitz at en.wikipedia)",
+   "licence": "CC BY 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "tests": "older man waist-up in left-facing profile holding a microphone, ~85° yaw",
+   "labels": [],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "burnettside",
+   "file": "burnettside.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Frances_Hodgson_Burnett,_full-length_portrait,_standing_in_profile_LCCN2004681685.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Frances_Hodgson_Burnett%2C_full-length_portrait%2C_standing_in_profile_LCCN2004681685.jpg/960px-Frances_Hodgson_Burnett%2C_full-length_portrait%2C_standing_in_profile_LCCN2004681685.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/b/b2/Frances_Hodgson_Burnett%2C_full-length_portrait%2C_standing_in_profile_LCCN2004681685.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Prall, Virginia M., 1866-1945?, photographer",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "woman full-length standing side-on in right profile, historic B&W photo",
+   "labels": [
+    "monochrome"
+   ],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "johnstonside",
+   "file": "johnstonside.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Frances_Benjamin_Johnston,_full-length_portrait,_standing_in_garden,_right_profile_LCCN96510208.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Frances_Benjamin_Johnston%2C_full-length_portrait%2C_standing_in_garden%2C_right_profile_LCCN96510208.jpg/960px-Frances_Benjamin_Johnston%2C_full-length_portrait%2C_standing_in_garden%2C_right_profile_LCCN96510208.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/6/69/Frances_Benjamin_Johnston%2C_full-length_portrait%2C_standing_in_garden%2C_right_profile_LCCN96510208.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Käsebier, Gertrude, 1852-1934, photographer",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "woman full-length standing side-on in garden, right profile, small soft face, B&W",
+   "labels": [
+    "monochrome"
+   ],
+   "expect": {
+    "region": "profile"
+   }
+  },
+  {
+   "key": "blondewalk",
+   "file": "blondewalk.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Brisbane,_winter_female_street_fashion_in_2019;_t-shirt,_shorts_and_boots.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Brisbane%2C_winter_female_street_fashion_in_2019%3B_t-shirt%2C_shorts_and_boots.jpg/960px-Brisbane%2C_winter_female_street_fashion_in_2019%3B_t-shirt%2C_shorts_and_boots.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Brisbane%2C_winter_female_street_fashion_in_2019%3B_t-shirt%2C_shorts_and_boots.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Chris Olszewski",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "woman with long blonde hair walking away, full body from behind",
+   "labels": [],
+   "expect": {
+    "region": "back"
+   }
+  },
+  {
+   "key": "curlyback",
+   "file": "curlyback.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:African_hair_3.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/African_hair_3.jpg/960px-African_hair_3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/8a/African_hair_3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "HelenOnline",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "woman with red curly hair, waist-up from behind, carrying a bag",
+   "labels": [],
+   "expect": {
+    "region": "back"
+   }
+  },
+  {
+   "key": "chairback",
+   "file": "chairback.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:One_the_one_hand_(4882141569).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/One_the_one_hand_%284882141569%29.jpg/960px-One_the_one_hand_%284882141569%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/c/c0/One_the_one_hand_%284882141569%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "istolethetv",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "woman seated on a park chair by a fountain, seen from behind",
+   "labels": [],
+   "expect": {
+    "region": "back"
+   }
+  },
+  {
+   "key": "vestback",
+   "file": "vestback.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:American_Legion_Riders_Cicero_New_York_Post_787.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/American_Legion_Riders_Cicero_New_York_Post_787.jpg/960px-American_Legion_Riders_Cicero_New_York_Post_787.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/6/65/American_Legion_Riders_Cicero_New_York_Post_787.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Elvert Barnes",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "tests": "man with short white hair seated, waist-up from behind, patched leather vest",
+   "labels": [],
+   "expect": {
+    "region": "back"
+   }
+  },
+  {
+   "key": "capback",
+   "file": "capback.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:US_Military_Vets_Air_Force,_West_Virginia_MC.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/US_Military_Vets_Air_Force%2C_West_Virginia_MC.jpg/960px-US_Military_Vets_Air_Force%2C_West_Virginia_MC.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/27/US_Military_Vets_Air_Force%2C_West_Virginia_MC.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Elvert Barnes",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "tests": "man in a cap seated, waist-up from behind, patched leather vest",
+   "labels": [
+    "headwear"
+   ],
+   "expect": {
+    "region": "back"
+   }
+  },
+  {
+   "key": "gingerbeard",
+   "file": "gingerbeard.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:CINvCLE_2017-05-17_-_Derek_Luke_(34750426636)_(cropped).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/CINvCLE_2017-05-17_-_Derek_Luke_%2834750426636%29_%28cropped%29.jpg/1280px-CINvCLE_2017-05-17_-_Derek_Luke_%2834750426636%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/a/ab/CINvCLE_2017-05-17_-_Derek_Luke_%2834750426636%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Hayden Schiff from Cincinnati, USA",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "red-haired bearded man, head and shoulders, ~25° yaw to his right",
+   "labels": [
+    "beard",
+    "turned"
+   ],
+   "expect": {
+    "region": "face"
+   }
+  },
+  {
+   "key": "driehaus",
+   "file": "driehaus.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Denise_Driehaus_(30232661202)_(cropped).jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/c/c2/Denise_Driehaus_%2830232661202%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/c/c2/Denise_Driehaus_%2830232661202%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Hayden Schiff from Cincinnati, USA",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "tests": "middle-aged woman with glasses, head and shoulders, ~35° yaw",
+   "labels": [
+    "glasses",
+    "turned"
+   ],
+   "expect": {
+    "region": "face"
+   }
+  },
+  {
+   "key": "birdsall",
+   "file": "birdsall.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Jeanne_Birdsall.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Jeanne_Birdsall.jpg/960px-Jeanne_Birdsall.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/a/ac/Jeanne_Birdsall.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Valentin Bachem",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "tests": "older woman with glasses laughing, head and shoulders, ~30° yaw",
+   "labels": [
+    "glasses",
+    "turned"
+   ],
+   "expect": {
+    "region": "face"
+   }
+  },
+  {
+   "key": "yargekov",
+   "file": "yargekov.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Nina-Yargekov-668.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Nina-Yargekov-668.jpg/1280px-Nina-Yargekov-668.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/dd/Nina-Yargekov-668.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "DeuxPlusQuatre",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "woman with ponytail and earrings, head and shoulders, ~30° yaw",
+   "labels": [
+    "turned"
+   ],
+   "expect": {
+    "region": "face"
+   }
+  },
+  {
+   "key": "somalihijab",
+   "file": "somalihijab.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2013_06_06_SRSG_Kay_Somali_Women-12_(8977307000).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/2013_06_06_SRSG_Kay_Somali_Women-12_%288977307000%29.jpg/960px-2013_06_06_SRSG_Kay_Somali_Women-12_%288977307000%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/0/0d/2013_06_06_SRSG_Kay_Somali_Women-12_%288977307000%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "AMISOM Public Information",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "tests": "Somali woman in headscarf, head and shoulders, ~30-35° yaw, eyes downcast",
+   "labels": [
+    "headwear",
+    "turned"
+   ],
+   "expect": {
+    "region": "face"
+   }
+  },
+  {
+   "key": "pearlsenior",
+   "file": "pearlsenior.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:20160825-DM-RBN-8530_(29330395056)_(1).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/20160825-DM-RBN-8530_%2829330395056%29_%281%29.jpg/960px-20160825-DM-RBN-8530_%2829330395056%29_%281%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/5/54/20160825-DM-RBN-8530_%2829330395056%29_%281%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "U.S. Department of Agriculture / Bob Nichols",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "older blonde woman smiling, head and shoulders, ~35° yaw",
+   "labels": [
+    "turned"
+   ],
+   "expect": {
+    "region": "face"
+   }
+  },
+  {
+   "key": "wooding",
+   "file": "wooding.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Bevil_Wooding.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/d/dc/Bevil_Wooding.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/dc/Bevil_Wooding.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Caribtech",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "Black man with glasses in suit, head and shoulders, ~20° yaw (borderline low)",
+   "labels": [
+    "glasses",
+    "turned"
+   ],
+   "expect": {
+    "region": "face"
+   }
+  },
+  {
+   "key": "gargour",
+   "file": "gargour.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Maryse-Gargour-0.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Maryse-Gargour-0.jpg/1280px-Maryse-Gargour-0.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/d4/Maryse-Gargour-0.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "DeuxPlusQuatre",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "tests": "older woman, low-key dark lighting, head and shoulders, ~35° yaw",
+   "labels": [
+    "turned"
+   ],
+   "expect": {
+    "region": "face"
+   }
+  },
+  {
+   "key": "sunglassesdenim",
+   "file": "sunglassesdenim.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Edna_Otchere_listen_to_speaker.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Edna_Otchere_listen_to_speaker.jpg/1280px-Edna_Otchere_listen_to_speaker.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/0/0f/Edna_Otchere_listen_to_speaker.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "U.S. Department of Agriculture",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "tests": "Black woman in sunglasses, head and shoulders, ~40° yaw (upper end)",
+   "labels": [
+    "sunglasses",
+    "turned"
+   ],
+   "expect": {
+    "region": "face"
+   }
   }
  ]
 }

@@ -215,7 +215,8 @@ export async function matchImage(ctx,file,deps=defaults){
       const found=await deps.detect(photo.image)
       await watch.progress('Reading the photo',true)
       const classified=classify(found)
-      if(!classified.person)return {error:found.error??'No person found in that photo.'}
+      // Neither detector found anything: say what they cannot read.
+      if(!classified.person)return {error:found.error==='No clear pose'?'No face or body found. Side-on and turned-away heads are not detected: try a photo facing the camera.':found.error??'No person found in that photo.'}
       const plan=planMatch(classified,{locked,fixed:!!ctx.fixed,engine:original.engine})
       const base=ctx.snapshot()
       let state=base,facePlacement

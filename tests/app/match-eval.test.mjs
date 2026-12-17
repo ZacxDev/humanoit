@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {faceRatios,eyeOpen,headAngles,lab,labDelta,skinLab,hairLab,regionClass,unreliable,isReliable,score,aggregate,spread,markdown}
+import {faceRatios,eyeOpen,headAngles,lab,labDelta,skinLab,hairLab,regionClass,regionSet,regionOk,unreliable,isReliable,score,aggregate,spread,markdown,rowOf}
   from '../../scripts/qa/match-eval/measures.js'
 
 const near=(a,b,eps=.01)=>assert.ok(Math.abs(a-b)<=eps,`${a} != ${b}`)
@@ -71,6 +71,44 @@ test('region class from classify output and planned steps', ()=>{
   assert.equal(regionClass({person:true,regions,view:{angle:'Front',upper:true}},[{}]),'upper')
 })
 
+test('region set: the body class the plan fits plus face when the face fits run',()=>{
+  const none={legs:{status:'absent'}},legs={legs:{status:'apply'}}
+  const front={band:'front'}
+  const S=(c,st)=>regionSet({person:true,...c},st.map(region=>({region})))
+  assert.deepEqual(regionSet({person:false},[{region:'body'}]),[])
+  assert.deepEqual(S({regions:none},[]),[])
+  assert.deepEqual(S({regions:none,closeUp:true,face:front,view:{angle:'Front',upper:true}},['body','head','face','hair']),['face','upper'])
+  assert.deepEqual(S({regions:legs,closeUp:true,face:front,view:{angle:'Front'}},['body','face']),['face','full'])
+  assert.deepEqual(S({regions:legs,closeUp:false,face:front,view:{angle:'Front'}},['body']),['full'])
+  assert.deepEqual(S({regions:none,view:{angle:'Back'}},['body']),['back'])
+  assert.deepEqual(S({regions:none,view:{angle:'Side'}},['body']),['profile'])
+  assert.deepEqual(S({regions:none,closeUp:true,face:{band:'profile'}},['face','hair']),['profile'])
+  // A three-quarter face still gets head, expression and hair: the face fits.
+  assert.deepEqual(S({regions:none,closeUp:true,face:{band:'three-quarter'}},['head','expression','hair']),['face'])
+  // A face with no face step planned is not a face fit.
+  assert.deepEqual(S({regions:none,closeUp:true,face:front,view:{angle:'Front',upper:true}},['body']),['upper'])
+})
+
+test('region ok: a label is met when the set holds it and nothing contradicting it',()=>{
+  const cases=[
+    ['face',['face'],true],['face',['face','upper'],true],['face',['upper'],false],['face',['face','full'],false],['face',['back'],false],
+    ['upper',['upper'],true],['upper',['face','upper'],true],['upper',['face'],false],['upper',['full'],false],['upper',['profile','upper'],false],
+    ['full',['face','full'],true],['full',['upper'],false],['full',['profile'],false],
+    ['back',['back'],true],['back',['back','face'],false],['back',[],false],
+    ['profile',['profile'],true],['profile',['face'],false],['profile',['face','profile'],false],['profile',['upper'],false],
+    ['skip',[],true],['skip',['face'],false],
+  ]
+  for(const [label,set,ok] of cases)assert.equal(regionOk(label,set),ok,label+' '+set)
+})
+
+test('a saved run re-scores its region from the planned steps (old runs from their executed steps)',()=>{
+  const image={key:'k',expect:{region:'upper'},labels:[]}
+  const classified={person:true,regions:{legs:{status:'absent'}},closeUp:true,face:{band:'front'},view:{angle:'Front',upper:true}}
+  const row=rowOf({image,region:'face',classified,planned:['body','face'],steps:[{region:'body'}]})
+  assert.deepEqual(row.score.region,{expected:'upper',got:'face+upper',ok:true,single:'face',singleOk:false})
+  assert.equal(rowOf({image,region:'face',classified,steps:[{region:'body'}]}).score.region.got,'upper')
+})
+
 test('reliability flags from labels and blendshapes', ()=>{
   assert.deepEqual(unreliable(['glasses','nonsense'],{blendshapes:{mouthSmileLeft:.6,mouthRollLower:.5}}),['glasses','lipRolled','mouthPosed'])
   assert.deepEqual(unreliable([],{blendshapes:{mouthSmileLeft:.39}}),[])
@@ -89,7 +127,7 @@ test('score, aggregate and spread over rows', ()=>{
   assert.equal(s.faceWidth,10)     // 1.65 vs 1.5
   assert.equal(s.faceHeight,0)
   assert.deepEqual(s.skin,{dL:-3,dE:3,dC:0,dh:0})
-  assert.deepEqual(s.region,{expected:'face',got:'face',ok:true})
+  assert.deepEqual(s.region,{expected:'face',got:'face',ok:true,single:'face',singleOk:true})
   assert.deepEqual(s.hairLength,{expected:'long',photo:'long',style:'medium',photoOk:true,styleOk:false})
   assert.deepEqual(s.freckles,{expected:'none',count:3,ok:false})
   const rows=[{key:'a',flags:[],score:{faceWidth:10,region:{ok:true}}},{key:'b',flags:[],score:{faceWidth:-4,region:{ok:false}}},

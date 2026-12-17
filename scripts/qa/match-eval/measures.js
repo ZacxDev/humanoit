@@ -122,6 +122,33 @@ export function regionClass(classified,steps=[]){
   return 'upper'
 }
 
+// The same, as the SET of fits a photo gets: the body class the plan fits
+// (upper | full | back | profile) plus 'face' when the face fits run (or
+// 'profile' for a profile face). A photo can honestly be a close-up AND an
+// upper-body shot; one priority label scores one of the two as wrong.
+// steps: planned or executed steps ({region}).
+const FACE_STEPS=['head','expression','face','appearance','hair']
+export function regionSet(classified,steps=[]){
+  if(!classified?.person||!steps.length)return []
+  const {face,view,regions}=classified
+  const has=r=>steps.some(s=>s.region===r)
+  const out=new Set()
+  if(has('body'))out.add(view?.angle==='Back'?'back':view?.angle==='Side'?'profile':regions?.legs?.status==='apply'?'full':'upper')
+  if(face&&FACE_STEPS.some(has))out.add(face.band==='profile'?'profile':'face')
+  return [...out].sort()
+}
+// A labelled class is met when the set holds it and nothing that contradicts
+// it: a face label allows an upper-body fit beside the face, a body label
+// allows the face fits beside the body; back and profile allow no frontal face.
+export function regionOk(expected,set){
+  const body=set.filter(c=>c!=='face')
+  if(expected==='skip')return !set.length
+  if(expected==='face')return set.includes('face')&&body.every(c=>c==='upper')
+  if(expected==='back')return set.length===1&&set[0]==='back'
+  if(expected==='profile')return set.includes('profile')&&!set.includes('face')&&body.every(c=>c==='profile')
+  return set.includes(expected)&&body.length===1
+}
+
 // ---- Reliability ----
 // Flags that make a photo-derived target unreliable, and the measures each
 // one invalidates. Labelled occluders come from the manifest; the rest from
@@ -160,7 +187,9 @@ export function isReliable(measure,flags){
 // skin, hair}. Ratios and eye opening as relative error (%); angles in
 // degrees (render - photo); colours as labDelta.
 export function score({photo,render,expected,got}){
-  const row={region:{expected:expected.region,got:got.region,ok:expected.region===got.region}}
+  const set=got.regionSet??null
+  const row={region:{expected:expected.region,got:set?set.join('+')||'skip':got.region,ok:set?regionOk(expected.region,set):expected.region===got.region,
+    single:got.region,singleOk:expected.region===got.region}}
   if(expected.hairLength)row.hairLength={expected:expected.hairLength,photo:got.hairLength?.photo??null,style:got.hairLength?.style??null,
     photoOk:got.hairLength?.photo==null?null:got.hairLength.photo===expected.hairLength,
     styleOk:got.hairLength?.style==null?null:got.hairLength.style===expected.hairLength}
@@ -200,6 +229,7 @@ export function aggregate(rows){
   }
   const count=(get)=>{const xs=rows.map(r=>get(r.score)).filter(v=>v!=null);return {ok:xs.filter(Boolean).length,n:xs.length}}
   out.region=count(s=>s.region?.ok)
+  out.regionSingle=count(s=>s.region?.singleOk)
   out.hairLengthPhoto=count(s=>s.hairLength?.photoOk)
   out.hairLengthStyle=count(s=>s.hairLength?.styleOk)
   out.freckles=count(s=>s.freckles?.ok)
@@ -225,7 +255,7 @@ export function markdown({sha,rows,summary,noise}){
     'Medians are of |error| over rows whose photo target is reliable (see flags).','',
     '## Medians','','| measure | n | excluded | median |error| | noise floor (max run-to-run) | worst 3 |','|---|---|---|---|---|---|']
   for(const [k] of SCALARS){const s=summary[k];lines.push(`| ${k} | ${s.n} | ${s.excluded} | ${cell(s.median)} | ${cell(noise?.[k]?.max)} | ${s.worst.map(([key,v])=>key+' '+v).join(', ')} |`)}
-  for(const k of ['region','hairLengthPhoto','hairLengthStyle','freckles'])lines.push(`| ${k} correct | ${summary[k].n} | | ${summary[k].ok}/${summary[k].n} | | |`)
+  for(const k of ['region','regionSingle','hairLengthPhoto','hairLengthStyle','freckles'])if(summary[k])lines.push(`| ${k} correct | ${summary[k].n} | | ${summary[k].ok}/${summary[k].n} | | |`)
   lines.push('','## Per image','','| image | region exp/got | flags | '+SCALARS.map(([k])=>k).join(' | ')+' | hair len exp/photo/style | freckles exp/count | notes |',
     '|'+Array(SCALARS.length+6).fill('---').join('|')+'|')
   for(const r of rows){
@@ -241,7 +271,8 @@ export function markdown({sha,rows,summary,noise}){
 export function rowOf(result){
   const {image,errors=[]}=result
   const hair=result.steps?.find(s=>s.region==='hair')?.hair
-  const got={region:result.region??'error',
+  // Re-derived from the saved classification and steps, so old runs re-score.
+  const got={region:result.region??'error',regionSet:result.classified||result.steps?regionSet(result.classified,(result.planned??result.steps??[]).map(r=>r.region?r:{region:r})):null,
     hairLength:result.steps?{photo:hair?.measure?.length??null,style:hair?.style?.length??null}:null,
     freckles:result.steps?.find(s=>s.region==='appearance')?.freckles?.count}
   const photo=result.found?.face&&result.photo?{...result.found.face,...result.photo}:null

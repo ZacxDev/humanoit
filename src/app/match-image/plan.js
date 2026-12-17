@@ -94,6 +94,7 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
     }
   }
   if(identityLocked)notes.push('Identity locked')
+  if(!steps.length&&classified.faceHidden)notes.push('No face found · the head is side-on or turned away')
   if(!steps.length&&!notes.length)notes.push('Nothing to fit · show the torso or a close-up face')
   return {steps,allowedPaths:[...allowed],deniedPaths:[...denied],visibleJoints,notes}
 }
