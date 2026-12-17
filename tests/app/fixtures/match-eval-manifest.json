@@ -1,5 +1,5 @@
 {
- "about": "Photo-match evaluation set (scripts/qa/match-eval). Images are NOT in git: download.mjs fetches each `download` (a Wikimedia Commons thumbnail, <=1024 px long side) to <dir>/<file>. `crop` is [x, y, w, h] as fractions of that image, applied in the page before the match. `expect` holds visual labels: region (face|upper|full|back|profile|skip), hairLength by the pipeline definition (short: ends <0.1 face heights below the chin; long: reaches the shoulders; null: hidden), freckles (none|some). `labels` mark occluders that make some photo targets unreliable (measures.js FLAG_MEASURES). Licence fields were read from the Commons API (extmetadata) on 2026-12-16.",
+ "about": "Photo-match evaluation set (scripts/qa/match-eval). Images are NOT in git: download.mjs fetches each `download` (a Wikimedia Commons thumbnail, <=1024 px long side) to <dir>/<file>. `crop` is [x, y, w, h] as fractions of that image, applied in the page before the match. `expect` holds visual labels: region (face|upper|full|back|profile|skip), hairLength by the pipeline definition (short: ends <0.1 face heights below the chin; long: reaches the shoulders; null: hidden), freckles (none|some). `labels` mark occluders that make some photo targets unreliable (measures.js FLAG_MEASURES). Licence fields were read from the Commons API (extmetadata) on 2026-12-16 (the freckle rows added for the freckle detector on 2026-12-17).",
  "images": [
   {
    "key": "biden",
@@ -756,6 +756,208 @@
    "expect": {
     "region": "face",
     "hairLength": null,
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "bursche",
+   "file": "bursche.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Portrait_eines_selbstbewussten_Burschen.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Portrait_eines_selbstbewussten_Burschen.jpg/960px-Portrait_eines_selbstbewussten_Burschen.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/84/Portrait_eines_selbstbewussten_Burschen.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Reiner Müller, 64395 Brensbach, Germany",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "restrictions": "personality",
+   "tests": "teen with short dark-brown hair, dense freckles on nose and both cheeks, natural light, no makeup",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "some"
+   }
+  },
+  {
+   "key": "canterbury",
+   "file": "canterbury.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Chandler_Canterbury.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/5/57/Chandler_Canterbury.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/5/57/Chandler_Canterbury.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "CanterburyPhoto",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "restrictions": null,
+   "tests": "boy (child actor headshot), brown hair with bangs, light scattered freckles on nose and cheeks",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "some"
+   }
+  },
+  {
+   "key": "curlyman",
+   "file": "curlyman.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Curly_hair_and_freckles_man_(Unsplash).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Curly_hair_and_freckles_man_%28Unsplash%29.jpg/960px-Curly_hair_and_freckles_man_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/1/16/Curly_hair_and_freckles_man_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Jeremy Bishop tidesinourveins",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "restrictions": null,
+   "tests": "adult man, curly dark hair, freckles on cheeks/forehead mixed with stubble, high-contrast black and white",
+   "labels": [
+    "monochrome"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "some"
+   }
+  },
+  {
+   "key": "smilingmodel",
+   "file": "smilingmodel.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Smiling_model_with_freckles.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Smiling_model_with_freckles.jpg/1280px-Smiling_model_with_freckles.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/3/38/Smiling_model_with_freckles.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Eddy Van 3000",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "restrictions": "personality",
+   "tests": "young woman, blonde (not red) hair in ponytail, dense freckles on forehead, nose and cheeks, big smile",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "long",
+    "freckles": "some"
+   }
+  },
+  {
+   "key": "smilefreck",
+   "file": "smilefreck.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Smile_with_Freckles_(Unsplash).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Smile_with_Freckles_%28Unsplash%29.jpg/960px-Smile_with_Freckles_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Smile_with_Freckles_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Gabriel Silvério gabrielsilverio",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "restrictions": null,
+   "tests": "young woman, red hair in a bun, dense freckles all over face, laughing (eyes narrowed), red lipstick",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": null,
+    "freckles": "some"
+   }
+  },
+  {
+   "key": "redelf",
+   "file": "redelf.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Red_elf.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/Red_elf.jpg/1280px-Red_elf.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/0/02/Red_elf.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Lilly Taylor",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": null,
+   "tests": "girl, red hair, close-up, clear freckle cluster across nose and cheeks, head tipped down",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "long",
+    "freckles": "some"
+   }
+  },
+  {
+   "key": "bonanni",
+   "file": "bonanni.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Bonanni_portrait_(cropped).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Bonanni_portrait_%28cropped%29.jpg/960px-Bonanni_portrait_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/d9/Bonanni_portrait_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Jorge Jaramillo",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "young woman, auburn wavy hair, dense freckles on nose, cheeks and forehead, neutral expression",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "long",
+    "freckles": "some"
+   }
+  },
+  {
+   "key": "smithlake",
+   "file": "smithlake.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Smith_Mountain_Lake_redhead_(Unsplash).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Smith_Mountain_Lake_redhead_%28Unsplash%29.jpg/1280px-Smith_Mountain_Lake_redhead_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Smith_Mountain_Lake_redhead_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Christopher Harris chrisrossharris",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "restrictions": null,
+   "tests": "young woman, red hair under knit beanie, freckles across whole face, frontal stare",
+   "labels": [
+    "headwear"
+   ],
+   "expect": {
+    "region": "face",
+    "hairLength": "long",
+    "freckles": "some"
+   }
+  },
+  {
+   "key": "n_ascalon",
+   "file": "n_ascalon.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Brad_Ascalon_Headshot.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Brad_Ascalon_Headshot.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Brad_Ascalon_Headshot.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Toksook",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "restrictions": null,
+   "tests": "no freckles: adult man, heavy dark stubble on jaw/cheeks, no freckles, slight yaw",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "n_zacatecas",
+   "file": "n_zacatecas.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Old_zacatecas_lady.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Old_zacatecas_lady.jpg/960px-Old_zacatecas_lady.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Old_zacatecas_lady.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Tomas Castelazo",
+   "licence": "CC BY 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "restrictions": "personality",
+   "tests": "no freckles: elderly woman, very deep wrinkles and a few age spots, grey hair, no freckles",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "long",
+    "freckles": "none"
+   }
+  },
+  {
+   "key": "n_levandowski",
+   "file": "n_levandowski.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Anthony_Levandowski_Headshot.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Anthony_Levandowski_Headshot.jpg/1280px-Anthony_Levandowski_Headshot.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/5/57/Anthony_Levandowski_Headshot.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Kaxelrod",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": null,
+   "tests": "no freckles: adult man, sharp studio headshot, short stubble and visible pores, no freckles",
+   "labels": [],
+   "expect": {
+    "region": "face",
+    "hairLength": "short",
     "freckles": "none"
    }
   }

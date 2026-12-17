@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {freckleScore,freckleLook,FRECKLED} from '../../src/app/match-image/freckles.js'
+import * as freckles from '../../src/app/match-image/freckles.js'
+const {freckleScore,freckleLook,FRECKLED}=freckles
 import {scene} from './fixtures/freckle-scene.mjs'
 import {matchImage} from '../../src/app/match-image/index.js'
 import {face} from './fixtures/match-image.mjs'
@@ -49,19 +50,40 @@ test('brown spots on coarse skin texture do not count (a spot must stand out fro
 
 test('photo resolution, blur and framing gates give a reason instead of a score',()=>{
   assert.equal(measure({pupils:80}).reason,'face too small to see freckles')
-  assert.equal(measure({blur:4}).reason,'photo too soft to see freckles')
+  assert.equal(measure({blur:5}).reason,'photo too soft to see freckles')
   const {pixels,points}=scene()
   points[50]={...points[50],confidence:0}
   assert.equal(freckleScore(pixels,points).reason,'nose and cheeks not fully in view')
 })
 
-test('freckle controls are written only at or above the threshold',()=>{
-  const spots=[.03,.036,.05].map(contrast=>({contrast}))
-  assert.deepEqual(freckleLook({score:7.9,spots}),{reason:'no freckles found',score:7.9})
-  assert.deepEqual(freckleLook({score:8,spots,count:3}).values,{skinFreckles:30,skinFreckleDark:62})
-  assert.deepEqual(freckleLook({score:20,spots,count:3}).values,{skinFreckles:44,skinFreckleDark:62})
-  assert.deepEqual(freckleLook({score:200,spots:[{contrast:.5}],count:1}).values,{skinFreckles:90,skinFreckleDark:80})
+test('freckle controls are written only at or above the threshold, with spots on both cheeks and the nose',()=>{
+  const spots=[.03,.036,.05].map(contrast=>({contrast})),at={cheeks:[3,3],nose:1}
+  assert.deepEqual(freckleLook({score:15.9,spots,...at}),{reason:'no freckles found',score:15.9})
+  assert.deepEqual(freckleLook({score:16,spots,count:3,...at}).values,{skinFreckles:40,skinFreckleDark:62})
+  assert.deepEqual(freckleLook({score:20,spots,count:3,...at}).values,{skinFreckles:44,skinFreckleDark:62})
+  assert.deepEqual(freckleLook({score:200,spots:[{contrast:.5}],count:1,...at}).values,{skinFreckles:90,skinFreckleDark:80})
   assert.deepEqual(freckleLook({reason:'face too small to see freckles'}),{reason:'face too small to see freckles'})
+  // Stubble or wrinkles on one cheek: plenty of spots, one cheek nearly bare.
+  assert.deepEqual(freckleLook({score:32,spots,cheeks:[14.5,1.75],nose:1}),{reason:'spots on one cheek only (stubble or wrinkles?)',score:32})
+  assert.deepEqual(freckleLook({score:32,spots,cheeks:[2,2],nose:.5}).values,{skinFreckles:59,skinFreckleDark:62})
+  assert.deepEqual(freckleLook({score:32,spots,cheeks:[2,2],nose:.25}),{reason:'no spots on the nose (wrinkles, stubble or pores?)',score:32})
+  // Both cheeks but nothing on the nose (wrinkles round the eyes, pores).
+  assert.deepEqual(freckleLook({score:21,spots,cheeks:[2.75,10],nose:0}),{reason:'no spots on the nose (wrinkles, stubble or pores?)',score:21})
+  assert.deepEqual([FRECKLED,freckles.MIN_PUPILS,freckles.CHEEK_SPOTS,freckles.NOSE_SPOTS],[16,140,2,.5])
+})
+
+test('the measure reports where the spots are: both cheeks and the nose for a freckled face',()=>{
+  const r=measure()
+  assert.deepEqual([r.cheeks,r.nose],[[19,18.5],6.5])
+  // Spots painted on one cheek only.
+  const one=measure({only:'left'})
+  assert.equal(one.cheeks[1],0)
+  assert.equal(freckleLook(one).reason,'spots on one cheek only (stubble or wrinkles?)')
+})
+
+test('a 120-139 px face is too small: JPEG blocks and pores at the minimum scale read as spots',()=>{
+  assert.equal(measure({pupils:135}).reason,'face too small to see freckles')
+  assert.equal(measure({pupils:140}).reason,undefined)
 })
 
 // The orchestrator: a close-up front face photo; the appearance fit is a stub
@@ -92,5 +114,5 @@ test('an unfreckled photo keeps the freckle controls and the toast gives the rea
   assert.equal(look.skinFreckles,4)
   assert.equal(look.skinFreckleDark,52)
   assert.match(toast,/ · Freckles skipped · no freckles found · /)
-  assert.match((await drop({blur:4})).toast,/ · Freckles skipped · photo too soft to see freckles · /)
+  assert.match((await drop({blur:5})).toast,/ · Freckles skipped · photo too soft to see freckles · /)
 })

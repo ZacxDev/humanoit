@@ -5,8 +5,8 @@ export const SIZE=400
 const lcg=seed=>()=>(seed=(seed*1664525+1013904223)>>>0)/2**32
 
 export function scene({
-  pupils=130,marks='freckles',depth=.06,tint=[.6,.9,1.3],sigma=1.8,spacing=16,
-  noise=2,texture=0,blur=0,crack=0,crackLen=0,seed=7
+  pupils=150,marks='freckles',depth=.06,tint=[.6,.9,1.3],sigma=1.8,spacing=16,
+  noise=2,texture=0,blur=0,crack=0,crackLen=0,seed=7,only=null
 }={}){
   const W=SIZE,H=SIZE,cx=W/2,eyeV=150,half=pupils/2
   const toPoint=(u,v)=>({x:(u+.5)/W-.5,y:.5-(v+.5)/H,confidence:1})
@@ -24,7 +24,8 @@ export function scene({
       dark[v*W+u]+=d*Math.exp(-(((u-u0)/stretch)**2+(v-v0)**2)/(2*s*s))
     }
   }
-  const inZone=(u,v)=>[[at[50],.3],[at[280],.3],[at[6],.09],[at[197],.09],[at[195],.09],[at[5],.09]]
+  // only: 'left' paints the image-left cheek (landmark 50) and nothing else.
+  const inZone=(u,v)=>(only==='left'?[[at[50],.3]]:[[at[50],.3],[at[280],.3],[at[6],.09],[at[197],.09],[at[195],.09],[at[5],.09]])
     .some(([[a,b],r])=>Math.hypot(u-a,v-b)<r*pupils*.85)
   if(marks==='freckles'||marks==='dashes')
     for(let v=0;v<H;v+=spacing)for(let u=0;u<W;u+=spacing){

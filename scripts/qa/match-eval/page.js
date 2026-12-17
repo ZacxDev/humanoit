@@ -63,13 +63,13 @@ export async function evaluate({bytes,type,crop}){
   const rle=m=>{if(!m?.data)return null;const r=[];let v=0,n=0;for(const b of m.data){if((b?1:0)===v)n++;else{r.push(n);v^=1;n=1}}r.push(n);return {width:m.width,height:m.height,rle:r}}
   // Raw inputs of the threshold gates, for offline sweeps: the hair band
   // hair colour (HAIR_COLOR_COVER, HAIR_SKIN_MARGIN), brow cover (BROW_HIDDEN), the freckle score
-  // (FRECKLED, SHARP) and the sclera gains (GAIN_LIMIT).
+  // and where the spots are (FRECKLED, SHARP, CHEEK_SPOTS, NOSE_SPOTS) and the sclera gains (GAIN_LIMIT).
   const gates={}
   if(face&&pixels&&found.hair?.data)gates.hairTone=hairColor(pixels,found.hair,face.points)
   if(face&&found.hair?.data)gates.browCover=browCover(found.hair,face.points)
   if(face?.photo?.data){
     const fr=freckleScore(face.photo,face.points)
-    gates.freckles=fr&&{score:fr.score!=null?+fr.score.toFixed(3):null,count:fr.count??null,sharp:fr.sharp!=null?+fr.sharp.toFixed(4):null,pupils:fr.pupils!=null?+fr.pupils.toFixed(1):null,reason:fr.reason??null}
+    gates.freckles=fr&&{score:fr.score!=null?+fr.score.toFixed(3):null,count:fr.count??null,sharp:fr.sharp!=null?+fr.sharp.toFixed(4):null,pupils:fr.pupils!=null?+fr.pupils.toFixed(1):null,reason:fr.reason??null,cheeks:fr.cheeks??null,nose:fr.nose??null}
     const wb=scleraWhite(face.photo,face.points);gates.white=wb&&{gains:wb.gains,rgb:wb.rgb,samples:wb.samples}
   }
   const result={seconds,toasts,steps,notes:plan?.notes??[],classified,camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},

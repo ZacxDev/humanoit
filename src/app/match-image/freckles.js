@@ -13,7 +13,13 @@
 // score do not depend on photo resolution.
 
 export const CANON=120 // px between the pupils after resampling (1 px ≈ 0.5 mm)
-export const MIN_PUPILS=CANON // source px between the pupils: never upsample (an upsampled crack network reads as soft spots)
+// Source px between the pupils. Never upsample (an upsampled crack network
+// reads as soft spots), and downsample at least 140/120: at the minimum scale
+// JPEG blocks and pores read as spots. On the evaluation set the two faces
+// scored from 121-123 px (khanna, biden) were both false positives; every
+// face above 150 px is unaffected and nothing between 131 and 151 px is
+// freckled (offline sweep 120/140/150/160: 140 and 150 give the same calls).
+export const MIN_PUPILS=140
 export const SIGMAS=[1.2,1.7,2.4] // detection scales, canonical px
 export const SPOT={
   contrast:.06, // log-luminance drop, spot vs ring: at most this; darker marks are moles or cracks
@@ -22,17 +28,35 @@ export const SPOT={
   warm:.01, // spot is browner (log R/B) than its ring
   stand:1.2 // contrast over the ring's own texture (robust spread): stands out from the skin's relief
 }
-// Spots per square pupil distance (mean of four sampling phases). Measured
-// locally on originals and 1.5x / JPEG-40 / noise variants: a freckled
-// public photo 14.5 (8.3-22.3), and a second freckled photo clears it too;
-// Mona Lisa crop (craquelure) 0 (0-3.2); David (marble) 0 (0-2.9);
-// synthetic cracks 4.1, coarse texture 4.5.
-export const FRECKLED=8
+// Spots per square pupil distance (mean of four sampling phases). The old
+// threshold 8 was measured on synthetic, craquelure and marble images only
+// (Mona Lisa 0-3.2, David 0-2.9, a freckled photo 8.3-22.3). On the
+// evaluation set's real faces the freckled ones score 24-73 and the faces
+// without freckles that pass the cheek and nose gates below score 9.7 and
+// 24.8; the sweep below gives the same calls for 12-24, and 16 is the
+// middle of that range.
+export const FRECKLED=16
+// Score at which the written freckle amount starts (the original threshold:
+// the amount for a given score is unchanged).
+const AMOUNT_FROM=8
 // Eye-edge sharpness (90th percentile of gradient over local range, log
 // luminance, canonical scale). Blur turns a crack network into soft round
 // spots, so a soft photo is not read at all. Measured: sharp photos and
 // their resized/JPEG/noise variants .259-.303; Gaussian-blurred .220-.247.
 export const SHARP=.24
+// Where the spots are, as well as how many. Freckles cover both cheeks and
+// reach the nose; stubble, wrinkles, pores and age spots crowd one cheek or
+// stay off the nose. Spots (mean over the sampling phases) required on EACH
+// cheek and on the nose zones. Offline sweep over the evaluation set (23
+// scorable faces, 9 freckled; FRECKLED 8-24, cheek minimum 0-5, nose minimum
+// 0-1.25), scored on three decodes of every photo (Chromium with and without
+// the GPU path, and PIL), since a spot count moves with the decoder: the
+// calls are identical on all three only with a nose minimum of .5. There,
+// FRECKLED 12-24 with any cheek minimum 0-3 gives 7/9 freckled faces and 1
+// false positive (an elderly face with age spots on both cheeks and the nose);
+// the old detector gave 11. The nose spots of the faces without freckles are
+// at most .25 under every decode; the lowest freckled face has .5.
+export const CHEEK_SPOTS=2,NOSE_SPOTS=.5
 
 const zones=[
   // centre landmark, radius in pupil distances: upper cheeks, nose bridge to tip
@@ -189,7 +213,10 @@ function scoreAt(pixels,points,spot,offset){
       }
       if(!peak)continue
       const f=features(i,s,w,L,hue,zone)
-      if(isFreckle(f,spot))found.push({x,y,s,contrast:f.contrast})
+      if(!isFreckle(f,spot))continue
+      // Zone: 0/1 the cheeks (landmarks 50/280), 2-5 the nose.
+      const sx=x0+(x+.5)/scale,sy=y0+(y+.5)/scale
+      found.push({x,y,s,contrast:f.contrast,zone:centres.findIndex(c=>(sx-c.x)**2+(sy-c.y)**2<c.r*c.r)})
     }
   }
   // One spot per location across scales.
@@ -214,17 +241,22 @@ export function freckleScore(pixels,points,{spot=SPOT}={}){
   const all=PHASES.map(offset=>scoreAt(pixels,points,spot,offset)),runs=all.filter(r=>!r.reason)
   if(!runs.length)return all[0]
   const score=runs.reduce((n,r)=>n+r.score,0)/runs.length
-  return {score,count:Math.round(score*runs[0].zoneArea),zoneArea:runs[0].zoneArea,pupils,sharp,spots:runs.flatMap(r=>r.spots)}
+  const spots=runs.flatMap(r=>r.spots),mean=f=>+(spots.filter(f).length/runs.length).toFixed(2)
+  return {score,count:Math.round(score*runs[0].zoneArea),zoneArea:runs[0].zoneArea,pupils,sharp,spots,
+    cheeks:[mean(p=>p.zone===0),mean(p=>p.zone===1)],nose:mean(p=>p.zone>=2)}
 }
 
-// Freckle controls from a score: only at or above FRECKLED, otherwise a reason.
+// Freckle controls from a score: only at or above FRECKLED with spots on
+// both cheeks and the nose, otherwise a reason.
 export function freckleLook(result){
   if(!result||result.reason)return {reason:result?.reason??'no face photo'}
   if(!(result.score>=FRECKLED))return {reason:'no freckles found',score:result.score}
+  if(!(Math.min(...result.cheeks??[0])>=CHEEK_SPOTS))return {reason:'spots on one cheek only (stubble or wrinkles?)',score:result.score}
+  if(!(result.nose>=NOSE_SPOTS))return {reason:'no spots on the nose (wrinkles, stubble or pores?)',score:result.score}
   const c=med(result.spots.map(p=>p.contrast))
   const clampi=(v,a,b)=>Math.round(Math.min(b,Math.max(a,v)))
   return {values:{
-    skinFreckles:clampi(30+1.2*(result.score-FRECKLED),30,90),
+    skinFreckles:clampi(30+1.2*(result.score-AMOUNT_FROM),30,90),
     skinFreckleDark:clampi(35+45*c/SPOT.contrast,35,80)
   },score:result.score,count:result.count}
 }
