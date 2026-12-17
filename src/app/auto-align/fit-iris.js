@@ -34,7 +34,8 @@ export function frontProbe(ctx,state,camera){
     g.putImageData(frame,0,0)
     return detect(canvas,true)
   }
-  return {model,read,dispose:()=>surface.dispose()}
+  // canvas: the last frame read (the nose fit crops it).
+  return {model,read,canvas,dispose:()=>surface.dispose()}
 }
 
 // Sample the final camera after registration.

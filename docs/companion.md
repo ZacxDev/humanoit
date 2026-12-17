@@ -59,6 +59,8 @@ In the Clothing inspector, check the fit and device on the garment itself. **Met
 
 **AI services** use **Settings → Integrations → Nano Banana** or **Tripo**. The local settings file is `~/Library/Application Support/Humanoit/api-keys.json` on Mac and `%LOCALAPPDATA%\Humanoit\api-keys.json` on Windows. The file stores credentials as plain JSON under the local account. The settings API returns presence flags and permissions. A new key passes from its input field to the companion. It is never included in a project or the MCP instructions. If a paid request loses its response, check the provider before resubmitting.
 
+**Photo nose matching** is off until you turn it on under **Settings → Integrations → Nano Banana**. When a dropped photo shows a front-facing close-up, the editor renders the character from the photo's camera and asks Gemini to compare two small grayscale nose crops: the photo's and the render's. It makes at most three requests per drop and applies the result inside the same undo step as the rest of the match. Without the permission or a key, the toast says **Nose not fitted** with the reason. The model defaults to `gemini-3.6-flash`; set `FORMA_GEMINI_MATCH_MODEL` to override it.
+
 ## Shared architecture
 
 The [CLI installer](../companion/install.mjs) and optional native launchers start [one Node entry point](../companion/main.mjs). It reuses the editor's local middleware modules on a narrow set of authenticated routes. The [listener](../companion/server.mjs) binds only to `127.0.0.1:5868`. It exposes read-only access to exact catalogued pack files and accepts empty install requests for named packages. It has no general file, command or project endpoint. The site must run on a dedicated, trusted origin.
