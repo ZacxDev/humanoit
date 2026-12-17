@@ -9,10 +9,10 @@
 // agree to 4 digits) and identical on both bases. Sweep: 2026-12-16,
 // fork/main 3d12dc7 (tools in the PR description).
 //
-// `target` is how far one "narrower/wider" step moves that measure, in
-// inner-canthus spans: about 5 % of the feature's own size on the default
-// head (a just-noticeable difference for a side-by-side comparison), so a
-// step is visible but not a jump. "much …" moves MUCH × target.
+// `target` is how far one step moves that measure, in inner-canthus spans:
+// about 5 % of the feature's own size on the default head (a
+// just-noticeable difference side by side). The forced-choice fit (nose.js)
+// spaces its candidates SPACING_STEPS of these apart.
 //
 //   attribute  slider      measure (rig vertices)               default  slope/unit  target  units
 //   width      noseWidth   alar span 11424↔mirror                 1.105    0.002441   0.055   23
@@ -38,6 +38,3 @@ export const NOSE_STEPS={
   tipUpturn:{key:'tipLift',label:'upturn',slope:.000821,target:.03},
   length:{key:'nasalDrop',label:'length',slope:.001264,target:.054}
 }
-export const MUCH=2.5
-// Total travel per slider and drop.
-export const MAX_TRAVEL=60

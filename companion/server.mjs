@@ -22,7 +22,7 @@ const routes=new Map([
   ['/api/forma-lips/status',['GET']],
   ['/api/forma-lips/height',['POST']],
   ['/api/forma-match/status',['GET']],
-  ['/api/forma-match/nose',['POST']],
+  ['/api/forma-match/choose',['POST']],
   ['/api/humanoit/keys',['GET','POST']]
 ])
 const forwarded=['accept','content-type','cache-control','x-forma','x-humanoit']

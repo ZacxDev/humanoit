@@ -3,14 +3,16 @@ import {execFile} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {promisify} from 'node:util'
 import {providerConfig} from './api-keys.mjs'
-import {NOSE_PROMPT,NOSE_PROMPT_VERSION,NOSE_SCHEMA,parseVerdict} from '../src/app/match-image/nose-verdict.js'
+import {ATTRIBUTES,CHOICE_PROMPT_VERSION,choicePrompt,choiceSchema,parseChoice,LETTERS} from '../src/app/match-image/nose-choice.js'
 
-// Photo match through a vision model (opt-in, off by default): compare the
-// photo's nose with the character's render. The editor sends two 256 px
-// grayscale PNG crops at the same scale; this route sends ONE fixed prompt
-// and returns only a validated verdict. No image or reply is stored; a small
-// in-memory cache keyed by the crops, provider, model and prompt version
-// keeps a repeated drop free and deterministic within one Companion run.
+// Photo match through a vision model (opt-in, off by default): which of K
+// candidate renders has the nose closest to the photo's, for one attribute
+// (nose-choice.js). The editor sends 256 px grayscale PNG crops at the same
+// scale: the photo, then the candidates labelled A, B, ... in the order it
+// chose. This route sends ONE fixed prompt and returns only a validated
+// pick. No image or reply is stored; a small in-memory cache keyed by every
+// crop, the attribute, provider, model and prompt version keeps a repeated
+// question free and deterministic within one Companion run.
 //
 // Two providers, same request and checks:
 // - gemini: Google's API with the key from Settings → Nano Banana (or a
@@ -28,10 +30,11 @@ export const DEFAULT_MATCH_MODEL='gemini-3.6-flash'
 export const DEFAULT_CIVITAI_MODEL='google/gemini-3.6-flash'
 export const CIVITAI_URL='https://orchestration.civitai.com/v2/consumer/workflows?wait=60'
 export const CROP=256
+export const COUNTS=[3,5]
 export const CACHE_SIZE=64
 const missing='Add your Gemini key in Settings → Nano Banana, or sign in with the civitai CLI.'
 const disabled='Enable photo matching in Settings → Nano Banana.'
-const badCrop='Expected two normalized nose crops from the editor.'
+const badCrop='Expected normalized nose crops from the editor.'
 const signature=Buffer.from('89504e470d0a1a0a0000000d49484452','hex')
 const trailer=Buffer.from('0000000049454e44ae426082','hex')
 const uuid=/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
@@ -46,60 +49,55 @@ export function cropData(url){
   return data
 }
 
-// The Gemini request for one comparison: photo first, render second,
-// temperature 0, JSON constrained by the schema. Exported for tests.
-export function noseRequest(photo,render){
+// Labelled sequence: "Photo:", photo, "Candidate A:", A, ... then the prompt.
+function sequence(attribute,photo,candidates,image,text){
+  return [text('Photo:'),image(photo),...candidates.flatMap((c,i)=>[text('Candidate '+LETTERS[i]+':'),image(c)]),
+    text(choicePrompt(attribute,candidates.length))]
+}
+
+// The Gemini request: temperature 0, JSON constrained by the schema.
+export function geminiRequest(attribute,photo,candidates){
   return {
-    contents:[{role:'user',parts:[
-      {text:'Image 1 (the person):'},{inlineData:{mimeType:'image/png',data:photo}},
-      {text:'Image 2 (the character):'},{inlineData:{mimeType:'image/png',data:render}},
-      {text:NOSE_PROMPT}]}],
-    generationConfig:{temperature:0,candidateCount:1,responseMimeType:'application/json',responseJsonSchema:NOSE_SCHEMA}
+    contents:[{role:'user',parts:sequence(attribute,photo,candidates,data=>({inlineData:{mimeType:'image/png',data}}),text=>({text}))}],
+    generationConfig:{temperature:0,candidateCount:1,responseMimeType:'application/json',responseJsonSchema:choiceSchema(candidates.length)}
   }
 }
 
-// OpenAI-style strict schemas need every object closed.
-function closed(schema){
-  if(schema?.type!=='object')return schema
-  return {...schema,additionalProperties:false,properties:Object.fromEntries(Object.entries(schema.properties).map(([k,v])=>[k,closed(v)]))}
-}
-// The Civitai workflow for one comparison: the same prompt, crops and order
-// as noseRequest, as one chatCompletion step. maxTokens leaves room for the
-// model's reasoning (measured: 1127 reasoning tokens at default effort on a
-// two-image control; 146 at "low"); a reply cut short is unreadable.
-// The image key MUST be camelCase `imageUrl`: the orchestrator silently drops
-// OpenAI's `image_url` and the model answers blind (measured: a two-digit
-// control read -1/-1 with `image_url` and 4/7 with `imageUrl`; prompt tokens
-// 98 vs 2276). detail "low" (~256 tokens per image, Gemini's size for images
-// up to 384 px) still read both digits, and the crops are 256 px.
-export function civitaiRequest(model,photo,render){
+// The Civitai workflow: one chatCompletion step, same sequence. The image
+// key MUST be camelCase `imageUrl`: the orchestrator silently drops OpenAI's
+// `image_url` and the model answers blind (measured: a two-digit control read
+// -1/-1 with `image_url` and 4/7 with `imageUrl`). detail "low" (~256 tokens
+// per image) still read both digits; the crops are 256 px. maxTokens leaves
+// room for reasoning (1127 tokens at default effort on a control; 146 at
+// "low"); a reply cut short is unreadable. Strict schemas need closed objects.
+export function civitaiRequest(model,attribute,photo,candidates){
   const image=data=>({type:'image_url',imageUrl:{url:'data:image/png;base64,'+data,detail:'low'}})
   return {steps:[{$type:'chatCompletion',input:{model,temperature:0,maxTokens:2000,reasoningEffort:'low',
-    messages:[{role:'user',content:[{type:'text',text:'Image 1 (the person):'},image(photo),
-      {type:'text',text:'Image 2 (the character):'},image(render),{type:'text',text:NOSE_PROMPT}]}],
-    responseFormat:{type:'json_schema',jsonSchema:{name:'nose_comparison',strict:true,schema:closed(NOSE_SCHEMA)}}}}]}
+    messages:[{role:'user',content:sequence(attribute,photo,candidates,image,text=>({type:'text',text}))}],
+    responseFormat:{type:'json_schema',jsonSchema:{name:'nose_choice',strict:true,
+      schema:{...choiceSchema(candidates.length),additionalProperties:false}}}}}]}
 }
 
-// The reply's JSON text, validated. null when anything is off.
-export function readReply(data){
+// Gemini's reply text, validated. null when anything is off.
+export function readGemini(data,count){
   const parts=data?.candidates?.[0]?.content?.parts
   if(!Array.isArray(parts))return null
   const text=parts.filter(p=>typeof p?.text==='string'&&!p.thought).map(p=>p.text).join('')
   if(!text||text.length>4000)return null
-  try{return parseVerdict(JSON.parse(text))}catch{return null}
+  try{return parseChoice(JSON.parse(text),count)}catch{return null}
 }
 
-// A finished workflow's verdict (validated) and its Buzz cost.
-export function readCivitai(data){
+// A finished workflow's pick (validated) and its Buzz cost.
+export function readCivitai(data,count){
   const step=data?.steps?.[0],output=step?.output
   const cost=typeof data?.cost?.total==='number'?data.cost.total:null
-  if(data?.status!=='succeeded'||step?.status!=='succeeded')return {verdict:null,cost,finished:false}
+  if(data?.status!=='succeeded'||step?.status!=='succeeded')return {pick:null,cost,finished:false}
   let value=output?.parsed
   if(!value||typeof value!=='object'){
     const text=output?.choices?.[0]?.message?.content
     try{value=typeof text==='string'&&text.length<=4000?JSON.parse(text):null}catch{value=null}
   }
-  return {verdict:parseVerdict(value),cost,finished:true}
+  return {pick:parseChoice(value,count),cost,finished:true}
 }
 
 // The bearer token for Civitai, read now; null when none is configured.
@@ -128,8 +126,8 @@ export function civitaiToken(env,read=f=>readFileSync(f,'utf8'),now=Date.now()){
   return field('token')||null
 }
 
-export function cacheKey(model,photo,render){
-  return createHash('sha256').update(NOSE_PROMPT_VERSION+'\0'+model+'\0'+photo+'\0'+render).digest('hex')
+export function cacheKey(model,attribute,photo,candidates){
+  return createHash('sha256').update([CHOICE_PROMPT_VERSION,model,attribute,photo,...candidates].join('\0')).digest('hex')
 }
 
 export function createMatchService(env,fetcher=fetch,read){
@@ -162,7 +160,7 @@ export function createMatchService(env,fetcher=fetch,read){
       throw Error('No usable reply from '+name+'.')
     }
   }
-  async function viaGemini(a,b,signal,disconnect){
+  async function viaGemini(attribute,photo,candidates,signal,disconnect){
     const key=env.GEMINI_API_KEY?.trim()
     const token=key?null:env.FORMA_GOOGLE_TOKEN||(await promisify(execFile)('gcloud',['auth','print-access-token'],{signal})
       .catch(()=>{throw Error('Sign in to gcloud for the selected Gemini project.')})).stdout.trim()
@@ -170,51 +168,53 @@ export function createMatchService(env,fetcher=fetch,read){
       'https://aiplatform.googleapis.com/v1/projects/'+encodeURIComponent(project)+'/locations/global/publishers/google/models/'
     const headers=key?{'x-goog-api-key':key}:{Authorization:'Bearer '+token}
     const {response,data}=await send(url+geminiModel+':generateContent',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
-      body:JSON.stringify(noseRequest(a,b)),signal,redirect:'error'},disconnect,'Google')
+      body:JSON.stringify(geminiRequest(attribute,photo,candidates)),signal,redirect:'error'},disconnect,'Google')
     if(!response.ok)failed(response,'Gemini')
-    return {verdict:readReply(data),cost:null}
+    return {pick:readGemini(data,candidates.length),cost:null}
   }
-  async function viaCivitai(a,b,signal,disconnect){
+  async function viaCivitai(attribute,photo,candidates,signal,disconnect){
     const token=civitaiToken(env,read)
     if(!token)throw Error(missing)
     const {response,data}=await send(CIVITAI_URL,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify(civitaiRequest(civitaiModel,a,b)),signal,redirect:'error'},disconnect,'Civitai')
+      body:JSON.stringify(civitaiRequest(civitaiModel,attribute,photo,candidates)),signal,redirect:'error'},disconnect,'Civitai')
     if(!response.ok)failed(response,'Civitai')
-    const reply=readCivitai(data)
+    const reply=readCivitai(data,candidates.length)
     // Not finished within the wait: the work may still complete and be billed.
     if(!reply.finished)throw Error('Civitai did not finish the comparison in time.')
     return reply
   }
-  async function nose({requestId,photo,render},disconnect){
+  async function choose({requestId,attribute,photo,candidates},disconnect){
     if(!enabled())throw Error(disabled)
     const via=provider()
     if(!keyed())throw Error(missing)
-    const a=cropData(photo),b=cropData(render)
+    if(!ATTRIBUTES.includes(attribute))throw Error('Unknown nose attribute.')
+    if(!Array.isArray(candidates)||!COUNTS.includes(candidates.length))throw Error(badCrop)
+    const a=cropData(photo),list=candidates.map(cropData)
     if(typeof requestId!=='string'||!uuid.test(requestId))throw Error('Invalid operation ID.')
     const now=Date.now()
     for(const [id,ts] of seen)if(now-ts>3600000)seen.delete(id)
     if(seen.has(requestId))throw Error('This request was already submitted. Check the previous result.')
     seen.set(requestId,now)
-    const id=cacheKey(via+':'+(via==='civitai'?civitaiModel:geminiModel),a,b)
+    const id=cacheKey(via+':'+(via==='civitai'?civitaiModel:geminiModel),attribute,a,list)
+    const base={prompt:CHOICE_PROMPT_VERSION,provider:via}
     if(cache.has(id)){
-      const verdict=cache.get(id)
-      cache.delete(id);cache.set(id,verdict)
-      return {verdict,cached:true,prompt:NOSE_PROMPT_VERSION,provider:via,cost:0}
+      const pick=cache.get(id)
+      cache.delete(id);cache.set(id,pick)
+      return {...pick,cached:true,cost:0,...base}
     }
     const signal=AbortSignal.any([AbortSignal.timeout(via==='civitai'?90000:60000),...(disconnect?[disconnect]:[])])
     signal.throwIfAborted()
-    const {verdict,cost}=via==='civitai'?await viaCivitai(a,b,signal,disconnect):await viaGemini(a,b,signal,disconnect)
-    // A malformed reply is not cached: the caller skips the round.
-    if(verdict){
-      cache.set(id,verdict)
-      while(cache.size>CACHE_SIZE)cache.delete(cache.keys().next().value)
-    }
-    return {verdict,cached:false,prompt:NOSE_PROMPT_VERSION,provider:via,cost}
+    const {pick,cost}=via==='civitai'?await viaCivitai(attribute,a,list,signal,disconnect):await viaGemini(attribute,a,list,signal,disconnect)
+    // A malformed reply is not cached: the caller skips the attribute.
+    if(!pick)return {choice:null,confidence:null,cached:false,cost,...base}
+    cache.set(id,pick)
+    while(cache.size>CACHE_SIZE)cache.delete(cache.keys().next().value)
+    return {...pick,cached:false,cost,...base}
   }
   return {get status(){
     if(!enabled())return {available:false,reason:'off',message:disabled}
     return keyed()?{available:true,provider:provider()}:{available:false,reason:'key',message:missing}
-  },nose}
+  },choose}
 }
 
 export function matchMiddleware(service){
@@ -228,17 +228,18 @@ export function matchMiddleware(service){
       if(!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)||!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||
         req.headers['x-forma']!=='match'||origin&&origin!=='http://'+host&&origin!=='https://'+host)throw Error('Local editor access only.')
       if(req.method==='GET'&&req.url==='/status')return res.end(JSON.stringify(service.status))
-      if(req.method!=='POST'||req.url!=='/nose'||!/^application\/json(?:;|$)/i.test(req.headers['content-type']))throw Error('Unknown match request.')
+      if(req.method!=='POST'||req.url!=='/choose'||!/^application\/json(?:;|$)/i.test(req.headers['content-type']))throw Error('Unknown match request.')
       const chunks=[]
       let size=0
       for await(const c of req){
         size+=c.length
-        if(size>801000)throw Error(badCrop)
+        // Six crops at most (photo + 5), each under 400 kB of base64.
+        if(size>2500000)throw Error(badCrop)
         chunks.push(c)
       }
       let input
       try{input=JSON.parse(Buffer.concat(chunks))}catch{throw Error(badCrop)}
-      res.end(JSON.stringify(await service.nose(input??{},abort.signal)))
+      res.end(JSON.stringify(await service.choose(input??{},abort.signal)))
     }catch(err){
       if(res.destroyed)return
       res.statusCode=400

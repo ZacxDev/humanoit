@@ -5,16 +5,16 @@ import {crc32,deflateSync} from 'node:zlib'
 import {matchImage} from '../../src/app/match-image/index.js'
 import {planMatch} from '../../src/app/match-image/plan.js'
 import {classify} from '../../src/app/match-image/classify.js'
-import {noseBox,noseGate,noseMoves,fitNose,applyNose,grayStretch,NOSE_YAW_LIMIT,MIN_CANTH_PX,MAX_CALLS_PER_DROP} from '../../src/app/match-image/nose.js'
-import {NOSE_STEPS} from '../../src/app/match-image/nose-steps.js'
+import {noseBox,noseGate,applyNose,grayStretch,candidateValues,stepUnits,shuffled,rearranged,agree,fitNoseChoice,
+  NOSE_YAW_LIMIT,MIN_CANTH_PX,MAX_CALLS_PER_DROP,K,SPACING_STEPS} from '../../src/app/match-image/nose.js'
+import {LETTERS} from '../../src/app/match-image/nose-choice.js'
 import {createMatchService} from '../../services/match.mjs'
 import {face} from './fixtures/match-image.mjs'
 
 globalThis.window??=new EventTarget()
 
-const words={width:'same',bridge:'same',tipSize:'same',tipUpturn:'same',length:'same',nostrils:'same'}
-// A verdict: every attribute "same"/high except the given ones ([word, confidence]).
-const say=(over={})=>Object.fromEntries(Object.keys(words).map(k=>[k,{verdict:over[k]?.[0]??'same',confidence:over[k]?.[1]??'high'}]))
+// Deterministic random for orders.
+const seeded=(seed=1)=>()=>((seed=(seed*16807)%2147483647)-1)/2147483646
 
 test('crop box: centred between nasion and subnasale, 2.4 inner-canthus spans, in source pixels',()=>{
   const points=[]
@@ -51,40 +51,51 @@ test('grayscale stretch: luminance, 2-98 % range to 0-255, opaque',()=>{
   assert.deepEqual([...grayStretch(a)],[...grayStretch(b)])
 })
 
-test('verdict → slider steps: literal travel per word, from the sweep table',()=>{
-  const m=v=>noseMoves(say(v)).moves
-  assert.deepEqual(m({width:['much narrower','high']}),{noseWidth:-56})
-  assert.deepEqual(m({width:['narrower','medium']}),{noseWidth:-23})
-  assert.deepEqual(m({width:['wider','high']}),{noseWidth:23})
-  assert.deepEqual(m({width:['much wider','high']}),{noseWidth:56})
-  assert.deepEqual(m({bridge:['wider','high']}),{bridgeSpan:24})
-  assert.deepEqual(m({bridge:['much narrower','high']}),{bridgeSpan:-61})
-  assert.deepEqual(m({tipSize:['larger','high']}),{tipSpan:21})
-  assert.deepEqual(m({tipSize:['smaller','medium']}),{tipSpan:-21})
-  assert.deepEqual(m({tipUpturn:['more','high']}),{tipLift:37})
-  assert.deepEqual(m({tipUpturn:['much less','high']}),{tipLift:-91})
-  assert.deepEqual(m({length:['longer','high']}),{nasalDrop:43})
-  assert.deepEqual(m({length:['shorter','high']}),{nasalDrop:-43})
-  // Nostril visibility is recorded, never mapped.
-  assert.deepEqual(m({nostrils:['much more','high']}),{})
-  assert.deepEqual(Object.values(NOSE_STEPS).map(t=>t.key),['noseWidth','bridgeSpan','tipSpan','tipLift','nasalDrop'])
+test('candidates: K values SPACING_STEPS steps apart around the current value, shifted inside -100…100',()=>{
+  assert.deepEqual([K,SPACING_STEPS],[5,2])
+  assert.deepEqual(['width','tipSize','length','bridge','tipUpturn'].map(stepUnits),[23,21,43,24,37])
+  assert.deepEqual(candidateValues(0,46),[-92,-46,0,46,92])
+  assert.deepEqual(candidateValues(80,46),[-84,-38,8,54,100])
+  assert.deepEqual(candidateValues(-100,46),[-100,-54,-8,38,84])
+  // Length steps are wide: 2×43 apart would leave the range, so spacing caps at 50.
+  assert.deepEqual(candidateValues(0,86),[-100,-50,0,50,100])
+  assert.deepEqual(candidateValues(30,23,3),[7,30,53])
 })
 
-test('low confidence and "same" stop an attribute; a direction flip halves its step',()=>{
-  const low=noseMoves(say({width:['much wider','low'],length:['longer','medium']}))
-  assert.deepEqual(low.moves,{nasalDrop:43})
-  assert.equal(low.memory.width.done,true)
-  // Done stays done even if a later round disagrees.
-  assert.deepEqual(noseMoves(say({width:['wider','high'],length:['longer','high']}),low.memory).moves,{nasalDrop:43})
-  const r1=noseMoves(say({width:['wider','high']}))
-  const r2=noseMoves(say({width:['narrower','high']}),r1.memory)
-  assert.deepEqual(r2.moves,{noseWidth:-11})
-  const r3=noseMoves(say({width:['wider','high']}),r2.memory)
-  assert.deepEqual(r3.moves,{noseWidth:6})
-  const same=noseMoves(say({}))
-  assert.deepEqual(same.moves,{})
-  assert.ok(Object.values(same.memory).every(m=>m.done))
+test('orders: a shuffle, then an order that moves every candidate ≥2 indices (5) or off its position (3)',()=>{
+  const r=seeded(7)
+  for(let t=0;t<300;t++){
+    const a=shuffled(5,r),b=rearranged(a,r)
+    assert.deepEqual([...a].sort(),[0,1,2,3,4]);assert.deepEqual([...b].sort(),[0,1,2,3,4])
+    assert.ok(b.every((c,i)=>Math.abs(c-a[i])>=2),JSON.stringify([a,b]))
+    const c=shuffled(3,r),d=rearranged(c,r)
+    assert.ok(d.every((x,i)=>x!==c[i]))
+  }
+  // Fallback when the random source never yields a valid order.
+  assert.deepEqual(rearranged([0,1,2,3,4],()=>0),[2,3,4,0,1])
+  assert.deepEqual(rearranged([0,1,2],()=>0),[1,2,0])
 })
+
+test('agreement: same pick → its value; adjacent → halfway; two apart → skip; low or unreadable → skip',()=>{
+  const v=[-92,-46,0,46,92],p=(index,confidence='high')=>({index,confidence})
+  assert.deepEqual(agree(v,[p(3),p(3)]),{value:46})
+  assert.deepEqual(agree(v,[p(3),p(4)]),{value:69})
+  assert.deepEqual(agree(v,[p(1),p(3)]),{skipped:'picks disagree'})
+  assert.deepEqual(agree(v,[p(3,'low'),p(3)]),{skipped:'unsure'})
+  assert.deepEqual(agree(v,[p(3),p(3,'medium')]),{value:46})
+  assert.deepEqual(agree(v,[null,p(3)]),{skipped:'unreadable reply'})
+})
+
+// A chooser that "sees" values: crops are 'v<value>'; it answers the letter
+// whose candidate is closest to target[attribute].
+const seer=(target,{confidence='high',log=[]}={})=>async(attribute,photo,crops)=>{
+  log.push({attribute,photo,crops})
+  const vals=crops.map(c=>+c.slice(1))
+  let best=0
+  vals.forEach((v,i)=>{if(Math.abs(v-target[attribute])<Math.abs(vals[best]-target[attribute]))best=i})
+  return {choice:LETTERS[best],confidence,cached:false,cost:2}
+}
+const renderer=calls=>async(state,key,values)=>{calls?.push({key,values,at:state.head.values?.[key]??state.head.anatomy?.left?.[key]??0});return values.map(v=>'v'+v)}
 
 test('applyNose writes the inspectors\' values: shape sliders and both anatomy sides',()=>{
   const s={head:{values:{noseWidth:10}}}
@@ -96,35 +107,66 @@ test('applyNose writes the inspectors\' values: shape sliders and both anatomy s
   assert.equal(applyNose({head:{values:{noseWidth:90}}},{noseWidth:40}).head.values.noseWidth,100)
 })
 
-test('fit loop: render → ask → move until "same"; counts calls and cache hits; hard cap',async()=>{
-  const replies=[{verdict:say({width:['wider','high']}),cached:false},{verdict:say({width:['wider','medium']}),cached:true},{verdict:say(),cached:false}]
-  const shots=[]
-  const fit=await fitNose({state:{head:{values:{}}},photo:'P',
-    render:async s=>{shots.push(s.head.values.noseWidth??0);return 'R'+shots.length},ask:async()=>replies.shift()})
-  assert.deepEqual(shots,[0,23,46])
-  assert.deepEqual(fit.deltas,{noseWidth:46})
-  assert.equal(fit.state.head.values.noseWidth,46)
-  assert.deepEqual([fit.calls,fit.cacheHits,fit.requests,fit.stop],[2,1,3,'matched'])
-  // Hard cap: never more requests than MAX_CALLS_PER_DROP, whatever the rounds.
+test('fit: width, tip, length in order; the candidate nearest the photo wins through both orders; cap stops the rest',async()=>{
+  const log=[],renders=[]
+  const fit=await fitNoseChoice({state:{head:{values:{noseWidth:10}}},photo:'P',random:seeded(3),
+    render:renderer(renders),choose:seer({width:60,tipSize:-50,length:5},{log})})
+  // width around 10: [-82…102] shifted to [-84,-38,8,54,100]; 54 is nearest 60. tip around 0: 42 apart; -42 nearest -50.
+  // length: 2×43 apart exceeds the range, so 50 apart; 0 nearest 5 (no change).
+  assert.deepEqual(renders.map(r=>[r.key,r.values,r.at]),[['noseWidth',[-84,-38,8,54,100],10],['tipSpan',[-84,-42,0,42,84],0],['nasalDrop',[-100,-50,0,50,100],0]])
+  assert.deepEqual(fit.deltas,{noseWidth:44,tipSpan:-42})
+  assert.equal(fit.state.head.values.noseWidth,54)
+  assert.deepEqual([fit.requests,fit.calls,fit.cacheHits,fit.cost,fit.stop],[6,6,0,12,'call cap'])
+  assert.equal(MAX_CALLS_PER_DROP,6)
+  assert.deepEqual(fit.attributes.map(a=>[a.attribute,a.value,a.skipped]),[['width',54,null],['tipSize',-42,null],['length',0,null]])
+  // Each attribute is asked twice, with the photo, in two different orders of the same five candidates.
+  assert.deepEqual(log.map(l=>l.attribute),['width','width','tipSize','tipSize','length','length'])
+  for(let i=0;i<6;i+=2){
+    assert.equal(log[i].photo,'P')
+    assert.deepEqual([...log[i].crops].sort(),[...log[i+1].crops].sort())
+    assert.ok(log[i].crops.every((c,j)=>c!==log[i+1].crops[j]))
+  }
+  // The recorded orders map letters back to candidates.
+  const w=fit.attributes[0]
+  assert.deepEqual(w.picks.map(p=>w.values[p.index]),[54,54])
+  assert.deepEqual(w.orders.map(o=>w.values[o[LETTERS.indexOf(w.picks[0].choice)]]),[54,w.values[w.orders[1][LETTERS.indexOf(w.picks[0].choice)]]])
+})
+
+test('fit: a position-biased model (always "A") never moves a slider',async()=>{
+  for(const seed of [1,2,3,4,5,6,7,8]){
+    const fit=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(seed),render:renderer(),
+      choose:async()=>({choice:'A',confidence:'high'})})
+    assert.deepEqual(fit.deltas,{})
+    assert.deepEqual(fit.attributes.map(a=>a.skipped),['picks disagree','picks disagree','picks disagree'])
+  }
+})
+
+test('fit: low confidence, unreadable picks, failed requests and unreadable renders',async()=>{
+  const low=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(2),render:renderer(),choose:seer({width:90,tipSize:90,length:90},{confidence:'low'})})
+  assert.deepEqual([low.deltas,low.attributes.map(a=>a.skipped)],[{},['unsure','unsure','unsure']])
+  const blank=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(2),render:renderer(),choose:async()=>({choice:null})})
+  assert.deepEqual(blank.attributes.map(a=>a.skipped),['unreadable reply','unreadable reply','unreadable reply'])
   let n=0
-  const capped=await fitNose({state:{head:{values:{}}},photo:'P',rounds:10,render:async()=>'R',
-    ask:async()=>{n++;return {verdict:say({length:['longer','high']})}}})
-  assert.equal(MAX_CALLS_PER_DROP,3)
-  assert.equal(n,3)
-  assert.equal(capped.stop,'call cap')
-  assert.deepEqual(capped.deltas,{nasalDrop:60},'total travel is capped at MAX_TRAVEL')
-  // Unreadable reply or failed request: stop, keep what earlier rounds did.
-  const bad=[{verdict:say({tipSize:['larger','high']})},{verdict:null}]
-  const half=await fitNose({state:{head:{values:{}}},photo:'P',render:async()=>'R',ask:async()=>bad.shift()})
-  assert.deepEqual([half.deltas,half.stop],[{tipSpan:21},'unreadable reply'])
-  const failed=await fitNose({state:{head:{values:{}}},photo:'P',render:async()=>'R',ask:async()=>{throw Error('quota')}})
-  assert.deepEqual([failed.deltas,failed.stop,failed.calls],[{},'Gemini request failed',1])
-  // At the slider's end the reported travel is what landed (90 → 100: +10).
-  const end=await fitNose({state:{head:{values:{noseWidth:90}}},photo:'P',render:async()=>'R',
-    ask:async()=>({verdict:say({width:['much wider','high']})}),rounds:1})
-  assert.deepEqual([end.deltas,end.state.head.values.noseWidth],[{noseWidth:10},100])
-  const blind=await fitNose({state:{head:{values:{}}},photo:'P',render:async()=>null,ask:()=>assert.fail('asked without a render')})
+  const failed=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(2),render:renderer(),choose:async()=>{n++;throw Error('quota')}})
+  assert.deepEqual([failed.deltas,failed.stop,failed.calls,n],[{},'request failed',1,1])
+  const blind=await fitNoseChoice({state:{head:{values:{}}},photo:'P',render:async()=>null,choose:()=>assert.fail('asked without renders')})
   assert.equal(blind.stop,'render not readable')
+})
+
+test('fit: refinement at half spacing around the winner, within a raised cap; cache hits are counted, not billed',async()=>{
+  const renders=[]
+  const fit=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(5),render:renderer(renders),refine:true,maxCalls:4,
+    attributes:['width'],choose:async(...a)=>({...await seer({width:60})(...a),cached:true,cost:0})})
+  // 0 → [-92,-46,0,46,92] → 46 nearest 60; then 3 candidates 23 apart around 46 → [23,46,69] → 69 nearest 60.
+  assert.deepEqual(renders.map(r=>r.values),[[-92,-46,0,46,92],[23,46,69]])
+  assert.deepEqual([fit.deltas,fit.requests,fit.calls,fit.cacheHits,fit.cost],[{noseWidth:69},4,0,4,0])
+  // Without room in the cap there is no refinement.
+  const capped=await fitNoseChoice({state:{head:{values:{}}},photo:'P',random:seeded(5),render:renderer(),refine:true,maxCalls:3,
+    attributes:['width'],choose:seer({width:60})})
+  assert.deepEqual([capped.deltas,capped.requests],[{noseWidth:46},2])
+  // At the slider's end the reported travel is what landed.
+  const end=await fitNoseChoice({state:{head:{values:{noseWidth:95}}},photo:'P',random:seeded(5),render:renderer(),attributes:['width'],choose:seer({width:100})})
+  assert.deepEqual([end.deltas,end.state.head.values.noseWidth],[{noseWidth:5},100])
 })
 
 test('plan: the nose follows a frontal face shape fit on a MetaHuman only',()=>{
@@ -147,6 +189,8 @@ function png(fill){
   return 'data:image/png;base64,'+Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),
     chunk('IDAT',deflateSync(Buffer.alloc(256*(1+256*4),fill))),chunk('IEND',Buffer.alloc(0))]).toString('base64')
 }
+// One image per slider value (0…255 fills).
+const fill=v=>(v+256)%256
 const project=()=>({engine:'epic',name:'Test',attachments:{},head:{jaw:1},look:{skin:1},angles:{head:[0,0,0]},pose:'a',targets:{},fitTargets:{},digits:{},detail:{}})
 function editor(){
   const log={edits:[],toasts:[]}
@@ -157,12 +201,17 @@ function editor(){
     notify(...args){log.toasts.push(args)}}
   return {ctx,log}
 }
-function drop({found=face(),answers=[],status,canthPx=100,env={GEMINI_API_KEY:'mock',integrations:{geminiMatch:true}}}={}){
+// The fake provider answers the letter whose candidate image equals the
+// photo's, else "A" (which the two orders then reject).
+function drop({found=face(),photoFill,status,canthPx=100,env={GEMINI_API_KEY:'mock',integrations:{geminiMatch:true}}}={}){
   const fetched=[],renders=[]
   const service=createMatchService(env,async(url,init)=>{
-    fetched.push(JSON.parse(init.body))
-    const value=answers.shift()
-    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(value)}]}}]})
+    const body=JSON.parse(init.body)
+    fetched.push(body)
+    if(status)return new Response('{}',{status})
+    const images=body.contents[0].parts.filter(p=>p.inlineData).map(p=>p.inlineData.data)
+    const i=images.slice(1).indexOf(images[0])
+    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({choice:LETTERS[Math.max(0,i)],confidence:'high'})}]}}]})
   })
   const deps={decode:async()=>({image:{src:'blob:photo'},release(){}}),detect:async()=>({pose:null,face:found}),
     locked:async()=>false,bodyHeight:()=>1.8,pixels:()=>({data:new Uint8ClampedArray(4),width:1,height:1}),
@@ -170,28 +219,31 @@ function drop({found=face(),answers=[],status,canthPx=100,env={GEMINI_API_KEY:'m
       placements:[[pairs[0].key,{x:0,height:.3,camera:{focal:50}}]],changed:[{mode:'face',changed:1}],local:false}}),
     appearance:async(ctx,state)=>({state,info:{}}),
     nose:{
-      status:async()=>status??(service.status.available?{available:true}:{available:false,reason:service.status.reason==='key'?'no Gemini key or civitai login':'Gemini off'}),
-      ask:async(photo,render)=>service.nose({requestId:randomUUID(),photo,render}),
-      photo:async()=>({crop:png(7),canthPx}),
-      probe:async(ctx,state,camera)=>({crop:async s=>{renders.push({noseWidth:s.head.values?.noseWidth??0,camera});return png(100+renders.length)},dispose(){}})
+      status:async()=>service.status.available?{available:true}:{available:false,reason:service.status.reason==='key'?'no Gemini key or civitai login':'Gemini off'},
+      choose:async(attribute,photo,candidates)=>service.choose({requestId:randomUUID(),attribute,photo,candidates}),
+      photo:async()=>({crop:png(photoFill),canthPx}),
+      probe:async(ctx,state,camera)=>({candidates:async(s,key,values)=>{renders.push({key,values,camera});
+        return values.map(v=>png(key==='noseWidth'?fill(v):fill(v)+1))},dispose(){}})
     }}
   return {deps,fetched,renders}
 }
 
-test('drop: "much narrower" narrows the nose inside the ONE edit, rendered from the face fit camera',async()=>{
+test('drop: the real service picks the candidate equal to the photo; the result lands inside the ONE edit',async()=>{
   const {ctx,log}=editor()
-  const {deps,fetched,renders}=drop({answers:[say({width:['much narrower','high']}),say()]})
+  // The photo crop is the candidate rendered at noseWidth 46: the fake model answers the identical image.
+  const {deps,fetched,renders}=drop({photoFill:fill(46)})
   await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},deps)
   assert.equal(log.edits.length,1)
   assert.equal(log.edits[0].before.head.values?.noseWidth,undefined,'nothing written before the edit')
-  assert.equal(ctx.s.head.values?.noseWidth,-56)
+  assert.equal(ctx.s.head.values?.noseWidth,46)
   assert.equal(ctx.s.head.jaw,9,'on top of the face fit')
-  assert.equal(fetched.length,2)
-  assert.deepEqual(renders,[{noseWidth:0,camera:{focal:50}},{noseWidth:-56,camera:{focal:50}}])
-  assert.match(log.toasts[0][0],/^Close-up · Face · 1 control · Nose · width -56 · 2 Gemini calls · /)
+  assert.equal(fetched.length,6)
+  assert.deepEqual(renders.map(r=>r.key),['noseWidth','tipSpan','nasalDrop'])
+  assert.deepEqual(renders[0].camera,{focal:50})
+  assert.match(log.toasts[0][0],/ · Nose · width \+46 · tip skipped \(picks disagree\), length skipped \(picks disagree\) · 6 model calls · /)
 })
 
-test('drop gating: Gemini off, no key, side view and small face skip with a toast reason and no call',async()=>{
+test('drop gating: Gemini off, no credentials, side view and small face skip with a toast reason and no call',async()=>{
   const cases=[
     [{env:{GEMINI_API_KEY:'mock'}},'Gemini off'],
     [{env:{integrations:{geminiMatch:true}}},'no Gemini key or civitai login'],
@@ -199,7 +251,7 @@ test('drop gating: Gemini off, no key, side view and small face skip with a toas
     [{canthPx:40},'face too small']]
   for(const [options,reason] of cases){
     const {ctx,log}=editor()
-    const {deps,fetched}=drop({answers:[say({width:['much wider','high']})],...options})
+    const {deps,fetched}=drop({photoFill:fill(46),...options})
     await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},deps)
     assert.equal(fetched.length,0,reason)
     assert.equal(ctx.s.head.values?.noseWidth,undefined,reason)
@@ -207,11 +259,11 @@ test('drop gating: Gemini off, no key, side view and small face skip with a toas
   }
 })
 
-test('drop: a malformed first reply leaves the nose alone and says why',async()=>{
+test('drop: a failing provider leaves the nose alone and says why',async()=>{
   const {ctx,log}=editor()
-  const {deps,fetched}=drop({answers:[{width:'narrower'}]})
+  const {deps,fetched}=drop({photoFill:fill(46),status:500})
   await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},deps)
   assert.equal(fetched.length,1)
   assert.equal(ctx.s.head.values?.noseWidth,undefined)
-  assert.ok(log.toasts[0][0].includes('Nose not fitted (unreadable reply)'))
+  assert.ok(log.toasts[0][0].includes('Nose not fitted (request failed)'),log.toasts[0][0])
 })

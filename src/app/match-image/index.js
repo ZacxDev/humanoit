@@ -10,7 +10,7 @@ import {scleraWhite,balance} from './skin.js'
 import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
-import {fitNose,noseGate,applyNose,NOSE_FAILURES} from './nose.js'
+import {fitNoseChoice,noseGate,applyNose,NOSE_FAILURES} from './nose.js'
 import {NOSE_STEPS} from './nose-steps.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
@@ -81,7 +81,7 @@ export const defaults={
   // Nose by comparison with a render (nose.js), through the Companion.
   nose:{
     status:async()=>(await import('./nose-client.js')).noseStatus(),
-    ask:async(photo,render)=>(await import('./nose-client.js')).askNose(photo,render),
+    choose:async(attribute,photo,candidates)=>(await import('./nose-client.js')).chooseNose(attribute,photo,candidates),
     photo:async(image,face)=>{
       const {cropNose,canthPixels}=await import('./nose-client.js')
       return {crop:cropNose(image,face.points,image.naturalWidth/image.naturalHeight),canthPx:canthPixels(image,face.points)}
@@ -183,7 +183,10 @@ function summary(run){
     if(step.region==='expression')parts.push('Expression · '+Object.keys(applied).join(', '))
     else if(step.region==='nose'){
       const moved=Object.values(NOSE_STEPS).filter(t=>applied.deltas[t.key]).map(t=>t.label+' '+(applied.deltas[t.key]>0?'+':'')+applied.deltas[t.key])
-      parts.push((moved.length?'Nose · '+moved.join(', '):'Nose unchanged')+' · '+applied.calls+(applied.calls===1?' Gemini call':' Gemini calls'))
+      const label=a=>NOSE_STEPS[a.attribute].label
+      const skipped=applied.attributes.filter(a=>a.skipped).map(a=>label(a)+' skipped ('+a.skipped+')')
+      parts.push((moved.length?'Nose · '+moved.join(', '):'Nose unchanged')+(skipped.length?' · '+skipped.join(', '):'')+
+        ' · '+applied.calls+(applied.calls===1?' model call':' model calls'))
     }
     else if(step.region==='head')parts.push('Head · '+[applied.roll&&'tilt '+applied.roll+'°',applied.yaw&&'turn '+applied.yaw+'°'].filter(Boolean).join(', '))
     else if(step.region==='appearance'){
@@ -275,13 +278,13 @@ export async function matchImage(ctx,file,deps=defaults){
             const probe=await deps.nose.probe(ctx,state,facePlacement.camera)
             let fit
             try{
-              fit=await fitNose({state,photo:shot.crop,ask:deps.nose.ask,
-                render:async s=>{await watch.progress('Comparing the nose',true);return probe.crop(s)}})
+              fit=await fitNoseChoice({state,photo:shot.crop,choose:deps.nose.choose,
+                render:async(s,key,values)=>{await watch.progress('Comparing the nose',true);return probe.candidates(s,key,values)}})
             }finally{probe.dispose();ctx.draw?.()}
             if(stopped())return {cancelled:true}
-            const {deltas,calls,cacheHits,rounds,stop}=fit
+            const {deltas,calls,cacheHits,attributes,cost,stop}=fit
             if(!Object.keys(deltas).length&&NOSE_FAILURES.includes(stop))steps.push({step,skipped:stop,calls})
-            else done(step,{deltas,calls,cacheHits,rounds,stop})
+            else done(step,{deltas,calls,cacheHits,attributes,cost,stop})
             continue
           }
           if(step.region==='appearance'){

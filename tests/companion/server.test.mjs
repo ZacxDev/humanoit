@@ -191,7 +191,7 @@ test('only exact approved service routes are reachable and browser credentials a
   })
   const auth=await pair()
   for(const path of ['/api/projects','/api/forma-hair','/api/forma-hair/status?x','/api/forma-hair/status/','/api/forma-lips/%68eight',
-    '/api/forma-match','/api/forma-match/nose/','/api/forma-match/%6eose','/api/forma-match/classify'])
+    '/api/forma-match','/api/forma-match/choose/','/api/forma-match/%63hoose','/api/forma-match/nose','/api/forma-match/classify'])
     assert.equal((await send(path,auth)).status,404)
   assert.equal((await send('/api/voice/bake',auth)).status,405)
   assert.equal(calls.length,0)
