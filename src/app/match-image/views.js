@@ -15,7 +15,8 @@
 // seg: {width, height, data} category per pixel, top-down, the photo's own
 // orientation (segmentPerson()). Points: detect()'s frame (image heights about
 // the centre, y up).
-import {oval,toLab,lengthClass,HAIR_SKIN_MARGIN} from './hair.js'
+import {oval,lengthClass,HAIR_SKIN_MARGIN} from './hair.js'
+import {toLab} from '../../math/cielab.js'
 
 export const BACKGROUND=0,HAIR=1,BODY_SKIN=2,FACE_SKIN=3
 // A detected face whose oval holds less face skin than this is not a face

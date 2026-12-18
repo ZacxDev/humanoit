@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as tone from '../../src/app/appearance/skin-tone.js'
+import {toLab} from '../../src/math/cielab.js'
 const {refineSkin}=tone
 const litZones=(...a)=>tone.litZones?.(...a),TONE_ZONES=tone.TONE_ZONES
 
@@ -131,10 +132,52 @@ test('the loop matches the face-wide lit skin when both sides have it, and falls
 test('skin hue floor: a magenta-cast target is rotated up to 19.8° keeping L* and C*; warm skin is untouched',()=>{
   assert.equal(tone.SKIN_HUE_FLOOR,19.8)
   assert.deepEqual(tone.hueFloor([151,119,124]).map(Math.round),[152,119,120])
-  const lab=tone.toLab(tone.hueFloor([151,119,124]))
+  const lab=toLab(tone.hueFloor([151,119,124]))
   assert.equal(+(Math.atan2(lab[2],lab[1])*180/Math.PI).toFixed(1),19.8)
   assert.deepEqual(tone.hueFloor([200,150,120]),[200,150,120])
   assert.deepEqual(tone.hueFloor([120,120,120]),[120,120,120],'grey has no hue to move')
+})
+
+test('the hue floor uses the app\'s one Lab converter: its output reads 19.8° there, L* and C* unchanged',()=>{
+  // With its own 4-digit converter the floor's output read 19.83-19.86° through the
+  // app's converter (the one the hair gate uses), not 19.8°.
+  for(const c of [[151,119,124],[200,150,160],[120,90,100],[230,200,205]]){
+    const before=toLab(c),after=toLab(tone.hueFloor(c))
+    assert.ok(Math.abs(Math.atan2(after[2],after[1])*180/Math.PI-19.8)<.001,`${c}: hue ${Math.atan2(after[2],after[1])*180/Math.PI}`)
+    assert.ok(Math.abs(after[0]-before[0])<1e-3,`${c}: L*`)
+    assert.ok(Math.abs(Math.hypot(after[1],after[2])-Math.hypot(before[1],before[2]))<1e-3,`${c}: C*`)
+  }
+})
+
+test('the first skin control is seeded from the face-wide lit skin when the photo has it, lifted 10/12/10',()=>{
+  const seedSkin=g=>tone.seedSkin?.(g)
+  // lit [180,150,130] + [10,12,10] = [190,162,140] = #bea28c, whatever the zones say.
+  assert.equal(seedSkin({...resting,lit:[180,150,130]}),'#bea28c')
+  // No lit reading: the lit zones (forehead, cheek) mean [135,107.5,92.5] + lift = [145,119.5,102.5] -> #917867.
+  assert.equal(seedSkin({...resting,lit:null}),'#917867')
+  assert.equal(seedSkin(resting),'#917867')
+})
+
+test('the unmatched render is scored at the loop\'s reach: a best pass that beats it there is kept',()=>{
+  const fitOutcome=(...a)=>tone.fitOutcome?.(...a)
+  const z=c=>({cheek:c,chin:c,jaw:c,under:c,bridge:c,lit:c})
+  const g=z(clipGoal),initial=z([218,185,162]),s={skin:218/231,lip:1}
+  // The unmatched (yellow) render scores 5.880 at the reach (hand-computed above) and 5 at the full
+  // target. A best pass at 5.5 beats it only at the reach.
+  const kept=fitOutcome(g,initial,{error:5.5,scale:s},true)
+  assert.deepEqual({...kept,start:+kept.start.toFixed(3)},{improved:true,start:5.88,end:5.5})
+  const lost=fitOutcome(g,initial,{error:6,scale:s},true)
+  assert.deepEqual({...lost,start:+lost.start.toFixed(3),end:+lost.end.toFixed(3)},{improved:false,start:5.88,end:5.88})
+  // No pin: the full target, 5.
+  assert.deepEqual(fitOutcome(g,initial,{error:5.5,scale:{skin:1,lip:1}},true),{improved:false,start:5,end:5})
+  // A tie is not an improvement: the look is left unchanged.
+  assert.equal(fitOutcome(g,initial,{error:5,scale:{skin:1,lip:1}},true).improved,false)
+  // A fitted lip counts in the start score: lip [240,110,100] vs [200,100,90] at reach 1 adds
+  // 2 x 60 over weight 3 x 2. Hand-computed: (10.3 x 17.6407 + 120) / 36.9 = 8.176; kept lips: 5.880.
+  const gl={...g,lip:[240,110,100]},il={...initial,lip:[200,100,90]}
+  const fitted=fitOutcome(gl,il,{error:6,scale:s},false)
+  assert.deepEqual({...fitted,start:+fitted.start.toFixed(3)},{improved:true,start:8.176,end:6})
+  assert.equal(fitOutcome(gl,il,{error:6,scale:s},true).improved,false,'kept lips: the lip is not scored')
 })
 
 // Red-channel clip. A very fair photo asks for more red than the material

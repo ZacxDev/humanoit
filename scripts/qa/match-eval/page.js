@@ -66,8 +66,8 @@ export async function evaluate({bytes,type,crop,view}){
     }}
   const toasts=[],notify=ctx.notify
   ctx.notify=(...a)=>{toasts.push(String(a[0]));return notify.apply(ctx,a)}
-  // Primitive look values the appearance fit writes (skin, eyes, brows, hair).
-  const lookOf=l=>Object.fromEntries(Object.entries(l??{}).filter(([k,v])=>v!==Object(v)&&/skin|eye|iris|brow|hair|shade|sun|freckle/i.test(k)))
+  // Primitive look values the appearance fit writes (skin, lips, eyes, brows, hair).
+  const lookOf=l=>Object.fromEntries(Object.entries(l??{}).filter(([k,v])=>v!==Object(v)&&/skin|lip|eye|iris|brow|hair|shade|sun|freckle/i.test(k)))
   const lookBefore=lookOf(ctx.s.look),hairBefore=ctx.s.look.hairColor
   const t0=performance.now()
   const run=await matchImage(ctx,file,deps)
@@ -76,7 +76,7 @@ export async function evaluate({bytes,type,crop,view}){
   const classified=run?.classified??(found?classify(found):null)
   const plan=run?.plan??(classified?.person?planMatch(classified,{engine:ctx.s.engine}):null)
   const steps=(run?.steps??[]).map(({step,applied,skipped})=>({region:step.region,skipped:skipped??null,
-    info:step.region==='appearance'&&applied?Object.fromEntries(Object.entries(applied.info).map(([k,v])=>[k,{changed:v.changed,reason:v.reason}])):undefined,
+    info:step.region==='appearance'&&applied?Object.fromEntries(Object.entries(applied.info).map(([k,v])=>[k,{changed:v.changed,reason:v.reason,...(v.scale?{scale:v.scale}:{})}])):undefined,
     freckles:applied?.freckles?{count:applied.freckles.count??0,reason:applied.freckles.reason}:undefined,
     hair:step.region==='hair'&&applied?{color:applied.color,measure:applied.measure,style:applied.style&&{name:applied.style.name,length:applied.style.length,fringe:applied.style.fringe,exact:applied.style.exact},why:applied.why}:undefined,
     expression:step.region==='expression'?applied:undefined,head:step.region==='head'?applied:undefined,

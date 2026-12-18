@@ -6,6 +6,7 @@
 // head as on hair, so a uniformity gate wrote skin as hair colour (white hair
 // over pale skin, a headscarf). The colour is the mean of the middle half of
 // the hair pixels by luminance, which drops highlights and deep shadow.
+import {toLab} from '../../math/cielab.js'
 
 // MediaPipe FACEMESH_FACE_OVAL, in order.
 export const oval=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109]
@@ -30,15 +31,6 @@ function insidePolygon(poly,x,y){
   return inside
 }
 
-const srgbLin=c=>(c/=255)<=.04045?c/12.92:((c+.055)/1.055)**2.4
-const labF=t=>t>216/24389?Math.cbrt(t):(24389/27*t+16)/116
-// sRGB (0-255) to CIELAB, D65.
-export function toLab([r,g,b]){
-  const R=srgbLin(r),G=srgbLin(g),B=srgbLin(b)
-  const x=labF((.4124564*R+.3575761*G+.1804375*B)/.95047),y=labF(.2126729*R+.7151522*G+.0721750*B),
-    z=labF((.0193339*R+.1191920*G+.9503041*B)/1.08883)
-  return [116*y-16,500*(x-y),200*(y-z)]
-}
 const deltaE=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
 const lum=([r,g,b])=>.2126*r+.7152*g+.0722*b
 const midMean=s=>{
