@@ -23,11 +23,17 @@ test('a detected hand masks its hull plus one finger width around it, and nothin
   assert.equal(m(300,300),false,'elsewhere on the photo')
 })
 
-test('no hands, or a hand without its 21 landmarks, is no mask; a mirrored face photo mirrors the hand',()=>{
+test('no hands, or a hand without its 21 landmarks, is no mask; on a mirrored face photo the hand goes where toPixel puts it',()=>{
   assert.equal(handMask(undefined,toPixel),null)
   assert.equal(handMask([{points:[{x:0,y:0}]}],toPixel),null)
-  // Mirrored retry: toPixel negates x, so the hand (unmirrored frame) is negated first.
+  // Invariant guard for handMask's contract. The mirrored-retry bug it pairs
+  // with was the caller (solve.js) flipping the hand again; that path runs only
+  // in the browser.
+  // Mirrored retry: the photo pixels are mirrored and projection()'s toPixel
+  // negates x, while the hand stays in the unmirrored frame like the face
+  // points. The hand at frame x .1..0.2 sits at mirrored px 299.5..399.5.
   const mirrored=({x,y})=>toPixel({x:-x,y})
-  const m=handMask([hand()],mirrored,true)
-  assert.equal(m(649.5,549.5),true)
+  const m=handMask([hand()],mirrored)
+  assert.equal(m(349.5,549.5),true,'the hand, where it is in the mirrored pixels')
+  assert.equal(m(649.5,549.5),false,'not its mirror image')
 })

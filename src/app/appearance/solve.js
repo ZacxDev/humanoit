@@ -83,7 +83,7 @@ async function fitColors(ctx,state,pair,data,step){
     const {uv,toPixel}=projection(ctx,pair,data,model)
     const atlas=readAtlas(uv,data.photo),goal=measure(atlas)
     // The photo's lit skin texels, chosen once; the render is read on the same.
-    const hand=handMask(data.hands,toPixel,!!data.photo.reverse)
+    const hand=handMask(data.hands,toPixel)
     const lit=litTexels(atlas,i=>hand?.(uv.px[i],uv.py[i])?0:confidence(...location(i),atlas[i],goal.cheek))
     goal.lit=hueFloor(litTone(atlas,lit))
     if(goal.cheek[0]<15||goal.cheek[1]<10||goal.chin[0]<15)throw Error('Use a brighter front photo with visible cheeks and chin.')
