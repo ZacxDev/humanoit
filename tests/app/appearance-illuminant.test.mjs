@@ -45,6 +45,14 @@ test('only the part of a light outside ordinary light is corrected, to the box e
   close(L.castOf(light(12,30,.5).map((v,k)=>v*L.castGains(light(12,30,.5),box)[k])),[7,14],1e-3,'warm cast')
 })
 
+test('ordinary light is the derivation photos\' box, and a light inside it is left alone by default',()=>{
+  assert.deepEqual(L.ORDINARY_LIGHT,{a:[1.195,12.001],b:[-6.138,24.582]})
+  assert.equal(L.castGains(light(1.61,5.46)),null,'bonanni\'s light')
+  // A blue shade, b* -20: corrected to the box's b* edge, a* (3) kept.
+  const e=light(3,-20)
+  close(L.castOf(e.map((v,k)=>v*L.castGains(e)[k])),[3,-6.138],1e-3,'default box')
+})
+
 test('balance applies the gains in linear light to an sRGB texel; no gains leave the texel as it is',()=>{
   const t=[120,100,140]
   assert.equal(L.balance(t,null),t,'same object, no copy')

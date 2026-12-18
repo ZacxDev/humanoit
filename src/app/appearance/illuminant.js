@@ -37,11 +37,12 @@ export function castOf(e){
   return toLab(e.map(v=>gam(v*s))).slice(1)
 }
 
-// Ordinary light: the box (per-axis min..max) of the derivation photos'
-// estimates, read by this code on the eval's own photo pipeline; no margin.
-// Only the part of a photo's light outside it is a cast. The box comes from
-// those 10 photos only, never from a judged face.
-export const ORDINARY_LIGHT={a:[-Infinity,Infinity],b:[-Infinity,Infinity]}
+// Ordinary light: the box (per-axis min..max) of the 10 derivation photos'
+// estimates, read by this code on the page's own photo (bursche a* 1.20 ..
+// redelf 12.00; n_ascalon b* -6.14 .. redelf 24.58), rounded outward at the
+// 3rd decimal only. Only the part of a photo's light outside it is a cast.
+// No judged face was used.
+export const ORDINARY_LIGHT={a:[1.195,12.001],b:[-6.138,24.582]}
 
 // Per-channel linear gains taking the photo's light to the nearest ordinary
 // light (von Kries), or null when the light is ordinary (nothing changes).
