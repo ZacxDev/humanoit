@@ -3,8 +3,9 @@
 // the app uses (hair colour, skin hue floor). The eval harness keeps its own
 // copy (scripts/qa/match-eval/measures.js lab()) on purpose: the judge stays
 // independent of the code it judges. It is numerically identical.
-const lin=c=>(c/=255)<=.04045?c/12.92:((c+.055)/1.055)**2.4
-const gam=v=>255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)
+// sRGB level (0-255) to linear light (0-1), and back (unclamped).
+export const lin=c=>(c/=255)<=.04045?c/12.92:((c+.055)/1.055)**2.4
+export const gam=v=>255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)
 const W=[.95047,1,1.08883],E=216/24389,K=24389/27
 const f=t=>t>E?Math.cbrt(t):(K*t+16)/116
 const fi=t=>t**3>E?t**3:(116*t-16)/K

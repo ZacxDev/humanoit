@@ -12,6 +12,7 @@ import {lashSettings} from '../../portrait/head-properties.js'
 import {paintEye} from '../../portrait/eye-settings.js'
 import {clamp,confidence,location,middle,measure,patch,readAtlas,sample,transfer} from './transfer.js'
 import {applyAppearance,appearanceModes} from './apply.js'
+import {greyEdge,castOf,castGains,balance} from './illuminant.js'
 import {PHOTO_SUN,hex,baseTone,seedSkin,litTexels,litTone,hueFloor,fitOutcome,skinPasses,SKIN_PASSES} from './skin-tone.js'
 function eyeColor(data,toPixel){
   const colors=[]
@@ -69,7 +70,10 @@ async function fitColors(ctx,state,pair,data,step){
   let test
   try{
     const {uv,toPixel}=projection(ctx,pair,data,model)
-    const atlas=readAtlas(uv,data.photo),goal=measure(atlas)
+    // A light outside the ordinary is a cast, taken out of the photo's
+    // texels before any target is read from them (illuminant.js).
+    const light=greyEdge(data.photo),gains=castGains(light)
+    const atlas=readAtlas(uv,data.photo).map(c=>balance(c,gains)),goal=measure(atlas)
     // The photo's lit skin texels, chosen once; the render is read on the same.
     const hand=handMask(data.hands,toPixel)
     const lit=litTexels(atlas,i=>hand?.(uv.px[i],uv.py[i])?0:confidence(...location(i),atlas[i],goal.cheek))
@@ -92,7 +96,7 @@ async function fitColors(ctx,state,pair,data,step){
     const {improved,start,end}=fitOutcome(goal,initial,best,base.lipMap)
     await step('Checking appearance')
     return {state:improved?{...state,look:best.look}:state,info:{
-      changed:improved?1:0,start,end,scale:best.scale,goal,initial,measured:improved?best.measured:initial,
+      changed:improved?1:0,start,end,scale:best.scale,light:light&&{cast:castOf(light),gains},goal,initial,measured:improved?best.measured:initial,
       reason:improved?undefined:'Color fit did not improve.'}}
   }finally{test?.dispose()}
 }
