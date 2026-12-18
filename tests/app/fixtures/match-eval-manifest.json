@@ -1,5 +1,5 @@
 {
- "about": "Photo-match evaluation set (scripts/qa/match-eval). Images are NOT in git: download.mjs fetches each `download` (a Wikimedia Commons thumbnail, <=1024 px long side) to <dir>/<file>. `crop` is [x, y, w, h] as fractions of that image, applied in the page before the match. `expect` holds visual labels: region (face|upper|full|back|profile|skip), hairLength by the pipeline definition (short: ends <0.1 face heights below the chin; long: reaches the shoulders; null: hidden), freckles (none|some). `labels` mark occluders that make some photo targets unreliable (measures.js FLAG_MEASURES). Licence fields were read from the Commons API (extmetadata) on 2026-12-16 (the freckle rows added for the freckle detector on 2026-12-17).",
+ "about": "Photo-match evaluation set (scripts/qa/match-eval). Images are NOT in git: download.mjs fetches each `download` (a Wikimedia Commons thumbnail, <=1024 px long side) to <dir>/<file>. `crop` is [x, y, w, h] as fractions of that image, applied in the page before the match. `expect` holds visual labels: region (face|upper|full|back|profile|skip), hairLength by the pipeline definition (short: ends <0.1 face heights below the chin; long: reaches the shoulders; null: hidden), freckles (none|some). `labels` mark occluders that make some photo targets unreliable (measures.js FLAG_MEASURES). Licence fields were read from the Commons API (extmetadata) on 2026-12-16 (the freckle rows added for the freckle detector on 2026-12-17). `pose` (rows added 2026-12-17 for the pose measure, scripts/qa/match-eval/pose.js) names the arm pose a row tests: hips|crossed|raised1|raised2|chest|face|behind|walking|sitting|occluded|sides|outstretched.",
  "images": [
   {
    "key": "biden",
@@ -1556,6 +1556,695 @@
     "region": "profile",
     "hairLength": null
    }
+  },
+  {
+   "key": "p_hips1",
+   "file": "p_hips1.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2014_Women%27s_Rugby_World_Cup_-_France_21.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/2014_Women%27s_Rugby_World_Cup_-_France_21.jpg/960px-2014_Women%27s_Rugby_World_Cup_-_France_21.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/5/55/2014_Women%27s_Rugby_World_Cup_-_France_21.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Pierre-Yves Beaudouin",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "hands on hips, woman rugby player, full body, head turned three-quarter",
+   "labels": [],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "hips"
+  },
+  {
+   "key": "p_hips4",
+   "file": "p_hips4.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Alanna_Goldie_2014_Saint-Maur_WC_t120538.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Alanna_Goldie_2014_Saint-Maur_WC_t120538.jpg/960px-Alanna_Goldie_2014_Saint-Maur_WC_t120538.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/20/Alanna_Goldie_2014_Saint-Maur_WC_t120538.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Marie-Lan Nguyen",
+   "licence": "CC BY 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "restrictions": "personality",
+   "tests": "hands on hips, woman fencer in white kit, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "hips"
+  },
+  {
+   "key": "p_crossed1",
+   "file": "p_crossed1.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Anna_Burdov%C3%A1.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Anna_Burdov%C3%A1.jpg/960px-Anna_Burdov%C3%A1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/7f/Anna_Burdov%C3%A1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Gepardlady",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "arms crossed, woman in striped top, head to thighs, studio",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "crossed"
+  },
+  {
+   "key": "p_crossed2",
+   "file": "p_crossed2.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Akau_Jambo_Poundak.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Akau_Jambo_Poundak.jpg/960px-Akau_Jambo_Poundak.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/20/Akau_Jambo_Poundak.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Nma98",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "arms crossed, smiling man with glasses and locs, head to hips",
+   "labels": [
+    "glasses"
+   ],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "crossed"
+  },
+  {
+   "key": "p_crossed3",
+   "file": "p_crossed3.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Actor_Martin_M%C3%BCller.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Actor_Martin_M%C3%BCller.jpg/960px-Actor_Martin_M%C3%BCller.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Actor_Martin_M%C3%BCller.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Marlene Landu",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "arms crossed, older man in shirt, slight three-quarter, head to hips",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "crossed"
+  },
+  {
+   "key": "p_crossed4",
+   "file": "p_crossed4.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Bontle_Lulu_Lesiapeto.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Bontle_Lulu_Lesiapeto.jpg/960px-Bontle_Lulu_Lesiapeto.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/4/49/Bontle_Lulu_Lesiapeto.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Bontle Lulu Lesiapeto",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "arms crossed low, woman in white shirt, black and white, head to hips",
+   "labels": [
+    "monochrome"
+   ],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "crossed"
+  },
+  {
+   "key": "p_raised1a",
+   "file": "p_raised1a.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2022-08-21_European_Championships_2022_%E2%80%93_Women%27s_100_Metres_Hurdles_by_Sandro_Halank%E2%80%93023.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/2022-08-21_European_Championships_2022_%E2%80%93_Women%27s_100_Metres_Hurdles_by_Sandro_Halank%E2%80%93023.jpg/960px-2022-08-21_European_Championships_2022_%E2%80%93_Women%27s_100_Metres_Hurdles_by_Sandro_Halank%E2%80%93023.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/0/0d/2022-08-21_European_Championships_2022_%E2%80%93_Women%27s_100_Metres_Hurdles_by_Sandro_Halank%E2%80%93023.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Sandro Halank, Wikimedia Commons",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "one arm raised waving, woman athlete; other arm out of frame; cropped at chest/waist",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "raised1"
+  },
+  {
+   "key": "p_raised1b",
+   "file": "p_raised1b.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Pippo_Franco_2013.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Pippo_Franco_2013.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Pippo_Franco_2013.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "SinixLab from Roma, Italia",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "restrictions": "",
+   "tests": "one arm raised overhead, man in blazer holding microphone in other hand, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "raised1"
+  },
+  {
+   "key": "p_raised2c",
+   "file": "p_raised2c.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Madsen_(5).JPG",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Madsen_%285%29.JPG/960px-Madsen_%285%29.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/f/f4/Madsen_%285%29.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Die Bildermacherei (Kerstin Tietje)",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "restrictions": "personality",
+   "tests": "one fist raised overhead, male singer with microphone at mouth, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "raised1"
+  },
+  {
+   "key": "p_full5",
+   "file": "p_full5.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Abhay_Kumar_Pati.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Abhay_Kumar_Pati.jpg/960px-Abhay_Kumar_Pati.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/8/85/Abhay_Kumar_Pati.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Abhay Kuamr Pati",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "one arm raised holding up a small object, man in suit, full body, face fairly small",
+   "labels": [],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "raised1"
+  },
+  {
+   "key": "p_raised2a",
+   "file": "p_raised2a.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2022-08-19_European_Championships_2022_%E2%80%93_Men%27s_200_Metres_by_Sandro_Halank%E2%80%93011.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/2022-08-19_European_Championships_2022_%E2%80%93_Men%27s_200_Metres_by_Sandro_Halank%E2%80%93011.jpg/960px-2022-08-19_European_Championships_2022_%E2%80%93_Men%27s_200_Metres_by_Sandro_Halank%E2%80%93011.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/c/cc/2022-08-19_European_Championships_2022_%E2%80%93_Men%27s_200_Metres_by_Sandro_Halank%E2%80%93011.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Sandro Halank, Wikimedia Commons",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "both arms raised pointing up, male sprinter, face tilted upward, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "raised2"
+  },
+  {
+   "key": "p_raised2b",
+   "file": "p_raised2b.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:%27Deep_Steel%27_soldier_recounts_Boston_Marathon_experience_130415-A-AU369-524.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/%27Deep_Steel%27_soldier_recounts_Boston_Marathon_experience_130415-A-AU369-524.jpg/960px-%27Deep_Steel%27_soldier_recounts_Boston_Marathon_experience_130415-A-AU369-524.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/6/65/%27Deep_Steel%27_soldier_recounts_Boston_Marathon_experience_130415-A-AU369-524.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Spc. Nathan Goodall",
+   "licence": "Public domain",
+   "licenceUrl": null,
+   "restrictions": "",
+   "tests": "both fists raised, male marathon runner, spectators behind, head to knees",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "raised2"
+  },
+  {
+   "key": "p_behind3",
+   "file": "p_behind3.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:MarieF_3139.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/MarieF_3139.jpg/960px-MarieF_3139.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/5/59/MarieF_3139.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "DAUGHTERS OF THE GODDESS",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "",
+   "tests": "both arms raised, hands behind head, woman in dark dress, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "raised2"
+  },
+  {
+   "key": "p_sides3",
+   "file": "p_sides3.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:A_Young_Woman_in_Oshiwambo_Attire_Ohangwena_Namibia.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/A_Young_Woman_in_Oshiwambo_Attire_Ohangwena_Namibia.jpg/960px-A_Young_Woman_in_Oshiwambo_Attire_Ohangwena_Namibia.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/4/46/A_Young_Woman_in_Oshiwambo_Attire_Ohangwena_Namibia.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Nhinda",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "both arms raised steadying a load on her head, woman in traditional attire, full body",
+   "labels": [
+    "sunglasses",
+    "headwear"
+   ],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "raised2"
+  },
+  {
+   "key": "p_chest1",
+   "file": "p_chest1.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Deepika_Padukone_SLAMtheTour_20Sep2014_(312)_(15330224755)_(cropped).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Deepika_Padukone_SLAMtheTour_20Sep2014_%28312%29_%2815330224755%29_%28cropped%29.jpg/960px-Deepika_Padukone_SLAMtheTour_20Sep2014_%28312%29_%2815330224755%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/b/ba/Deepika_Padukone_SLAMtheTour_20Sep2014_%28312%29_%2815330224755%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Laura Lee Dooley from Arlington, VA, USA",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "",
+   "tests": "hand on chest, woman singer holding microphone, three-quarter face, head to waist",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "chest"
+  },
+  {
+   "key": "p_chest3",
+   "file": "p_chest3.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Charlotte_Morel_9.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Charlotte_Morel_9.jpg/960px-Charlotte_Morel_9.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Charlotte_Morel_9.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Martinp1",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "restrictions": "",
+   "tests": "hand on chest/collar, woman in white jacket holding garment, three-quarter face, head to waist",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "chest"
+  },
+  {
+   "key": "p_face1",
+   "file": "p_face1.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Borrin_Kamguia.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Borrin_Kamguia.jpg/960px-Borrin_Kamguia.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/9/95/Borrin_Kamguia.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Borrin kamguia",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "hand on chin, other arm across body, man with glasses, head to waist",
+   "labels": [
+    "glasses",
+    "handOnFace"
+   ],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "face"
+  },
+  {
+   "key": "p_face4",
+   "file": "p_face4.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Dr._James_Waller_.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Dr._James_Waller_.jpg/960px-Dr._James_Waller_.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/71/Dr._James_Waller_.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "CathleenJKlem",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "hand on chin, man seated at a table (table occludes lower body), head to waist",
+   "labels": [
+    "handOnFace"
+   ],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "face"
+  },
+  {
+   "key": "p_face6",
+   "file": "p_face6.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:A.fedorska.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/A.fedorska.jpg/960px-A.fedorska.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/7f/A.fedorska.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Mottke",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "hand on chin, woman in dark jacket, head to waist",
+   "labels": [
+    "handOnFace"
+   ],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "face"
+  },
+  {
+   "key": "p_behind1",
+   "file": "p_behind1.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Ali_Esbati_1.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Ali_Esbati_1.jpg/960px-Ali_Esbati_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/9/91/Ali_Esbati_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Gabriel Liljevall",
+   "licence": "CC BY 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "restrictions": "",
+   "tests": "both arms behind back, bearded man in blue shirt, head to thighs",
+   "labels": [
+    "beard"
+   ],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "behind"
+  },
+  {
+   "key": "p_behind6",
+   "file": "p_behind6.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:220530-D-XI929-1003_(52111394320).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/220530-D-XI929-1003_%2852111394320%29.jpg/960px-220530-D-XI929-1003_%2852111394320%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/e/e1/220530-D-XI929-1003_%2852111394320%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "U.S. Secretary of Defense",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "",
+   "tests": "hands behind back (parade rest), US airman in beret, full body",
+   "labels": [
+    "headwear"
+   ],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "behind"
+  },
+  {
+   "key": "p_walk1",
+   "file": "p_walk1.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Woman_walking_on_the_street_in_an_affirmative_way_(50138781716).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Woman_walking_on_the_street_in_an_affirmative_way_%2850138781716%29.jpg/960px-Woman_walking_on_the_street_in_an_affirmative_way_%2850138781716%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/c/c5/Woman_walking_on_the_street_in_an_affirmative_way_%2850138781716%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Pedro Ribeiro Simões from Lisboa, Portugal",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "personality",
+   "tests": "walking toward camera mid-stride, woman in long dress, black and white, full body",
+   "labels": [
+    "monochrome"
+   ],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "walking"
+  },
+  {
+   "key": "p_walk21",
+   "file": "p_walk21.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Keeping_Fit_and_Connected_(6635665267)_(cropped_2).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Keeping_Fit_and_Connected_%286635665267%29_%28cropped_2%29.jpg/500px-Keeping_Fit_and_Connected_%286635665267%29_%28cropped_2%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Keeping_Fit_and_Connected_%286635665267%29_%28cropped_2%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Alex Proimos",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "",
+   "tests": "walking toward camera mid-stride, woman in sportswear looking at phone, full body",
+   "labels": [
+    "sunglasses"
+   ],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "walking"
+  },
+  {
+   "key": "p_sides11",
+   "file": "p_sides11.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2015-11-15_11-00-48_trial-des-ducs.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/2015-11-15_11-00-48_trial-des-ducs.jpg/960px-2015-11-15_11-00-48_trial-des-ducs.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/0/05/2015-11-15_11-00-48_trial-des-ducs.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Thomas Bresson",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "running toward camera mid-stride, man in race bib, arms swinging, others small in background, full body",
+   "labels": [],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "walking"
+  },
+  {
+   "key": "p_sit3",
+   "file": "p_sit3.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:A_tourist_woman_portrait_(34873116772).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/A_tourist_woman_portrait_%2834873116772%29.jpg/960px-A_tourist_woman_portrait_%2834873116772%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/c/c3/A_tourist_woman_portrait_%2834873116772%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Pedro Ribeiro Simões from Lisboa, Portugal",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "personality",
+   "tests": "sitting on a stone bench, woman, hands in lap; lower legs cropped (ankles out of frame)",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "sitting"
+  },
+  {
+   "key": "p_sit4",
+   "file": "p_sit4.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Jessica_Pereira.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Jessica_Pereira.jpg/960px-Jessica_Pereira.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/e/e4/Jessica_Pereira.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Jose Sibaja",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "sitting on a park railing/bench, woman in boots, full body, slight three-quarter",
+   "labels": [],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "sitting"
+  },
+  {
+   "key": "p_sit7",
+   "file": "p_sit7.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Andr%C3%A9_Oliveira.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/df/Andr%C3%A9_Oliveira.jpg/960px-Andr%C3%A9_Oliveira.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/df/Andr%C3%A9_Oliveira.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Andre.oliveira.oficial",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "sitting on a chair, young man in black, hands on knees, full body",
+   "labels": [],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "sitting"
+  },
+  {
+   "key": "p_sit9",
+   "file": "p_sit9.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Alja_Horvat.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Alja_Horvat.jpg/960px-Alja_Horvat.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Alja_Horvat.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "58f20",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "sitting on a chair with legs crossed, hand at chin, woman, full body",
+   "labels": [
+    "handOnFace"
+   ],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "sitting"
+  },
+  {
+   "key": "p_behind2",
+   "file": "p_behind2.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Sigrid_@_Fonda_Theatre_04_04_2022_(52301812440).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Sigrid_%40_Fonda_Theatre_04_04_2022_%2852301812440%29.jpg/960px-Sigrid_%40_Fonda_Theatre_04_04_2022_%2852301812440%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/23/Sigrid_%40_Fonda_Theatre_04_04_2022_%2852301812440%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Justin Higuchi",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "",
+   "tests": "one arm hidden behind back, other holding microphone, woman singer, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "occluded"
+  },
+  {
+   "key": "p_full1",
+   "file": "p_full1.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2025_01_26_Sundance_Film_Festival-8_Full.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/2025_01_26_Sundance_Film_Festival-8_Full.jpg/960px-2025_01_26_Sundance_Film_Festival-8_Full.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/e/ef/2025_01_26_Sundance_Film_Festival-8_Full.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Everwest",
+   "licence": "CC BY 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
+   "restrictions": "personality",
+   "tests": "both hands in trouser pockets (hands occluded), man, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "occluded"
+  },
+  {
+   "key": "p_full2",
+   "file": "p_full2.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Abubakr_Ali_at_TIFF_2026.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Abubakr_Ali_at_TIFF_2026.jpg/960px-Abubakr_Ali_at_TIFF_2026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/d8/Abubakr_Ali_at_TIFF_2026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Gabriel Hutchinson",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "personality",
+   "tests": "one hand in pocket, other arm at side, young man, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "occluded"
+  },
+  {
+   "key": "p_full4",
+   "file": "p_full4.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:BelmondLaurentCarraset.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/BelmondLaurentCarraset.jpg/960px-BelmondLaurentCarraset.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/d/d1/BelmondLaurentCarraset.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Alexander Tejada",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "one hand in pocket, other resting on chair back, man in suit, ankles cropped",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "occluded"
+  },
+  {
+   "key": "p_sides4",
+   "file": "p_sides4.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:16.05.19-Flora_P%C3%A9rez_(cropped).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/16.05.19-Flora_P%C3%A9rez_%28cropped%29.jpg/960px-16.05.19-Flora_P%C3%A9rez_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/7/78/16.05.19-Flora_P%C3%A9rez_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Junta de Andalucía",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "restrictions": "",
+   "tests": "arms at sides, woman in cream blazer, three-quarter face, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "sides"
+  },
+  {
+   "key": "p_sides12",
+   "file": "p_sides12.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Marion_Barbeau_at_Berlinale_2026-1.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/Marion_Barbeau_at_Berlinale_2026-1.jpg/960px-Marion_Barbeau_at_Berlinale_2026-1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/6/62/Marion_Barbeau_at_Berlinale_2026-1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Elena Ternovaja",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "restrictions": "",
+   "tests": "arms at sides, woman in cardigan, head to hips",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "sides"
+  },
+  {
+   "key": "p_sides8",
+   "file": "p_sides8.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Anitah_Fabiola.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/19/Anitah_Fabiola.jpg/960px-Anitah_Fabiola.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/1/19/Anitah_Fabiola.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Ssemmanda will",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "restrictions": "",
+   "tests": "standing, arms down with hands clasped in front, woman in gown, full body",
+   "labels": [],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "sides"
+  },
+  {
+   "key": "p_sides9",
+   "file": "p_sides9.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Amanda_Seyfried_at_Berlinale_2026.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Amanda_Seyfried_at_Berlinale_2026.jpg/960px-Amanda_Seyfried_at_Berlinale_2026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Amanda_Seyfried_at_Berlinale_2026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Elena Ternovaja",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "restrictions": "",
+   "tests": "standing, arms down with hands clasped in front, woman in black dress, head to thighs",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "sides"
+  },
+  {
+   "key": "p_raised1c",
+   "file": "p_raised1c.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Mathieu_INSA.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Mathieu_INSA.jpg/960px-Mathieu_INSA.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/0/0c/Mathieu_INSA.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Kazazuch",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "arms outstretched to sides, man in hat looking up, head to thighs",
+   "labels": [
+    "headwear"
+   ],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "outstretched"
+  },
+  {
+   "key": "p_point1",
+   "file": "p_point1.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Jo-dee-messina-2016_(cropped).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Jo-dee-messina-2016_%28cropped%29.jpg/500px-Jo-dee-messina-2016_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Jo-dee-messina-2016_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "JIS0130",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "restrictions": "",
+   "tests": "one arm outstretched pointing toward camera, woman holding microphone, head to waist",
+   "labels": [],
+   "expect": {
+    "region": "upper"
+   },
+   "pose": "outstretched"
+  },
+  {
+   "key": "p_point3",
+   "file": "p_point3.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Francina_Agosto_2017_(N3A8434)_(37526937770).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/21/Francina_Agosto_2017_%28N3A8434%29_%2837526937770%29.jpg/960px-Francina_Agosto_2017_%28N3A8434%29_%2837526937770%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "original": "https://upload.wikimedia.org/wikipedia/commons/2/21/Francina_Agosto_2017_%28N3A8434%29_%2837526937770%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+   "author": "Jorge Mejía peralta",
+   "licence": "CC BY 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "restrictions": "",
+   "tests": "one arm outstretched pointing, dancer, three-quarter face, full body",
+   "labels": [],
+   "expect": {
+    "region": "full"
+   },
+   "pose": "outstretched"
   }
  ]
 }
