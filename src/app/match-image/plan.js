@@ -40,8 +40,12 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
   const {regions,view,face,closeUp,hairView}=classified
   const steps=[],allowed=new Set(),denied=new Set(hairPaths),notes=[]
   const applied=Object.keys(regions).filter(k=>regions[k].status==='apply')
-  for(const k of Object.keys(regions))if(regions[k].status==='skipped')notes.push(names[k]+' skipped (low confidence)')
+  // Arms fitted one by one (classify.js partialArms) are not 'skipped';
+  // only with a torso to fit them against, and on the Epic rig (named joints).
+  const partial=engine==='epic'&&regions.torso?.status==='apply'?classified.arms:null
+  for(const k of Object.keys(regions))if(regions[k].status==='skipped'&&!(k==='arms'&&partial))notes.push(names[k]+' skipped (low confidence)')
   const visibleJoints=new Set(applied.flatMap(k=>regionKeys[k]))
+  for(const keys of Object.values(partial??{}))for(const k of keys)visibleJoints.add(k)
   const has=k=>applied.includes(k)
   let identityLocked=false
   // A head-and-shoulders photo has no torso length but still shows the arms.
@@ -54,6 +58,14 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
       steps.push({region:'body',face:false,angle:view.angle,scope:body?'both':'pose'})
       const joints=regionJoints[engine==='epic'?'epic':'momentum']
       for(const k of applied)for(const j of joints[k])allowed.add('angles.'+j)
+      // A partly visible arm: the upper arm with its elbow, the forearm and
+      // wrist turn with its wrist. The hidden arm stays as it was.
+      for(const [side,keys] of Object.entries(partial??{})){
+        allowed.add('angles.upperarm_'+side)
+        if(keys.length>1)allowed.add('angles.lowerarm_'+side).add('angles.hand_'+side)
+      }
+      if(partial)notes.push('Arms partly visible · fitted '+Object.entries(partial).map(([side,keys])=>
+        (side==='l'?'left ':'right ')+(keys.length>1?'arm':'upper arm')).join(' and '))
       // A standard stance replaces every limb at once.
       if(['torso','arms','legs'].every(has))allowed.add('pose')
       if(body)for(const p of ['targets','fitTargets','detail'])allowed.add(p)
