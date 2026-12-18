@@ -68,8 +68,11 @@ async function renderPose(ctx,body,ratio){
 
 // poseOnly: skip the face-scope fits (face shape, appearance, mouth,
 // hairstyle) to measure the body and head steps quickly. The body step runs
-// FIRST and nothing after it writes a limb angle, so limb measures equal a
-// full run's (checked on rows in both modes); head pitch may differ.
+// first and no later step may write a limb angle (plan.js paths), but the
+// render still differs (face shape, look, hair), so the detector's read of it
+// moves. Measured on 4 rows in both modes: identical on the 2 with no face
+// steps (p_hips1, p_walk21); on the 2 close-ups the arm mean moved +2.3° and
+// +3.8° (obama, p_crossed3). Compare pose-only runs with pose-only runs.
 export async function evaluate({bytes,type,crop,view,poseOnly=false}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
