@@ -12,7 +12,7 @@ import {lashSettings} from '../../portrait/head-properties.js'
 import {paintEye} from '../../portrait/eye-settings.js'
 import {clamp,confidence,location,middle,measure,patch,readAtlas,sample,transfer} from './transfer.js'
 import {applyAppearance,appearanceModes} from './apply.js'
-import {PHOTO_SUN,hex,refineSkin,baseTone,litTexels,litTone,hueFloor} from './skin-tone.js'
+import {PHOTO_SUN,hex,baseTone,litTexels,litTone,hueFloor,skinLoss,skinPasses,SKIN_PASSES} from './skin-tone.js'
 function eyeColor(data,toPixel){
   const colors=[]
   for(const id of [468,473]){
@@ -64,18 +64,6 @@ function estimate(look,atlas,goal,data,toPixel){
   result.creatorMakeup=make
   return result
 }
-// lit: the face-wide lit skin (skin-tone.js litTone), weighted as the
-// heaviest zone; skipped when either side has no reading.
-const weights={cheek:3,chin:1.8,jaw:1,lip:2,under:1,bridge:.5,lit:3}
-function loss(goal,m,keepLips){
-  let error=0,total=0
-  for(const [k,w] of Object.entries(weights)){
-    if(keepLips&&k==='lip'||!goal[k]||!m[k])continue
-    for(let i=0;i<3;i++)error+=w*Math.abs(goal[k][i]-m[k][i])
-    total+=3*w
-  }
-  return error/total
-}
 async function fitColors(ctx,state,pair,data,step){
   const model=ctx.fitIdentity(false,state)
   let test
@@ -99,14 +87,10 @@ async function fitColors(ctx,state,pair,data,step){
     const initial=read({...base,shade:'studio'})
     if(initial.cheek.every(v=>v<12)||initial.chin.every(v=>v<12))
       throw Error('Unable to measure the skin. Check Studio lighting and textures.')
-    const start=loss(goal,initial,base.lipMap)
-    let best={error:Infinity}
-    for(let pass=0;pass<5;pass++){
-      await step((base.lipMap?'Matching skin · ':'Matching skin and lips · ')+(pass+1)+' / 5')
-      const measured=read(look),error=loss(goal,measured,base.lipMap)
-      if(error<best.error)best={look,measured,error}
-      look=refineSkin(best.look,goal,best.measured,pass<2?1:.55)
-    }
+    const best=await skinPasses(goal,read,look,base.lipMap,pass=>
+      step((base.lipMap?'Matching skin · ':'Matching skin and lips · ')+(pass+1)+' / '+SKIN_PASSES))
+    // The unmatched look is judged against the same reach as the passes.
+    const start=skinLoss(goal,initial,base.lipMap,best.scale)
     await step('Checking appearance')
     const improved=best.error<start
     return {state:improved?{...state,look:best.look}:state,info:{

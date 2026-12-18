@@ -5,8 +5,22 @@ import {clamp} from './transfer.js'
 // out. Zone colours are sRGB medians from measure() in transfer.js.
 export const hex=rgb=>'#'+rgb.map(x=>Math.round(clamp(x,0,255)).toString(16).padStart(2,'0')).join('')
 export const avg=(a,b,t=.5)=>a.map((n,i)=>n*(1-t)+b[i]*t)
-export const adjusted=(color,goal,current,gain)=>hex(goal.map((v,i)=>
-  parseInt(color.slice(i*2+1,i*2+3),16)+clamp((v-current[i])*gain,-48,48)))
+// A control channel stops at 255. A very fair photo asks for more red than
+// the material gives at #ff (control pinned, render red still short), and a
+// loop correcting each channel on its own then keeps raising green and blue:
+// the render goes lighter and yellow (hue 70° for a 51° photo). So once a
+// channel is pinned with its render short, the most it renders is what it
+// renders now, and all three targets are scaled down together to that,
+// keeping the photo's channel ratios (its hue) at a lower lightness. Only a
+// measured pin counts (no response model). A channel at 0 is not handled.
+export function reachScale(color,goal,current){
+  let scale=1
+  for(let i=0;i<3;i++)
+    if(parseInt(color.slice(i*2+1,i*2+3),16)>=255&&goal[i]>current[i])scale=Math.min(scale,current[i]/goal[i])
+  return scale
+}
+export const adjusted=(color,goal,current,gain,scale=reachScale(color,goal,current))=>hex(goal.map((v,i)=>
+  parseInt(color.slice(i*2+1,i*2+3),16)+clamp((v*scale-current[i])*gain,-48,48)))
 
 // Sun pigment (forehead, cheekbones, shoulders) for a photo fit. The light
 // is not fitted with skin colour, so a cheek darker than the chin in the
@@ -99,11 +113,60 @@ export function hueFloor(rgb,floor=SKIN_HUE_FLOOR){
   return fromLab([L,C*Math.cos(t),C*Math.sin(t)])
 }
 
-export function refineSkin(look,goal,m,gain){
+// The base-tone pair the loop matches: the face-wide lit skin when both sides
+// have it, else the lit zones chosen on the photo.
+export function tonePair(goal,m){
+  if(goal.lit&&m.lit)return [goal.lit,m.lit]
+  const keys=litZones(goal,m)
+  return [baseTone({...goal,lit:null},keys),baseTone({...m,lit:null},keys)]
+}
+
+// Error of a measured render against the photo, the photo zones scaled by
+// the loop's reach (skin zones by scale.skin, the lip by scale.lip; see
+// reachScale). lit: the face-wide lit skin (litTone), weighted as the
+// heaviest zone; skipped when either side has no reading.
+export const LOSS_WEIGHTS={cheek:3,chin:1.8,jaw:1,lip:2,under:1,bridge:.5,lit:3}
+export function skinLoss(goal,m,keepLips,scale={skin:1,lip:1}){
+  let error=0,total=0
+  for(const [k,w] of Object.entries(LOSS_WEIGHTS)){
+    if(keepLips&&k==='lip'||!goal[k]||!m[k])continue
+    const s=k==='lip'?scale.lip:scale.skin
+    for(let i=0;i<3;i++)error+=w*Math.abs(goal[k][i]*s-m[k][i])
+    total+=3*w
+  }
+  return error/total
+}
+
+export function refineSkin(look,goal,m,gain,scale){
   const set=(v,delta)=>Math.round(clamp(v+gain*delta,0,100))
-  const keys=litZones(goal,m),both=goal.lit&&m.lit
-  return {...look,skin:adjusted(look.skin,both?goal.lit:baseTone({...goal,lit:null},keys),both?m.lit:baseTone({...m,lit:null},keys),.96*gain),
+  return {...look,skin:adjusted(look.skin,...tonePair(goal,m),.96*gain,scale?.skin),
     skinFlush:set(look.skinFlush,((m.cheek[1]-m.cheek[0])-(goal.cheek[1]-goal.cheek[0]))*1.35),
     skinEye:set(look.skinEye,((m.under[1]-m.cheek[1])-(goal.under[1]-goal.cheek[1]))*2),
-    ...(look.lipMap?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain)})}
+    ...(look.lipMap?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain,scale?.lip)})}
+}
+
+// The closed loop: SKIN_PASSES renders (read(look) -> measured zones), each
+// refining the best pass so far. The reach is the tightest any pass has
+// measured (a pin is a property of the material, not of one pass), and every
+// comparison uses it, the best so far included: judged against the full
+// target, a pass that keeps the photo's hue with red pinned loses to the one
+// that matched green and blue and went yellow; judged against each pass's
+// own reach, a best pass whose control is not pinned is judged against the
+// full target again and the loop ends yellow as well. Returns the best pass
+// and the reach.
+export const SKIN_PASSES=5
+export async function skinPasses(goal,read,look,keepLips,step=async()=>{}){
+  const scale={skin:1,lip:1}
+  let best=null
+  for(let pass=0;pass<SKIN_PASSES;pass++){
+    await step(pass)
+    const measured=read(look)
+    scale.skin=Math.min(scale.skin,reachScale(look.skin,...tonePair(goal,measured)))
+    if(!keepLips)scale.lip=Math.min(scale.lip,reachScale(look.lipColor,goal.lip,measured.lip))
+    const error=skinLoss(goal,measured,keepLips,scale)
+    if(best)best.error=skinLoss(goal,best.measured,keepLips,scale)
+    if(!best||error<best.error)best={look,measured,error}
+    look=refineSkin(best.look,goal,best.measured,pass<2?1:.55,scale)
+  }
+  return {...best,scale}
 }

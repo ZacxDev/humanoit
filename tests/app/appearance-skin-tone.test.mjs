@@ -136,3 +136,88 @@ test('skin hue floor: a magenta-cast target is rotated up to 19.8° keeping L* a
   assert.deepEqual(tone.hueFloor([200,150,120]),[200,150,120])
   assert.deepEqual(tone.hueFloor([120,120,120]),[120,120,120],'grey has no hue to move')
 })
+
+// Red-channel clip. A very fair photo asks for more red than the material
+// renders with the skin control at #ff; correcting each channel on its own,
+// the loop then matched green and blue and the render went light and yellow.
+// Expected values below are hand-computed or from an independent scratch model
+// of the loop (Python), never from this code.
+const clipGoal=[231,186,163]
+
+test('reach: a channel pinned at 255 with its render short scales the target to what it renders; else 1',()=>{
+  const reachScale=(...a)=>tone.reachScale?.(...a)
+  // 218/231
+  assert.equal(+reachScale('#ffe0c0',clipGoal,[218,185,162]).toFixed(5),.94372)
+  assert.equal(reachScale('#fee0c0',clipGoal,[218,185,162]),1,'254 is not pinned')
+  assert.equal(reachScale('#ffe0c0',[210,186,163],[218,185,162]),1,'pinned, but the render already reaches the target')
+  assert.equal(reachScale('#ff8080',[0,120,100],[0,110,90]),1,'pinned with nothing asked or rendered: no 0/0')
+  // Two pinned channels: red reaches 200/240 = .8333, green 225/250 = .9: the tighter wins.
+  assert.equal(+reachScale('#ffff80',[240,250,100],[200,225,90]).toFixed(5),.83333)
+})
+
+test('a pinned red channel lowers green and blue with it instead of raising them (the hue holds)',()=>{
+  // Scaled target [218, 175.53, 153.83]; G 224 + .96(175.53-185) = 214.9, B 192 + .96(153.83-162) = 184.2.
+  // Per channel (before): G 224 + .96 = 225, B 193 -> #ffe1c1.
+  const g={...resting,lit:clipGoal},m={...resting,lit:[218,185,162]}
+  assert.equal(refineSkin({...look,skin:'#ffe0c0'},g,m,1).skin,'#ffd7b8')
+})
+
+test('the loss judges a render against the reachable target: with red pinned, the hue-kept render beats the yellow one',()=>{
+  const z=c=>({cheek:c,chin:c,jaw:c,under:c,bridge:c,lit:c})
+  const g=z(clipGoal),yellow=z([218,185,162]),kept=z([218,175,154]),s={skin:218/231,lip:1}
+  // Hand-computed: yellow |175.53-185|+|153.83-162| = 17.64 / 3 = 5.880; kept .5325+.1732 = .706 / 3 = .235.
+  assert.equal(+tone.skinLoss(g,yellow,true,s).toFixed(3),5.880)
+  assert.equal(+tone.skinLoss(g,kept,true,s).toFixed(3),.235)
+  // Against the full target (no pin) the yellow render wins: 15/3 = 5 vs 33/3 = 11.
+  assert.equal(tone.skinLoss(g,yellow,true),5)
+  assert.equal(tone.skinLoss(g,kept,true),11)
+  // The lip zone uses the lip's own reach: lit exact, lip [240,110,100] vs [200,100,90] at 200/240:
+  // 2(0 + 8.333 + 6.667) / (9 + 6) = 2.0; at the skin's reach (1): 2(40+10+10)/15 = 8.
+  const lg={lit:[150,120,100],lip:[240,110,100]},lm={lit:[150,120,100],lip:[200,100,90]}
+  assert.equal(+tone.skinLoss(lg,lm,false,{skin:1,lip:200/240}).toFixed(6),2)
+})
+
+// Stand-in studio render: every zone is the control's colour, except that red
+// renders no higher than 218 (the material's ceiling for this photo).
+const ceiling=(top,key='skin')=>look=>{
+  const c=[1,3,5].map(i=>parseInt(look[key].slice(i,i+2),16)),r=[Math.min(c[0],top),c[1],c[2]]
+  return key==='skin'?{cheek:r,chin:r,jaw:r,under:r,bridge:r,lit:r}:r
+}
+
+test('the loop on a red ceiling ends on the photo hue, not yellow: the pin found in one pass rescores the best so far',async()=>{
+  const g={cheek:clipGoal,chin:clipGoal,jaw:clipGoal,under:clipGoal,bridge:clipGoal,lit:clipGoal}
+  const best=await tone.skinPasses(g,ceiling(218),{...look,lipMap:true,skin:'#e7bbaa'},true)
+  // Scratch model: per-channel loop ends on #f3baa3 (render 218/186/163, G/R .853 vs the photo's .805);
+  // with the reach it latches 218/231 at pass 3 and ends on #f3b29c (render 218/178/156, G/R .817).
+  assert.equal(best.look.skin,'#f3b29c')
+  assert.deepEqual(best.measured.lit,[218,178,156])
+  assert.equal(+best.scale.skin.toFixed(5),.94372)
+  assert.equal(best.scale.lip,1)
+})
+
+test('the loop latches a pinned lip on the lip, not on the skin, and refines the lip from it',async()=>{
+  // Skin renders exactly (no pin); lip red renders no higher than 200 for a [240,110,100] photo lip.
+  const skin=ceiling(255),lip=ceiling(200,'lipColor')
+  const read=l=>({...skin(l),lip:lip(l)})
+  const g={cheek:clipGoal,chin:clipGoal,jaw:clipGoal,under:clipGoal,bridge:clipGoal,lit:clipGoal,lip:[240,110,100]}
+  const best=await tone.skinPasses(g,read,{...look,skin:'#e7bac3',lipColor:'#966e64'},false)
+  // Scratch model: lip reach 200/240; the best lip (#f6, not itself pinned) is refined with the
+  // loop's reach to #f65f56 (render 200/95/86); with its own (none) it stays #f66e64.
+  assert.equal(+best.scale.lip.toFixed(5),.83333)
+  assert.equal(best.scale.skin,1)
+  assert.equal(best.look.lipColor,'#f65f56')
+  assert.deepEqual(best.measured.lip,[200,95,86])
+})
+
+test('a pin found after the best pass rescores that pass: the returned error is at the returned reach',async()=>{
+  // Red renders at .85 of the control (216.75 at #ff); start #c8b4a0. Scratch model: with the best
+  // rescored the loop ends on #ffb19b (render 217/177/155, error 1.38384 at 217/231); with the
+  // stale error kept it ends on #fdb19b, error 2.05051.
+  const read=l=>{const c=[1,3,5].map(i=>parseInt(l.skin.slice(i,i+2),16)),r=[Math.round(c[0]*.85),c[1],c[2]]
+    return {cheek:r,chin:r,jaw:r,under:r,bridge:r,lit:r}}
+  const g={cheek:clipGoal,chin:clipGoal,jaw:clipGoal,under:clipGoal,bridge:clipGoal,lit:clipGoal}
+  const best=await tone.skinPasses(g,read,{...look,lipMap:true,skin:'#c8b4a0'},true)
+  assert.equal(best.look.skin,'#ffb19b')
+  assert.equal(+best.scale.skin.toFixed(5),.93939)
+  assert.equal(+best.error.toFixed(5),1.38384)
+})
