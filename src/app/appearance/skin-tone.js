@@ -28,12 +28,68 @@ export function litZones(goal,measured=goal){
   return ranked.length>=3?ranked.slice(1,3):ranked.slice(0,2)
 }
 // Zone keys are chosen on the photo (goal) and read the same on the render.
-export const baseTone=(zones,keys=litZones(zones))=>avg(zones[keys[0]],zones[keys.at(-1)],keys.length>1?.5:0)
+// With a face-wide lit-skin reading on both sides (zones.lit), that wins.
+export const baseTone=(zones,keys=litZones(zones))=>zones.lit??avg(zones[keys[0]],zones[keys.at(-1)],keys.length>1?.5:0)
+
+// Face-wide lit skin. Two zones match, but the rest of the face follows the
+// studio light, not the photo's: seen through the photo's own camera (the
+// studio probe already uses it; its image read by the eval's reader agrees
+// with the eval render within 0.2 L* on 7 of 8 faces) the skin away from the
+// matched zones rendered darker than the photo on 21 of 22 faces. So the base
+// tone is matched on the skin of the whole face instead: atlas texels whose
+// skin confidence (transfer.js confidence(): no rim, eyes, mouth, nostrils or
+// hair-coloured texels) is at least LIT_CONFIDENCE, the brightest LIT_FRACTION
+// of them by PHOTO luma (the rest is shadow, a hand, a beard), and the render
+// is read on exactly the same texels. The two constants were chosen on the
+// derivation photos only (the freckle study, n=10 with a skin fit), by a rule
+// written before any judged face was predicted: the pair predicting the lowest
+// median skin error with the median render-minus-photo lightness within ±1
+// L*, over confidence .3/.5/.7 and fraction .2/.3/.5/.7/1.
+export const LIT_CONFIDENCE=.3,LIT_FRACTION=.7,LIT_MIN=24
+export function litTexels(photo,weight){
+  const ids=[]
+  for(let i=0;i<photo.length;i++)if(photo[i]&&weight(i)>=LIT_CONFIDENCE)ids.push(i)
+  ids.sort((a,b)=>luma(photo[b])-luma(photo[a]))
+  const keep=ids.slice(0,Math.ceil(ids.length*LIT_FRACTION))
+  return keep.length>=LIT_MIN?keep:null
+}
+// Per-channel median over the chosen texels the atlas has, or null.
+export function litTone(atlas,ids){
+  const s=ids?.filter(i=>atlas[i])
+  if(!s||s.length<LIT_MIN)return null
+  return [0,1,2].map(k=>{const v=s.map(i=>atlas[i][k]).sort((a,b)=>a-b);return v[v.length>>1]})
+}
+
+// Skin hue floor. Without white balance a photo's colour cast reaches the
+// skin target as is; under a cool cast the skin reads magenta (a teen in blue
+// shade: hue angle 10°). No skin photo in the derivation set (the freckle
+// study and blondefull, none of them judged) reads below 19.8° at the eval's
+// skin sites, so a target below SKIN_HUE_FLOOR is rotated up to it in CIELAB,
+// keeping its lightness and chroma. Warmer targets are left alone.
+export const SKIN_HUE_FLOOR=19.8
+const lin=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}
+const gam=v=>255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)
+const W=[.95047,1,1.08883],F=t=>t>.008856?Math.cbrt(t):7.787*t+16/116,Fi=t=>t**3>.008856?t**3:(t-16/116)/7.787
+export function toLab(rgb){
+  const [r,g,b]=rgb.map(lin),xyz=[.4124*r+.3576*g+.1805*b,.2126*r+.7152*g+.0722*b,.0193*r+.1192*g+.9505*b].map((v,i)=>F(v/W[i]))
+  return [116*xyz[1]-16,500*(xyz[0]-xyz[1]),200*(xyz[1]-xyz[2])]
+}
+export function fromLab([L,a,b]){
+  const fy=(L+16)/116,[x,y,z]=[fy+a/500,fy,fy-b/200].map((t,i)=>W[i]*Fi(t))
+  return [3.2406*x-1.5372*y-.4986*z,-.9689*x+1.8758*y+.0415*z,.0557*x-.204*y+1.057*z].map(v=>clamp(gam(clamp(v,0,1)),0,255))
+}
+export function hueFloor(rgb,floor=SKIN_HUE_FLOOR){
+  if(!rgb)return rgb
+  const [L,a,b]=toLab(rgb),C=Math.hypot(a,b),h=Math.atan2(b,a)*180/Math.PI
+  if(C<1||h>=floor||h<floor-180)return rgb
+  const t=floor*Math.PI/180
+  return fromLab([L,C*Math.cos(t),C*Math.sin(t)])
+}
 
 export function refineSkin(look,goal,m,gain){
   const set=(v,delta)=>Math.round(clamp(v+gain*delta,0,100))
-  const keys=litZones(goal,m)
-  return {...look,skin:adjusted(look.skin,baseTone(goal,keys),baseTone(m,keys),.96*gain),
+  const keys=litZones(goal,m),both=goal.lit&&m.lit
+  return {...look,skin:adjusted(look.skin,both?goal.lit:baseTone({...goal,lit:null},keys),both?m.lit:baseTone({...m,lit:null},keys),.96*gain),
     skinFlush:set(look.skinFlush,((m.cheek[1]-m.cheek[0])-(goal.cheek[1]-goal.cheek[0]))*1.35),
     skinEye:set(look.skinEye,((m.under[1]-m.cheek[1])-(goal.under[1]-goal.cheek[1]))*2),
     ...(look.lipMap?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain)})}

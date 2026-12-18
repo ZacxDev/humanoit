@@ -89,3 +89,44 @@ test('the photo zones include the central forehead when the atlas covers it, and
   assert.ok(n>0&&n<24,'fixture: the forehead patch has 1-23 samples, got '+n)
   assert.equal('forehead' in measure(sliver),false)
 })
+
+// Face-wide lit skin: 100 texels of luma 0..99; even ones are skin (confidence
+// 1), odd ones are not (.2, below LIT_CONFIDENCE .3). Of the 50 skin texels the
+// brightest LIT_FRACTION .7 = 35 are kept: lumas 98, 96, ..., 30.
+const ramp100=Array.from({length:100},(_,i)=>[i,i,i])
+const skinOdd=i=>i%2?.2:1
+
+test('lit texels: skin texels only, the brightest 70 % by photo luma (shadow and non-skin dropped)',()=>{
+  const ids=tone.litTexels(ramp100,skinOdd)
+  assert.equal(ids.length,35)
+  assert.deepEqual([ids[0],ids.at(-1)],[98,30])
+  assert.ok(ids.every(i=>i%2===0))
+  assert.equal(tone.litTexels(ramp100.slice(0,40),skinOdd),null,'fewer than 24 kept: no reading')
+})
+
+test('lit tone: per-channel median over the same texels on either atlas; texels the render lacks are skipped',()=>{
+  const ids=tone.litTexels(ramp100,skinOdd)
+  assert.deepEqual(tone.litTone(ramp100,ids),[64,64,64])
+  // The render, 20 lighter and missing the 5 brightest chosen texels (98..90):
+  // median of 30..88 even -> 60, +20 = 80.
+  const render=ramp100.map((c,i)=>i>=90?undefined:c.map(v=>v+20))
+  assert.deepEqual(tone.litTone(render,ids),[80,80,80])
+  assert.equal(tone.litTone(render,ids.slice(0,10)),null)
+})
+
+test('the loop matches the face-wide lit skin when both sides have it, and falls back to the lit zones when not',()=>{
+  // Zones identical on both sides, lit skin 10 darker on the render: +.96*10 -> +10.
+  const g={...resting,lit:[180,150,130]},m={...resting,lit:[170,140,120]}
+  assert.equal(refineSkin(look,g,m,1).skin,'#d2aa96')
+  // No render lit reading: the zones (identical) decide, no change.
+  assert.equal(refineSkin(look,g,{...resting,lit:null},1).skin,'#c8a08c')
+})
+
+test('skin hue floor: a magenta-cast target is rotated up to 19.8° keeping L* and C*; warm skin is untouched',()=>{
+  assert.equal(tone.SKIN_HUE_FLOOR,19.8)
+  assert.deepEqual(tone.hueFloor([151,119,124]).map(Math.round),[152,119,120])
+  const lab=tone.toLab(tone.hueFloor([151,119,124]))
+  assert.equal(+(Math.atan2(lab[2],lab[1])*180/Math.PI).toFixed(1),19.8)
+  assert.deepEqual(tone.hueFloor([200,150,120]),[200,150,120])
+  assert.deepEqual(tone.hueFloor([120,120,120]),[120,120,120],'grey has no hue to move')
+})
