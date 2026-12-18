@@ -8,7 +8,6 @@ import {classify} from '../../../src/app/match-image/classify.js'
 import {planMatch} from '../../../src/app/match-image/plan.js'
 import {detect,segmentHair} from '../../../src/app/auto-align/detect.js'
 import {cameraForReference} from '../../../src/app/reference-camera.js'
-import {scleraWhite,balance} from '../../../src/app/match-image/skin.js'
 import {hairColor,browCover} from '../../../src/app/match-image/hair.js'
 import {freckleScore} from '../../../src/app/match-image/freckles.js'
 import * as M from './measures.js'
@@ -52,7 +51,7 @@ export async function evaluate({bytes,type,crop}){
   const plan=run?.plan??(classified?.person?planMatch(classified,{engine:ctx.s.engine}):null)
   const steps=(run?.steps??[]).map(({step,applied,skipped})=>({region:step.region,skipped:skipped??null,
     info:step.region==='appearance'&&applied?Object.fromEntries(Object.entries(applied.info).map(([k,v])=>[k,{changed:v.changed,reason:v.reason}])):undefined,
-    white:applied?.white,freckles:applied?.freckles?{count:applied.freckles.count??0,reason:applied.freckles.reason}:undefined,
+    freckles:applied?.freckles?{count:applied.freckles.count??0,reason:applied.freckles.reason}:undefined,
     hair:step.region==='hair'&&applied?{color:applied.color,measure:applied.measure,style:applied.style&&{name:applied.style.name,length:applied.style.length,fringe:applied.style.fringe,exact:applied.style.exact},why:applied.why}:undefined,
     expression:step.region==='expression'?applied:undefined,head:step.region==='head'?applied:undefined,
     mouth:step.region==='mouth'&&applied?{value:applied.value,start:applied.start,before:applied.before,after:applied.after,target:applied.target}:undefined,
@@ -64,24 +63,24 @@ export async function evaluate({bytes,type,crop}){
   const rle=m=>{if(!m?.data)return null;const r=[];let v=0,n=0;for(const b of m.data){if((b?1:0)===v)n++;else{r.push(n);v^=1;n=1}}r.push(n);return {width:m.width,height:m.height,rle:r}}
   // Raw inputs of the threshold gates, for offline sweeps: the hair band
   // hair colour (HAIR_COLOR_COVER, HAIR_SKIN_MARGIN), brow cover (BROW_HIDDEN), the freckle score
-  // and where the spots are (FRECKLED, SHARP, CHEEK_SPOTS, NOSE_SPOTS) and the sclera gains (GAIN_LIMIT).
+  // and where the spots are (FRECKLED, SHARP, CHEEK_SPOTS, NOSE_SPOTS).
   const gates={}
   if(face&&pixels&&found.hair?.data)gates.hairTone=hairColor(pixels,found.hair,face.points)
   if(face&&found.hair?.data)gates.browCover=browCover(found.hair,face.points)
   if(face?.photo?.data){
     const fr=freckleScore(face.photo,face.points)
     gates.freckles=fr&&{score:fr.score!=null?+fr.score.toFixed(3):null,count:fr.count??null,sharp:fr.sharp!=null?+fr.sharp.toFixed(4):null,pupils:fr.pupils!=null?+fr.pupils.toFixed(1):null,reason:fr.reason??null,cheeks:fr.cheeks??null,nose:fr.nose??null}
-    const wb=scleraWhite(face.photo,face.points);gates.white=wb&&{gains:wb.gains,rgb:wb.rgb,samples:wb.samples}
   }
   const result={seconds,toasts,steps,notes:plan?.notes??[],classified,camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},
     found:found&&{face:slimFace(face),pose:found.pose&&{points:found.pose.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))},
       hair:rle(found.hair),hands:found.hands?.length??0,error:found.error},
     region:M.regionClass(classified,plan?.steps??[]),planned:plan?.steps?.map(s=>s.region)??[]}
-  // Photo-side colour targets.
+  // Photo-side colour targets. The match no longer white-balances the photo,
+  // so the balanced target (skin) is the raw one; both are kept so older runs
+  // still compare.
   if(face?.photo?.data){
-    const white=scleraWhite(face.photo,face.points)
-    result.photo={skinRaw:M.skinLab(face.photo,face.points,found.hair),
-      skin:M.skinLab(white?balance(face.photo,white.gains):face.photo,face.points,found.hair),hair:M.hairLab(face.photo,found.hair,face.points)}
+    const skin=M.skinLab(face.photo,face.points,found.hair)
+    result.photo={skinRaw:skin,skin,hair:M.hairLab(face.photo,found.hair,face.points)}
   }
   // Render the committed character from the photo's camera (as frontProbe
   // does, plus a pixel readback) and read it with the same detectors.
