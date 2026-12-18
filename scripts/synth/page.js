@@ -148,11 +148,21 @@ function lookFor(spec,realism){
 
 // Render one sample. Returns the JPEG (base64), the labels, the sample
 // record (spec, realism draws, camera, measurements) and timings.
-export async function render(seed,{overlay=false,check=false,labelShift=0,augment=true}={}){
+// override (evaluation sweeps): {sliders, expression} replace the sampled
+// ones, {camera, look} are merged into them, and realismSeed draws the
+// lighting/camera-degradation stream from another seed so paired renders
+// (same face, other expression or distance) can share their lighting.
+export async function render(seed,{overlay=false,check=false,labelShift=0,augment=true,override=null}={}){
   const t0=performance.now()
   const {ctx,renderer,scene,light,figure,color,depth,size,camera}=S
   const spec=sampleSpec(seed,{params:S.params,presets:allExpressionPresets})
-  const realism=sampleRealism(seed,{envs:S.envs.length,gestures:S.gestures?.gestures.length??0})
+  if(override){
+    if(override.sliders)spec.sliders={...override.sliders}
+    if(override.expression)spec.expression={...override.expression}
+    if(override.camera)spec.camera={...spec.camera,...override.camera}
+    if(override.look)spec.look={...spec.look,...override.look}
+  }
+  const realism=sampleRealism(override?.realismSeed??seed,{envs:S.envs.length,gestures:S.gestures?.gestures.length??0})
   const head={...applySliders(S.neutral,S.params,spec.sliders),expression:spec.expression}
   const look=lookFor(spec,realism)
   const hand=realism.hand?S.gestures.gestures[realism.hand.gesture]:null

@@ -3,7 +3,7 @@
 //   HUMANOIT_URL=http://127.0.0.1:5884/ CHROME=/path/to/chromium \
 //     node scripts/synth/run.mjs --out /tmp/synth/run1 --count 500 --jobs 2 --size 384 \
 //       [--gpu vulkan|swiftshader] [--hdri DIR --split train|heldout] [--shards] \
-//       [--check 12] [--seeds 3,17,40] [--no-augment]
+//       [--check 12] [--seeds 3,17,40] [--no-augment] [--specs FILE]
 //
 // Needs a dev server (vite --mode backend) on HUMANOIT_URL. Each job is one
 // page with its own copy of the editor. Seeds are grouped in blocks that
@@ -17,6 +17,8 @@
 // consecutive seeds, written atomically when complete; a rerun skips
 // finished shards. <out>/meta.jsonl gets every sample's record without the
 // labels, for the distribution report.
+// --specs FILE: JSON lines {seed, override} (page.js render override) for
+// evaluation sweeps; the seeds come from the file, in its order.
 import {chromium} from 'playwright-core'
 import {mkdir,writeFile,readFile,appendFile,rename,readdir} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
@@ -28,9 +30,15 @@ const {values:arg}=parseArgs({options:{out:{type:'string',default:'/tmp/synth/ru
   seed:{type:'string',default:'1'},check:{type:'string',default:'0'},draws:{type:'string',default:'1'},warmup:{type:'string',default:'5'},
   'label-shift':{type:'string',default:'0'},seeds:{type:'string'},hdri:{type:'string'},split:{type:'string',default:'train'},
   shards:{type:'boolean',default:false},'shard-size':{type:'string',default:'1000'},'no-augment':{type:'boolean',default:false},
-  'no-hands':{type:'boolean',default:false},block:{type:'string',default:'8'},recycle:{type:'string',default:'4000'}}})
+  'no-hands':{type:'boolean',default:false},specs:{type:'string'},block:{type:'string',default:'8'},recycle:{type:'string',default:'4000'}}})
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5884/').replace(/\/?$/,'/')
-const list=arg.seeds?.split(',').map(Number)
+const overrides=new Map()
+if(arg.specs)for(const line of (await readFile(arg.specs,'utf8')).split('\n').filter(Boolean)){
+  const {seed,override}=JSON.parse(line)
+  if(overrides.has(seed))throw Error('Duplicate seed in --specs: '+seed)
+  overrides.set(seed,override)
+}
+const list=arg.specs?[...overrides.keys()]:arg.seeds?.split(',').map(Number)
 const out=resolve(arg.out),jobs=Math.max(1,+arg.jobs),size=+arg.size,check=+arg.check,first=+arg.seed
 const shardSize=+arg['shard-size'],block=+arg.block,recycle=+arg.recycle
 let seeds=list??Array.from({length:+arg.count},(_,k)=>first+k)
@@ -108,7 +116,7 @@ async function worker(j){
   let page=await openPage(j),rendered=0,k=0
   for(let b=j;b<blocks.length;b+=jobs)for(const seed of blocks[b].seeds){
     const index=check?seeds.indexOf(seed):Infinity
-    const opts={overlay:index<check,check:index<check,labelShift:+arg['label-shift'],augment:!arg['no-augment']}
+    const opts={overlay:index<check,check:index<check,labelShift:+arg['label-shift'],augment:!arg['no-augment'],override:overrides.get(seed)??null}
     if(rendered>=recycle){await page.close();page=await openPage(j);rendered=0}
     let r
     for(let attempt=0;attempt<2&&!r;attempt++){
