@@ -86,6 +86,24 @@ function faceInfo(face){
     expression:expressionFromBlendshapes(shapes),mouth:mouthActivation(shapes)}
 }
 
+// One arm can be fitted while the other is hidden. The arms region scores
+// all four elbow and wrist points together, so one hidden wrist (or one
+// arm behind the body) drops it below APPLY and NEITHER arm was fitted: both
+// kept the default T-stance (12 of 56 body rows of the eval set, 2026-12-17).
+// When the region does not apply, each arm's joints still count one by one
+// down the chain, each at the region's own APPLY level: the elbow when it and
+// its shoulder do, then the wrist when it does too. Keys per subject side.
+export function partialArms(points,arms){
+  if(!points||arms.status==='apply')return null
+  const ok=k=>(points[k]?.confidence??0)>=APPLY
+  const out={}
+  for(const [i,side] of ['l','r'].entries()){
+    const keys=ok(11+i)&&ok(13+i)?[13+i,...ok(15+i)?[15+i]:[]]:[]
+    if(keys.length)out[side]=keys
+  }
+  return Object.keys(out).length?out:null
+}
+
 const mean=ps=>({x:ps.reduce((n,p)=>n+p.x,0)/ps.length,y:ps.reduce((n,p)=>n+p.y,0)/ps.length})
 
 // Pose often mirrors a back view as a front one, so the shoulder order is
@@ -151,5 +169,5 @@ export function classify({pose,face}={}){
   const person=!!facing||Object.values(regions).some(r=>r.status!=='absent')
   // The pose sees the head but no face was found, not even on the head crop.
   const faceHidden=!facing&&!!points&&points[0].confidence>=VISIBLE
-  return {person,regions,closeUp,face:facing,view,faceHidden}
+  return {person,regions,closeUp,face:facing,view,faceHidden,arms:partialArms(points,regions.arms)}
 }

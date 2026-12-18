@@ -4,6 +4,7 @@
 import {pathToFileURL} from 'node:url'
 import {SCALARS,isReliable} from './measures.js'
 import {readRows} from './report.mjs'
+import {POSE_GROUPS,poseRowMeans} from './pose.js'
 
 const median=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2}
 const family=k=>k.split('.')[0].replace(/Raw$/,'')
@@ -19,6 +20,28 @@ export function compare(base,sweep,only){
     out.measures[k]={n:pairs.length,base:+median(pairs.map(p=>Math.abs(p[1]))).toFixed(2),sweep:+median(pairs.map(p=>Math.abs(p[2]))).toFixed(2),
       moved:pairs.filter(([,x,y])=>x!==y).map(([key,x,y])=>key+' '+x+'→'+y)}
   }
+  out.pose=comparePose(base,sweep)
+  return out
+}
+
+// Pose: per group, the median |error| over samples present in BOTH runs (same
+// row and side), and per row the arm mean that moved by more than 1 degree.
+const mag=v=>v==null?null:typeof v==='object'?v.d:Math.abs(v)
+export function comparePose(base,sweep){
+  const b=new Map(base.map(r=>[r.key,r.score?.pose])),out={groups:{},rows:[]}
+  for(const [g,keys] of Object.entries(POSE_GROUPS)){
+    const pairs=[]
+    for(const r of sweep)for(const k of keys){
+      const x=mag(b.get(r.key)?.[k]),y=mag(r.score?.pose?.[k])
+      if(Number.isFinite(x)&&Number.isFinite(y))pairs.push([x,y])
+    }
+    if(pairs.length)out.groups[g]={n:pairs.length,base:+median(pairs.map(p=>p[0])).toFixed(2),sweep:+median(pairs.map(p=>p[1])).toFixed(2)}
+  }
+  for(const r of sweep){
+    const x=poseRowMeans(b.get(r.key)).arms,y=poseRowMeans(r.score?.pose).arms
+    if(Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(y-x)>1)out.rows.push([r.key,x,y])
+  }
+  out.rows.sort((p,q)=>(q[2]-q[1])-(p[2]-p[1]))
   return out
 }
 

@@ -263,7 +263,10 @@ export function seedPose(ctx,state,views){
 // wrist is not visible (40 deg costs about 100, a few percent of a typical
 // starting residual).
 export const SWING_PRIOR=.06
-export const armSeeds={lower:[30,50,70,85],swing:[-40,-20,0,15],twist:[-60,-30,0,30,60],flex:[0,-40,-80,-120,-140],
+// Twist spans ±90° (was ±60°). On the pose eval (2026-12-17) this moved
+// p_hips1, p_raised1c and p_sit3 closer, but the real p_hips1 landmarks fit
+// the same with either grid in isolation: no established mechanism.
+export const armSeeds={lower:[30,50,70,85],swing:[-40,-20,0,15],twist:[-90,-60,-30,0,30,60,90],flex:[0,-40,-80,-120,-140],
   // Wrist turn (hand axis 2), tried only for an arm with a detected hand.
   hand:[-40,0,40]}
 export function seedArms(ctx,state,views,visibleJoints){
