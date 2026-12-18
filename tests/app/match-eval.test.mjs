@@ -120,6 +120,16 @@ test('reliability flags from labels and blendshapes', ()=>{
   assert.equal(isReliable('mouthWidth',['lipRolled']),false)
 })
 
+test('the raw-photo skin hue (no sclera white balance on the photo side) is summarised like the balanced one', ()=>{
+  // Warm raw photo skin, neutral render: the hue error the balanced target hides.
+  const photo={points:face(base),skin:[60,1,6],skinRaw:[60,14,18]}
+  const s=score({photo,render:{points:face(base),skin:[60,1,6]},expected:{region:'face'},got:{region:'face'}})
+  assert.deepEqual(s.skin,{dL:0,dE:0,dC:0,dh:0})
+  assert.equal(s.skinRaw.dh,28.4)
+  const a=aggregate([{key:'w',flags:[],score:s},{key:'beard',flags:['beard'],score:{skinRaw:{dh:5}}}])
+  assert.deepEqual(a['skinRaw.dh'],{n:1,excluded:1,median:28.4,worst:[['w',28.4]]})
+})
+
 test('score, aggregate and spread over rows', ()=>{
   const photo={points:face(base),skin:[60,15,20]},bigger=face(base.map(([i,x,y])=>[i,i===454?1.8:x,y]))
   const s=score({photo,render:{points:bigger,skin:[57,15,20]},expected:{region:'face',hairLength:'long',freckles:'none'},

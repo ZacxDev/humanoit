@@ -6,7 +6,6 @@ import {planMatch} from './plan.js'
 import {headlessPair,withPhotoReference} from './pair.js'
 import {diffPaths,outsidePaths} from './diff.js'
 import {applyExpression,mouthWeight,blendshapesOf} from './expression.js'
-import {scleraWhite,balance} from './skin.js'
 import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
@@ -174,7 +173,6 @@ function summary(run){
     else if(step.region==='appearance'){
       const fitted=Object.keys(applied.info).filter(k=>applied.info[k].changed)
       parts.push('Appearance'+(fitted.length?' · '+fitted.join(', '):' unchanged'))
-      if(applied.white)parts.push('White balance ×'+applied.white.map(g=>g.toFixed(2)).join('/'))
       if(applied.browsHidden)parts.push('Brows skipped · '+Math.round(100*applied.browsHidden)+'% hidden by hair')
       const f=applied.freckles
       if(f)parts.push(f.values?'Freckles · '+f.count+(f.count===1?' spot':' spots'):'Freckles skipped · '+f.reason)
@@ -277,16 +275,17 @@ export async function matchImage(ctx,file,deps=defaults){
             // board's front slot; give them the photo's own on a working copy.
             const cover=found.hair?.data?browCover(found.hair,found.face.points):null
             const hidden=cover?.some(c=>c>=BROW_HIDDEN)?Math.max(...cover):null
-            // White-balance the face photo on the sclera before skin sampling.
-            const white=found.face.photo?.data?scleraWhite(found.face.photo,found.face.points):null
-            const data={...found.face,...(white?{photo:balance(found.face.photo,white.gains)}:{}),...(hidden?{browsHidden:true}:{})}
+            // The skin fit reads the photo as taken: no white balance. A sclera
+            // reference could not tell a colour cast from pale-blue irises or
+            // yellowed sclera, and balancing moved skin away from the photo.
+            const data={...found.face,...(hidden?{browsHidden:true}:{})}
             const fit=await deps.appearance(ctx,withPhotoReference(state,pair),pair,data,step.mode,watch.progress)
             if(stopped())return {cancelled:true}
-            // Freckles from the unbalanced photo (the measure compares each
-            // spot with its own surroundings), written only above threshold.
+            // Freckles (the measure compares each spot with its own
+            // surroundings), written only above threshold.
             const shot=found.face.photo
             const freckles=shot?.data?freckleLook(freckleScore(shot,found.face.points)):null
-            done(step,{...fit,browsHidden:hidden,white:white?.gains??null,freckles})
+            done(step,{...fit,browsHidden:hidden,freckles})
             continue
           }
           const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})

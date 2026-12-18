@@ -213,7 +213,7 @@ export const SCALARS=[
   ...Object.keys(RATIOS).map(k=>[k,r=>r[k]]),
   ['eyeOpen',r=>r.eyeOpen],['yaw',r=>r.yaw],['roll',r=>r.roll],
   ['skin.dE',r=>r.skin?.dE],['skin.dL',r=>r.skin?.dL],['skin.dh',r=>r.skin?.dh],
-  ['skinRaw.dE',r=>r.skinRaw?.dE],['skinRaw.dL',r=>r.skinRaw?.dL],
+  ['skinRaw.dE',r=>r.skinRaw?.dE],['skinRaw.dL',r=>r.skinRaw?.dL],['skinRaw.dh',r=>r.skinRaw?.dh],
   ['hair.dE',r=>r.hair?.dE],['hair.dL',r=>r.hair?.dL],['hair.dh',r=>r.hair?.dh],
 ]
 const family=k=>k.split('.')[0].replace(/Raw$/,'')
