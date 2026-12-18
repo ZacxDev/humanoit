@@ -61,6 +61,63 @@ export function sampleSpec(seed,{params,presets,others=.6,spread=.7}={}){
   return {seed,sliders,expression,camera,look}
 }
 
+// 32-bit integer mix (murmur3 finaliser).
+export function mix32(x){
+  x=x>>>0
+  x^=x>>>16;x=Math.imul(x,0x85ebca6b)>>>0
+  x^=x>>>13;x=Math.imul(x,0xc2b2ae35)>>>0
+  return (x^x>>>16)>>>0
+}
+
+// Environment (HDRI) index for a seed. Consecutive blocks of `block` seeds
+// share one environment, so a generator page loads each HDRI once per block;
+// the block's index is hashed so neighbouring blocks differ.
+export const envIndex=(seed,count,block=8)=>mix32(Math.floor(seed/block)+0x3c6ef372)%count
+
+export const lightModes=['rig','mixed','env']
+
+// Photographic realism draws for a sample, from their own random stream so
+// the P0 spec fields (sliders, expression, camera, look) are unchanged.
+//  envs: number of HDRIs in this split; gestures: number of hand gestures.
+//  light: 'rig' = studio rig over a dim HDRI, 'env' = the HDRI lights the
+//    face (rig nearly off), 'mixed' between. envLevel is the HDRI's target
+//    mean radiance after normalisation; rigGain scales every rig light.
+//  ev: exposure offset (stops) around face metering, triangular in [-1, 1].
+//  camera: white-balance strength toward the HDRI's neutral, per-channel
+//    gain jitter, saturation, vignette, blur sigma (px), sensor noise and
+//    JPEG quality, all applied at write time.
+//  hand: with probability handRate a gesture index plus per-channel jitter.
+export function sampleRealism(seed,{envs,gestures,handRate=.1,block=8}){
+  const r=rng(mix32(seed^0x5bd1e995))
+  const mode=pick(r,lightModes)
+  const level={rig:[.04,.15],mixed:[.12,.45],env:[.3,1.2]}[mode]
+  const gain={rig:[.6,1.3],mixed:[.25,.7],env:[.02,.2]}[mode]
+  const env={index:envIndex(seed,envs,block),yaw:+uniform(r,0,360).toFixed(1),level:+logUniform(r,...level).toFixed(4),
+    blur:+(r()<.3?0:uniform(r,.02,.25)).toFixed(3)}
+  const light={mode,rigGain:+logUniform(r,...gain).toFixed(4),ambient:{rig:100,mixed:50,env:15}[mode]}
+  const ev=+(r()+r()-1).toFixed(3)
+  const camera={wbStrength:+uniform(r,.3,.8).toFixed(3),wbJitter:[0,1,2].map(()=>+Math.exp(.05*(2*r()-1)).toFixed(4)),
+    saturation:+uniform(r,.85,1.15).toFixed(3),vignette:+(r()<.6?uniform(r,.05,.4):0).toFixed(3),
+    blur:+(r()<.4?uniform(r,.3,1.1):0).toFixed(3),
+    noise:{shot:+logUniform(r,1e-4,4e-3).toFixed(6),read:+uniform(r,0,.004).toFixed(5),luma:+uniform(r,.3,.8).toFixed(3)},
+    jpeg:Math.round(uniform(r,50,95))}
+  let hand=null
+  if(gestures&&r()<handRate)hand={gesture:Math.floor(r()*gestures),jitter:Array.from({length:10},()=>+uniform(r,-10,10).toFixed(1))}
+  return {env,light,ev,camera,hand}
+}
+
+// Arm offsets (degrees per joint, the state.angles shape) for a gesture:
+// keys [[joint stem, axis], ...] on the gesture's side, base angles x, plus
+// jitter, clamped to the limits the gestures were solved within.
+export function handAngles(gesture,keys,limits,jitter=[]){
+  const angles={}
+  keys.forEach(([stem,axis],i)=>{
+    const v=Math.min(limits[i][1],Math.max(limits[i][0],gesture.x[i]+(jitter[i]||0)))
+    ;(angles[stem+'_'+gesture.side]??=[0,0,0])[axis]=v
+  })
+  return angles
+}
+
 // Apply sampled slider values to a head settings object with each param's
 // own setter, so the values land exactly where the fit writes them.
 export function applySliders(head,params,sliders){
