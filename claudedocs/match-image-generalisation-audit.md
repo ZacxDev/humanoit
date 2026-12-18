@@ -165,3 +165,41 @@ bound; other medians again within tolerance (largest: nose width 2.75 → 3.42, 
 smile-scale fit compared against a wrong baseline and the iris fit started from a wrong "before". Fixed
 by drawing the first model twice; alone it changes 3 smile-scale choices and moves eye opening
 7.97 → 7.33, nose length 2.48 → 3.54 (within the perturbation floor above).
+
+## Follow-up: side-on and turned-away heads (feat/match-views)
+Criteria were written before any branch run. Public rows only. Same harness both sides (fork/main's
+code served with this branch's `scripts/qa/match-eval`); 48 rows run on each side: every back,
+profile, upper, full and skip row plus 6 face rows. On the other 39 face rows, fork/main's and the
+branch's classify + plan were compared offline on the saved detections and give the same plan.
+
+**What the detectors see** (probed directly on the images):
+- Pose: vestback, johnstonside, profile1 and profile2 get no pose from pose_landmarker_full or
+  _heavy at the shipped thresholds or at .1/.1 (only zero-visibility ghosts), nor on a crop around
+  the person. Not recoverable with MediaPipe pose.
+- The selfie multiclass segmenter (new package `segment`) labels hair and face skin on those heads.
+  The head (largest hair + face-skin component) shows face skin on one side on a side-on head,
+  and almost none from behind. No-face rows: back views 0–0.19 face skin, side-on heads 0.395–0.877.
+- capback's face came from the pose-head crop and holds 0.000 face skin in its oval; every real face
+  the pipeline detected on the set holds ≥ 0.524 (balaclava).
+
+**Region classes** (set scoring, 48 rows): fork/main 39/48, branch 44/48; no row fork/main got
+right is wrong. Fixed: profile1, profile2, nazarbayev, hatprofile (side-on, read from the segmenter),
+capback (cap face rejected → Back).
+
+**New fits on back and profile rows** (hair colour and a cut; the face is not fitted):
+- Hair colour, render from the view camera read with the same segmenter as the photo, against the
+  same render with the pre-match colour: median ΔE 7.9 vs 12.6 over the 14 rows with a new colour
+  (12 better, 2 worse: back, officeman — dark hair already near the default near-black).
+- Hair length class (labels by eye): the picked cut matches on 14 of 18 labelled rows with a new
+  hair step, against 0 for doing nothing (no hair) and 11 for always "short".
+- Body and face steps are unchanged on every back/profile row (capback gains its Back body fit).
+
+**Still wrong, with the reason:**
+- vestback, johnstonside: no pose at any setting and no head in the segmentation (white hair over a
+  dark vest is not labelled; a full-length B&W figure's head is ~6 segmenter pixels).
+- burnettside, soldierside: the pose reads a side-on body with wide shoulders as Back; their heads
+  are below `MIN_HEAD_AREA`. soldierside's body fit then fails on both sides ("Could not register").
+- Inside the "short" class the reach tie-break picks Bob Straight when the hair reaches the nape,
+  which sits near chin level from behind; a shaved scalp (policeback) reads as hair to the segmenter.
+- A cap or headset is labelled hair (profile1, sailorprofile): those rows carry `headwear` and are
+  excluded from the colour medians.
