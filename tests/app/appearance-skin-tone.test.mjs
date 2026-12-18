@@ -159,7 +159,10 @@ test('a pinned red channel lowers green and blue with it instead of raising them
   // Scaled target [218, 175.53, 153.83]; G 224 + .96(175.53-185) = 214.9, B 192 + .96(153.83-162) = 184.2.
   // Per channel (before): G 224 + .96 = 225, B 193 -> #ffe1c1.
   const g={...resting,lit:clipGoal},m={...resting,lit:[218,185,162]}
-  assert.equal(refineSkin({...look,skin:'#ffe0c0'},g,m,1).skin,'#ffd7b8')
+  const scale={skin:tone.reachScale('#ffe0c0',clipGoal,[218,185,162]),lip:1}
+  assert.equal(refineSkin({...look,skin:'#ffe0c0'},g,m,1,scale).skin,'#ffd7b8')
+  // Without a reach (scale 1) the step is per channel and goes yellow.
+  assert.equal(refineSkin({...look,skin:'#ffe0c0'},g,m,1).skin,'#ffe1c1')
 })
 
 test('the loss judges a render against the reachable target: with red pinned, the hue-kept render beats the yellow one',()=>{

@@ -19,7 +19,7 @@ export function reachScale(color,goal,current){
     if(parseInt(color.slice(i*2+1,i*2+3),16)>=255&&goal[i]>current[i])scale=Math.min(scale,current[i]/goal[i])
   return scale
 }
-export const adjusted=(color,goal,current,gain,scale=reachScale(color,goal,current))=>hex(goal.map((v,i)=>
+export const adjusted=(color,goal,current,gain,scale=1)=>hex(goal.map((v,i)=>
   parseInt(color.slice(i*2+1,i*2+3),16)+clamp((v*scale-current[i])*gain,-48,48)))
 
 // Sun pigment (forehead, cheekbones, shoulders) for a photo fit. The light
