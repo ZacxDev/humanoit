@@ -172,25 +172,12 @@ test('the unmatched render is scored at the loop\'s reach: a best pass that beat
   assert.deepEqual(fitOutcome(g,initial,{error:5.5,scale:{skin:1,lip:1}},true),{improved:false,start:5,end:5})
   // A tie is not an improvement: the look is left unchanged.
   assert.equal(fitOutcome(g,initial,{error:5,scale:{skin:1,lip:1}},true).improved,false)
-})
-
-test('the reach has a floor: a pinned channel moves its target at most one control step (48/255) below full',()=>{
-  // 100/240 = .41667 measured; the floor is 1 - 48/255 = 207/255 = .81176.
-  assert.equal(+tone.reachScale('#ff8080',[240,120,100],[100,110,90]).toFixed(5),.81176)
-  assert.equal(+tone.reachScale('#ffe0c0',clipGoal,[218,185,162]).toFixed(5),.94372,'above the floor: unchanged')
-})
-
-test('a renderer whose pinned red follows the green control does not ratchet the target darker pass by pass',async()=>{
-  // Red renders no higher than the green control: the photo's R/G (231/186) is out of reach, and each
-  // pass that lowers green measures a lower pin. Without a floor the reach fell to .52381 in five passes
-  // (stand-in run on the pre-floor code). With it the reach stops at 207/255 and the render settles on the
-  // scaled target: green 186 x 207/255 = 150.99, blue 163 x 207/255 = 132.32.
-  const z=c=>({cheek:c,chin:c,jaw:c,under:c,bridge:c,lit:c})
-  const read=l=>{const c=[1,3,5].map(i=>parseInt(l.skin.slice(i,i+2),16));return z([Math.min(c[0],c[1]),c[1],c[2]])}
-  const best=await tone.skinPasses(z(clipGoal),read,{...look,lipMap:true,skin:'#e7bbaa'},true)
-  assert.equal(+best.scale.skin.toFixed(5),.81176)
-  assert.ok(Math.abs(best.measured.lit[1]-150.99)<=1,'green '+best.measured.lit[1])
-  assert.ok(Math.abs(best.measured.lit[2]-132.32)<=1,'blue '+best.measured.lit[2])
+  // A fitted lip counts in the start score: lip [240,110,100] vs [200,100,90] at reach 1 adds
+  // 2 x 60 over weight 3 x 2. Hand-computed: (10.3 x 17.6407 + 120) / 36.9 = 8.176; kept lips: 5.880.
+  const gl={...g,lip:[240,110,100]},il={...initial,lip:[200,100,90]}
+  const fitted=fitOutcome(gl,il,{error:6,scale:s},false)
+  assert.deepEqual({...fitted,start:+fitted.start.toFixed(3)},{improved:true,start:8.176,end:6})
+  assert.equal(fitOutcome(gl,il,{error:6,scale:s},true).improved,false,'kept lips: the lip is not scored')
 })
 
 // Red-channel clip. A very fair photo asks for more red than the material

@@ -15,21 +15,21 @@ export const avg=(a,b,t=.5)=>a.map((n,i)=>n*(1-t)+b[i]*t)
 // keeping the photo's channel ratios (its hue) at a lower lightness. Only a
 // measured pin counts (no response model). A channel at 0 is not handled.
 //
-// The loop keeps the tightest reach of all passes. If the renderer couples
-// the channels (a pinned red that renders lower when the loop lowers green
-// and blue), each pass measures a lower pin than the last and the target
-// darkens pass by pass with no end (a stand-in render whose red follows the
-// green control fell from .81 to .52 in five passes). REACH_FLOOR bounds it,
-// from the control range, not from any eval row: one pass never moves a
-// control by more than STEP_LIMIT of its 255 (adjusted()), and the reach may
-// lower a pinned channel's target by no more than one such step below full
-// control: (1 - s) * 255 <= STEP_LIMIT, s >= .812.
-export const STEP_LIMIT=48,REACH_FLOOR=1-STEP_LIMIT/255
+// The loop keeps the tightest reach of all passes. Open, unbounded on
+// purpose: if the renderer coupled the channels (a pinned red that renders
+// lower when the loop lowers green and blue), each pass would measure a lower
+// pin and the target would darken pass by pass (a stand-in render whose red
+// follows the green control fell from .81 to .52 in five passes). A floor on
+// the reach was tried and removed: on a hard red ceiling (what the material
+// does for the fair rows) it brings the yellow render back for any photo
+// needing a reach below the floor. Neither case occurs on the eval (lowest
+// reach .9426); the eval records each row's reach, so a ratchet would show.
+export const STEP_LIMIT=48
 export function reachScale(color,goal,current){
   let scale=1
   for(let i=0;i<3;i++)
     if(parseInt(color.slice(i*2+1,i*2+3),16)>=255&&goal[i]>current[i])scale=Math.min(scale,current[i]/goal[i])
-  return Math.max(REACH_FLOOR,scale)
+  return scale
 }
 export const adjusted=(color,goal,current,gain,scale=1)=>hex(goal.map((v,i)=>
   parseInt(color.slice(i*2+1,i*2+3),16)+clamp((v*scale-current[i])*gain,-STEP_LIMIT,STEP_LIMIT)))
