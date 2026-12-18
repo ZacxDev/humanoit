@@ -13,7 +13,8 @@ export const avg=(a,b,t=.5)=>a.map((n,i)=>n*(1-t)+b[i]*t)
 // channel is pinned with its render short, the most it renders is what it
 // renders now, and all three targets are scaled down together to that,
 // keeping the photo's channel ratios (its hue) at a lower lightness. Only a
-// measured pin counts (no response model). A channel at 0 is not handled.
+// measured pin counts (no response model). Skin only: the lip's low end is a
+// different limit (lipPinnedLow below).
 //
 // The loop keeps the tightest reach of all passes. Open, unbounded on
 // purpose: if the renderer coupled the channels (a pinned red that renders
@@ -33,6 +34,21 @@ export function reachScale(color,goal,current){
 }
 export const adjusted=(color,goal,current,gain,scale=1)=>hex(goal.map((v,i)=>
   parseInt(color.slice(i*2+1,i*2+3),16)+clamp((v*scale-current[i])*gain,-STEP_LIMIT,STEP_LIMIT)))
+
+// The lip colour is a partial coat over the lip tissue: lipTint is its
+// coverage (a finite Kubelka-Munk layer, portrait/vermilion.js colourLips),
+// and below full coverage the tissue shows through it. That is a floor the
+// colour control cannot go under: a red lipstick (photo green 15) rendered
+// green 67 at control 0 and coverage .65, its hue kept and its chroma 15 short.
+// Scaling the target (the skin's reach, turned round) cannot fix it: no
+// brightness of the photo's channel ratios is inside the coat's gamut, and a
+// target scaled up by 67/15 asks for red 1000 and a bluer lip. So once a lip
+// channel is at control 0 with its render still above the photo, the coat goes
+// to full coverage and the next passes refit the colour from there; the loop
+// keeps a pass only if it scores better.
+export const LIP_FULL_COVER=100
+export const lipPinnedLow=(color,goal,current)=>
+  [0,1,2].some(i=>parseInt(color.slice(i*2+1,i*2+3),16)<=0&&current[i]>goal[i])
 
 // Sun pigment (forehead, cheekbones, shoulders) for a photo fit. The light
 // is not fitted with skin colour, so a cheek darker than the chin in the
@@ -126,16 +142,16 @@ export function tonePair(goal,m){
   return [baseTone({...goal,lit:null},keys),baseTone({...m,lit:null},keys)]
 }
 
-// Error of a measured render against the photo, the photo zones scaled by
-// the loop's reach (skin zones by scale.skin, the lip by scale.lip; see
-// reachScale). lit: the face-wide lit skin (litTone), weighted as the
-// heaviest zone; skipped when either side has no reading.
+// Error of a measured render against the photo, the photo's skin zones
+// scaled by the loop's reach (scale.skin; see reachScale), the lip unscaled.
+// lit: the face-wide lit skin (litTone), weighted as the heaviest zone;
+// skipped when either side has no reading.
 export const LOSS_WEIGHTS={cheek:3,chin:1.8,jaw:1,lip:2,under:1,bridge:.5,lit:3}
-export function skinLoss(goal,m,keepLips,scale={skin:1,lip:1}){
+export function skinLoss(goal,m,keepLips,scale={skin:1}){
   let error=0,total=0
   for(const [k,w] of Object.entries(LOSS_WEIGHTS)){
     if(keepLips&&k==='lip'||!goal[k]||!m[k])continue
-    const s=k==='lip'?scale.lip:scale.skin
+    const s=k==='lip'?1:scale.skin
     for(let i=0;i<3;i++)error+=w*Math.abs(goal[k][i]*s-m[k][i])
     total+=3*w
   }
@@ -147,7 +163,8 @@ export function refineSkin(look,goal,m,gain,scale){
   return {...look,skin:adjusted(look.skin,...tonePair(goal,m),.96*gain,scale?.skin),
     skinFlush:set(look.skinFlush,((m.cheek[1]-m.cheek[0])-(goal.cheek[1]-goal.cheek[0]))*1.35),
     skinEye:set(look.skinEye,((m.under[1]-m.cheek[1])-(goal.under[1]-goal.cheek[1]))*2),
-    ...(look.lipMap?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain,scale?.lip)})}
+    ...(look.lipMap?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain),
+      ...(lipPinnedLow(look.lipColor,goal.lip,m.lip)?{lipTint:LIP_FULL_COVER}:{})})}
 }
 
 // The closed loop: SKIN_PASSES renders (read(look) -> measured zones), each
@@ -161,13 +178,12 @@ export function refineSkin(look,goal,m,gain,scale){
 // and the reach.
 export const SKIN_PASSES=5
 export async function skinPasses(goal,read,look,keepLips,step=async()=>{}){
-  const scale={skin:1,lip:1}
+  const scale={skin:1}
   let best=null
   for(let pass=0;pass<SKIN_PASSES;pass++){
     await step(pass)
     const measured=read(look)
     scale.skin=Math.min(scale.skin,reachScale(look.skin,...tonePair(goal,measured)))
-    if(!keepLips)scale.lip=Math.min(scale.lip,reachScale(look.lipColor,goal.lip,measured.lip))
     const error=skinLoss(goal,measured,keepLips,scale)
     if(best)best.error=skinLoss(goal,best.measured,keepLips,scale)
     if(!best||error<best.error)best={look,measured,error}
