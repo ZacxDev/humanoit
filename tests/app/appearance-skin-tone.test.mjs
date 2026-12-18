@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as tone from '../../src/app/appearance/skin-tone.js'
+import {toLab} from '../../src/math/cielab.js'
 const {refineSkin}=tone
 const litZones=(...a)=>tone.litZones?.(...a),TONE_ZONES=tone.TONE_ZONES
 
@@ -131,10 +132,65 @@ test('the loop matches the face-wide lit skin when both sides have it, and falls
 test('skin hue floor: a magenta-cast target is rotated up to 19.8° keeping L* and C*; warm skin is untouched',()=>{
   assert.equal(tone.SKIN_HUE_FLOOR,19.8)
   assert.deepEqual(tone.hueFloor([151,119,124]).map(Math.round),[152,119,120])
-  const lab=tone.toLab(tone.hueFloor([151,119,124]))
+  const lab=toLab(tone.hueFloor([151,119,124]))
   assert.equal(+(Math.atan2(lab[2],lab[1])*180/Math.PI).toFixed(1),19.8)
   assert.deepEqual(tone.hueFloor([200,150,120]),[200,150,120])
   assert.deepEqual(tone.hueFloor([120,120,120]),[120,120,120],'grey has no hue to move')
+})
+
+test('the hue floor uses the app\'s one Lab converter: its output reads 19.8° there, L* and C* unchanged',()=>{
+  // With its own 4-digit converter the floor's output read 19.83-19.86° through the
+  // app's converter (the one the hair gate uses), not 19.8°.
+  for(const c of [[151,119,124],[200,150,160],[120,90,100],[230,200,205]]){
+    const before=toLab(c),after=toLab(tone.hueFloor(c))
+    assert.ok(Math.abs(Math.atan2(after[2],after[1])*180/Math.PI-19.8)<.001,`${c}: hue ${Math.atan2(after[2],after[1])*180/Math.PI}`)
+    assert.ok(Math.abs(after[0]-before[0])<1e-3,`${c}: L*`)
+    assert.ok(Math.abs(Math.hypot(after[1],after[2])-Math.hypot(before[1],before[2]))<1e-3,`${c}: C*`)
+  }
+})
+
+test('the first skin control is seeded from the face-wide lit skin when the photo has it, lifted 10/12/10',()=>{
+  const seedSkin=g=>tone.seedSkin?.(g)
+  // lit [180,150,130] + [10,12,10] = [190,162,140] = #bea28c, whatever the zones say.
+  assert.equal(seedSkin({...resting,lit:[180,150,130]}),'#bea28c')
+  // No lit reading: the lit zones (forehead, cheek) mean [135,107.5,92.5] + lift = [145,119.5,102.5] -> #917867.
+  assert.equal(seedSkin({...resting,lit:null}),'#917867')
+  assert.equal(seedSkin(resting),'#917867')
+})
+
+test('the unmatched render is scored at the loop\'s reach: a best pass that beats it there is kept',()=>{
+  const fitOutcome=(...a)=>tone.fitOutcome?.(...a)
+  const z=c=>({cheek:c,chin:c,jaw:c,under:c,bridge:c,lit:c})
+  const g=z(clipGoal),initial=z([218,185,162]),s={skin:218/231,lip:1}
+  // The unmatched (yellow) render scores 5.880 at the reach (hand-computed above) and 5 at the full
+  // target. A best pass at 5.5 beats it only at the reach.
+  const kept=fitOutcome(g,initial,{error:5.5,scale:s},true)
+  assert.deepEqual({...kept,start:+kept.start.toFixed(3)},{improved:true,start:5.88,end:5.5})
+  const lost=fitOutcome(g,initial,{error:6,scale:s},true)
+  assert.deepEqual({...lost,start:+lost.start.toFixed(3),end:+lost.end.toFixed(3)},{improved:false,start:5.88,end:5.88})
+  // No pin: the full target, 5.
+  assert.deepEqual(fitOutcome(g,initial,{error:5.5,scale:{skin:1,lip:1}},true),{improved:false,start:5,end:5})
+  // A tie is not an improvement: the look is left unchanged.
+  assert.equal(fitOutcome(g,initial,{error:5,scale:{skin:1,lip:1}},true).improved,false)
+})
+
+test('the reach has a floor: a pinned channel moves its target at most one control step (48/255) below full',()=>{
+  // 100/240 = .41667 measured; the floor is 1 - 48/255 = 207/255 = .81176.
+  assert.equal(+tone.reachScale('#ff8080',[240,120,100],[100,110,90]).toFixed(5),.81176)
+  assert.equal(+tone.reachScale('#ffe0c0',clipGoal,[218,185,162]).toFixed(5),.94372,'above the floor: unchanged')
+})
+
+test('a renderer whose pinned red follows the green control does not ratchet the target darker pass by pass',async()=>{
+  // Red renders no higher than the green control: the photo's R/G (231/186) is out of reach, and each
+  // pass that lowers green measures a lower pin. Without a floor the reach fell to .52381 in five passes
+  // (stand-in run on the pre-floor code). With it the reach stops at 207/255 and the render settles on the
+  // scaled target: green 186 x 207/255 = 150.99, blue 163 x 207/255 = 132.32.
+  const z=c=>({cheek:c,chin:c,jaw:c,under:c,bridge:c,lit:c})
+  const read=l=>{const c=[1,3,5].map(i=>parseInt(l.skin.slice(i,i+2),16));return z([Math.min(c[0],c[1]),c[1],c[2]])}
+  const best=await tone.skinPasses(z(clipGoal),read,{...look,lipMap:true,skin:'#e7bbaa'},true)
+  assert.equal(+best.scale.skin.toFixed(5),.81176)
+  assert.ok(Math.abs(best.measured.lit[1]-150.99)<=1,'green '+best.measured.lit[1])
+  assert.ok(Math.abs(best.measured.lit[2]-132.32)<=1,'blue '+best.measured.lit[2])
 })
 
 // Red-channel clip. A very fair photo asks for more red than the material

@@ -1,4 +1,5 @@
 import {clamp} from './transfer.js'
+import {toLab,fromLab} from '../../math/cielab.js'
 
 // Closed-loop skin colour step. Pure: the look, the photo's zone colours
 // (goal) and the studio render's zone colours (measured) in, the next look
@@ -13,14 +14,25 @@ export const avg=(a,b,t=.5)=>a.map((n,i)=>n*(1-t)+b[i]*t)
 // renders now, and all three targets are scaled down together to that,
 // keeping the photo's channel ratios (its hue) at a lower lightness. Only a
 // measured pin counts (no response model). A channel at 0 is not handled.
+//
+// The loop keeps the tightest reach of all passes. If the renderer couples
+// the channels (a pinned red that renders lower when the loop lowers green
+// and blue), each pass measures a lower pin than the last and the target
+// darkens pass by pass with no end (a stand-in render whose red follows the
+// green control fell from .81 to .52 in five passes). REACH_FLOOR bounds it,
+// from the control range, not from any eval row: one pass never moves a
+// control by more than STEP_LIMIT of its 255 (adjusted()), and the reach may
+// lower a pinned channel's target by no more than one such step below full
+// control: (1 - s) * 255 <= STEP_LIMIT, s >= .812.
+export const STEP_LIMIT=48,REACH_FLOOR=1-STEP_LIMIT/255
 export function reachScale(color,goal,current){
   let scale=1
   for(let i=0;i<3;i++)
     if(parseInt(color.slice(i*2+1,i*2+3),16)>=255&&goal[i]>current[i])scale=Math.min(scale,current[i]/goal[i])
-  return scale
+  return Math.max(REACH_FLOOR,scale)
 }
 export const adjusted=(color,goal,current,gain,scale=1)=>hex(goal.map((v,i)=>
-  parseInt(color.slice(i*2+1,i*2+3),16)+clamp((v*scale-current[i])*gain,-48,48)))
+  parseInt(color.slice(i*2+1,i*2+3),16)+clamp((v*scale-current[i])*gain,-STEP_LIMIT,STEP_LIMIT)))
 
 // Sun pigment (forehead, cheekbones, shoulders) for a photo fit. The light
 // is not fitted with skin colour, so a cheek darker than the chin in the
@@ -44,6 +56,10 @@ export function litZones(goal,measured=goal){
 // Zone keys are chosen on the photo (goal) and read the same on the render.
 // With a face-wide lit-skin reading on both sides (zones.lit), that wins.
 export const baseTone=(zones,keys=litZones(zones))=>zones.lit??avg(zones[keys[0]],zones[keys.at(-1)],keys.length>1?.5:0)
+// The loop's first skin control: the photo's base tone (the face-wide lit
+// skin when there is one), lifted by SKIN_SEED_LIFT.
+export const SKIN_SEED_LIFT=[10,12,10]
+export const seedSkin=goal=>hex(baseTone(goal).map((x,i)=>x+SKIN_SEED_LIFT[i]))
 
 // Face-wide lit skin. Two zones match, but the rest of the face follows the
 // studio light, not the photo's: seen through the photo's own camera (the
@@ -94,17 +110,6 @@ export function litTone(atlas,ids){
 // skin sites, so a target below SKIN_HUE_FLOOR is rotated up to it in CIELAB,
 // keeping its lightness and chroma. Warmer targets are left alone.
 export const SKIN_HUE_FLOOR=19.8
-const lin=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}
-const gam=v=>255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)
-const W=[.95047,1,1.08883],F=t=>t>.008856?Math.cbrt(t):7.787*t+16/116,Fi=t=>t**3>.008856?t**3:(t-16/116)/7.787
-export function toLab(rgb){
-  const [r,g,b]=rgb.map(lin),xyz=[.4124*r+.3576*g+.1805*b,.2126*r+.7152*g+.0722*b,.0193*r+.1192*g+.9505*b].map((v,i)=>F(v/W[i]))
-  return [116*xyz[1]-16,500*(xyz[0]-xyz[1]),200*(xyz[1]-xyz[2])]
-}
-export function fromLab([L,a,b]){
-  const fy=(L+16)/116,[x,y,z]=[fy+a/500,fy,fy-b/200].map((t,i)=>W[i]*Fi(t))
-  return [3.2406*x-1.5372*y-.4986*z,-.9689*x+1.8758*y+.0415*z,.0557*x-.204*y+1.057*z].map(v=>clamp(gam(clamp(v,0,1)),0,255))
-}
 export function hueFloor(rgb,floor=SKIN_HUE_FLOOR){
   if(!rgb)return rgb
   const [L,a,b]=toLab(rgb),C=Math.hypot(a,b),h=Math.atan2(b,a)*180/Math.PI
@@ -169,4 +174,13 @@ export async function skinPasses(goal,read,look,keepLips,step=async()=>{}){
     look=refineSkin(best.look,goal,best.measured,pass<2?1:.55,scale)
   }
   return {...best,scale}
+}
+
+// Keep the loop's best pass only if it beats the unmatched render (initial),
+// both judged against the same reach (the loop's, best.scale): the full
+// target would favour an unmatched render that is yellow where the photo's
+// hue was kept at a pinned channel.
+export function fitOutcome(goal,initial,best,keepLips){
+  const start=skinLoss(goal,initial,keepLips,best.scale),improved=best.error<start
+  return {improved,start,end:improved?best.error:start}
 }

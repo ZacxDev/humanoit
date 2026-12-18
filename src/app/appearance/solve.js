@@ -12,7 +12,7 @@ import {lashSettings} from '../../portrait/head-properties.js'
 import {paintEye} from '../../portrait/eye-settings.js'
 import {clamp,confidence,location,middle,measure,patch,readAtlas,sample,transfer} from './transfer.js'
 import {applyAppearance,appearanceModes} from './apply.js'
-import {PHOTO_SUN,hex,baseTone,litTexels,litTone,hueFloor,skinLoss,skinPasses,SKIN_PASSES} from './skin-tone.js'
+import {PHOTO_SUN,hex,baseTone,seedSkin,litTexels,litTone,hueFloor,fitOutcome,skinPasses,SKIN_PASSES} from './skin-tone.js'
 function eyeColor(data,toPixel){
   const colors=[]
   for(const id of [468,473]){
@@ -39,7 +39,7 @@ function estimate(look,atlas,goal,data,toPixel){
   const redness=clamp((skin[1]/skin[0]-goal.cheek[1]/goal.cheek[0])*7+.2)
   const under=clamp((goal.cheek[1]-goal.under[1])/Math.max(30,goal.cheek[1])+.08)
   const pct=n=>Math.round(100*clamp(n))
-  const result={...look,shade:'studio',skinSource:'studio',skin:hex(skin.map((x,i)=>x+[10,12,10][i])),
+  const result={...look,shade:'studio',skinSource:'studio',skin:seedSkin(goal),
     skinMelanin:0,skinWarmth:0,skinOlive:0,skinPheo:18,skinSaturation:100,
     skinFlush:pct(.23+.24*redness),skinEye:pct(.21+under),skinSun:PHOTO_SUN,
     skinFreckles:4,skinSpots:2,skinMottle:32,skinClusters:pct(texture*.24),
@@ -89,12 +89,10 @@ async function fitColors(ctx,state,pair,data,step){
       throw Error('Unable to measure the skin. Check Studio lighting and textures.')
     const best=await skinPasses(goal,read,look,base.lipMap,pass=>
       step((base.lipMap?'Matching skin · ':'Matching skin and lips · ')+(pass+1)+' / '+SKIN_PASSES))
-    // The unmatched look is judged against the same reach as the passes.
-    const start=skinLoss(goal,initial,base.lipMap,best.scale)
+    const {improved,start,end}=fitOutcome(goal,initial,best,base.lipMap)
     await step('Checking appearance')
-    const improved=best.error<start
     return {state:improved?{...state,look:best.look}:state,info:{
-      changed:improved?1:0,start,end:improved?best.error:start,goal,initial,measured:improved?best.measured:initial,
+      changed:improved?1:0,start,end,scale:best.scale,goal,initial,measured:improved?best.measured:initial,
       reason:improved?undefined:'Color fit did not improve.'}}
   }finally{test?.dispose()}
 }
