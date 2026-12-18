@@ -11,7 +11,7 @@ import {lashSettings} from '../../portrait/head-properties.js'
 import {paintEye} from '../../portrait/eye-settings.js'
 import {clamp,middle,measure,patch,readAtlas,sample,transfer} from './transfer.js'
 import {applyAppearance,appearanceModes} from './apply.js'
-import {PHOTO_SUN,avg,hex,refineSkin} from './skin-tone.js'
+import {PHOTO_SUN,hex,refineSkin,baseTone} from './skin-tone.js'
 function eyeColor(data,toPixel){
   const colors=[]
   for(const id of [468,473]){
@@ -31,7 +31,7 @@ function eyeColor(data,toPixel){
 }
 function estimate(look,atlas,goal,data,toPixel){
   const {faceMap,contrast,shine}=transfer(atlas,goal.cheek)
-  const skin=avg(goal.chin,goal.jaw,.33)
+  const skin=baseTone(goal)
   const eyes=middle(patch(atlas,[34,11,15,6]),.16)
   const line=clamp((goal.cheek[1]-eyes[1])/Math.max(30,goal.cheek[1]))
   const texture=clamp((contrast-.009)*18),oil=clamp((shine-.04)*6)
@@ -86,14 +86,17 @@ async function fitColors(ctx,state,pair,data,step){
     await prepareMakeup(look.creatorMakeup)
     await step('Measuring the studio render')
     test=probe(ctx,pair.item(),uv)
-    const initial=test.read({...base,shade:'studio'},model)
+    // Skin is read without hair, as the portrait sampler does: a fringe over
+    // the render's forehead is not skin.
+    const read=look=>test.read({...look,showHair:false},model)
+    const initial=read({...base,shade:'studio'})
     if(initial.cheek.every(v=>v<12)||initial.chin.every(v=>v<12))
       throw Error('Unable to measure the skin. Check Studio lighting and textures.')
     const start=loss(goal,initial,base.lipMap)
     let best={error:Infinity}
     for(let pass=0;pass<5;pass++){
       await step((base.lipMap?'Matching skin · ':'Matching skin and lips · ')+(pass+1)+' / 5')
-      const measured=test.read(look,model),error=loss(goal,measured,base.lipMap)
+      const measured=read(look),error=loss(goal,measured,base.lipMap)
       if(error<best.error)best={look,measured,error}
       look=refineSkin(best.look,goal,best.measured,pass<2?1:.55)
     }

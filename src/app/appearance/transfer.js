@@ -57,6 +57,9 @@ const zones={
   cheek:[37,-18,13,9],chin:[0,-86,12,4],jaw:[33,-45,7,8],
   lip:[0,-68,12,2.6],under:[32,-5,11,3],bridge:[0,-14,7,12]
 }
+// Optional: the central forehead between the brows and the hairline. Absent
+// (not an error) when the photo or the mesh does not cover it.
+const optional={forehead:[0,38,14,5]}
 export function patch(atlas,[cx,cy,rx,ry]){
   const values=[]
   for(let j=Math.max(0,Math.floor((cy+100-ry)/mm));j<Math.min(N,(cy+100+ry)/mm);j++){
@@ -76,7 +79,10 @@ export function measure(atlas){
     const samples=patch(atlas,zone)
     if(samples.length<24)throw Error('Front photo needs both cheeks, lips and chin. Check alignment.')
     return [key,middle(samples)]
-  }))
+  }).concat(Object.entries(optional).flatMap(([key,zone])=>{
+    const samples=patch(atlas,zone)
+    return samples.length<24?[]:[[key,middle(samples)]]
+  })))
 }
 function ramp(a,b,x){const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
 // Keep eyelashes, brows, occluded nostrils, lip edges and hair off the skin.
