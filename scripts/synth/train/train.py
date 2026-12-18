@@ -90,6 +90,9 @@ def main():
     ap.add_argument('--backbone', default='resnet34')
     ap.add_argument('--width', type=int, default=128)
     ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--framing', default='full', choices=['full', 'nose'], help='full = stage 1, nose = stage 2 crop')
+    ap.add_argument('--roll', type=float, default=12.0, help='stage-1 roll jitter, degrees (P2 run1: 12)')
+    ap.add_argument('--closeup', type=float, default=0.0, help='stage-1 share of x[1.2,1.9] close-ups (P2 run1: 0)')
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -102,8 +105,9 @@ def main():
     if a.limit:
         tr.index = tr.index[:a.limit]
     val_idx = np.random.default_rng(1).permutation(len(ho))[:a.val_n]
-    ds = LandmarkDataset(tr, V['mirror'], a.size, train=True, seed=a.seed)
-    vds = torch.utils.data.Subset(LandmarkDataset(ho, V['mirror'], a.size, train=False), val_idx)
+    kw = dict(framing=a.framing, roll=a.roll, closeup=a.closeup, named=V['named'])
+    ds = LandmarkDataset(tr, V['mirror'], a.size, train=True, seed=a.seed, **kw)
+    vds = torch.utils.data.Subset(LandmarkDataset(ho, V['mirror'], a.size, train=False, **kw), val_idx)
     loader = DataLoader(ds, batch_size=a.batch, shuffle=True, num_workers=a.workers, collate_fn=collate,
                         drop_last=True, persistent_workers=False, prefetch_factor=4, pin_memory=True)
     vloader = DataLoader(vds, batch_size=a.batch, shuffle=False, num_workers=a.workers, collate_fn=collate)

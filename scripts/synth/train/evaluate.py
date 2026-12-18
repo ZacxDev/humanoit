@@ -15,7 +15,7 @@ import numpy as np
 import torch
 from torchvision.io import decode_jpeg, ImageReadMode
 
-from data import ShardSamples, LandmarkDataset, collate, warp_batch, load_vertices, decode_labels, sample_matrix, grid_theta
+from data import ShardSamples, warp_batch, load_vertices, decode_labels, sample_matrix, grid_theta, nose_matrix
 from model import LandmarkNet
 from measures import measure_points, nose_measures, gate_stats
 
@@ -69,6 +69,35 @@ def predict(model, imgs_u8, M, size, dev='cuda'):
 TTA = {'flip': False}
 
 
+class Pipeline:
+    """Stage 1 on the given (whole-frame) matrices, then stage 2 on the nose
+    crop framed from the stage-1 points (data.nose_matrix, no jitter). Stage 2
+    replaces the nose-region vertices and the inner canthi where its own
+    prediction lies inside its crop."""
+
+    def __init__(self, s1, s2, V):
+        (self.m1, self.size1), (self.m2, self.size2) = s1, s2
+        P = measure_points(V)
+        self.replace = (V['region'] == 'nose').copy()
+        self.replace[list(P['en'])] = True
+        self.named, self.mirror = V['named'], V['mirror']
+
+    def __call__(self, imgs_u8, M):
+        xy, sig, vp = predict(self.m1, imgs_u8, M, self.size1)
+        M2 = np.stack([nose_matrix(xy[b], self.named, self.mirror, self.size2) for b in range(len(xy))])
+        xy2, sig2, vp2 = predict(self.m2, imgs_u8, M2, self.size2)
+        for b in range(len(xy)):
+            q = (M2[b] @ np.concatenate([xy2[b].T, np.ones((1, xy2.shape[1]))]))[:2].T
+            inside = (q >= 0).all(-1) & (q < self.size2).all(-1)
+            sel = self.replace & inside
+            xy[b, sel], sig[b, sel], vp[b, sel] = xy2[b, sel], sig2[b, sel], vp2[b, sel]
+        return xy, sig, vp
+
+
+def run(model, imgs_u8, M, size):
+    return model(imgs_u8, M) if isinstance(model, Pipeline) else predict(model, imgs_u8, M, size)
+
+
 def eval_heldout(model, size, heldout_dir, V, P, batch=16, limit=0):
     paths = sorted(Path(heldout_dir).glob('shard-*.tar'))
     S = ShardSamples(paths)
@@ -83,7 +112,7 @@ def eval_heldout(model, size, heldout_dir, V, P, batch=16, limit=0):
             imgs.append(decode_jpeg(torch.frombuffer(bytearray(jpg), dtype=torch.uint8), mode=ImageReadMode.RGB))
             Ms.append(sample_matrix(w, h, size))
             gts.append((np.stack([x, y], -1), vis))
-        pred, sig, vp = predict(model, torch.stack(imgs), np.stack(Ms), size)
+        pred, sig, vp = run(model, torch.stack(imgs), np.stack(Ms), size)
         for b, (gxy, vis) in enumerate(gts):
             iod = np.linalg.norm(gxy[P['ex'][0]] - gxy[P['ex'][1]])
             e = np.linalg.norm(pred[b] - gxy, axis=-1)
@@ -121,7 +150,7 @@ def predict_files(model, size, files, batch=16):
                 for f in files[s:s + batch]]
         H, W = imgs[0].shape[-2:]
         M = np.stack([sample_matrix(W, H, size)] * len(imgs))
-        p, sg, _ = predict(model, torch.stack(imgs), M, size)
+        p, sg, _ = run(model, torch.stack(imgs), M, size)
         preds.append(p)
         sigs.append(sg)
     return np.concatenate(preds), np.concatenate(sigs)
@@ -230,13 +259,30 @@ def curves(log_path, out_png):
     fig.savefig(out_png, dpi=100)
 
 
+def evaluate_variant(name, model, size, a, V, P, sweep, out):
+    """Gate 1 on the held-out set and the sweep statistics for one predictor."""
+    seeds, tags, labels, files, gt_m = sweep
+    r = {}
+    r['heldout'], (sg, ea) = eval_heldout(model, size, a.heldout, V, P, limit=a.limit)
+    r['calibration'] = calibration(sg, ea, out / f'calibration-{name}.png')
+    pred, _ = predict_files(model, size, files)
+    pr_m = nose_measures(pred, P)
+    r['sweep'] = gate_stats(tags, gt_m, pr_m)
+    r['sweep_summary'] = summary_line(r['sweep'])
+    scatter(tags, gt_m, pr_m, out / f'sweep-scatter-{name}.png', f'{name}: prediction vs truth, neutral sweeps')
+    np.savez_compressed(out / f'sweep-pred-{name}.npz', seeds=np.array(seeds), pred=pred, labels=labels, gt_m=gt_m, pr_m=pr_m)
+    return r
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--ckpt', required=True)
+    ap.add_argument('--ckpt', required=True, help='stage 1')
+    ap.add_argument('--stage2', help='stage 2 (nose crop); evaluates stage 1 alone and the pipeline')
     ap.add_argument('--heldout', required=True)
     ap.add_argument('--sweep', required=True)
     ap.add_argument('--out', required=True)
-    ap.add_argument('--control-ckpt')
+    ap.add_argument('--control-ckpt', help='early stage-1 checkpoint (alone) as a negative control')
+    ap.add_argument('--control-stage2', help='early stage-2 checkpoint, in the pipeline with --ckpt, as a negative control')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--tta-flip', action='store_true', help='post-hoc: average with the mirrored prediction')
     a = ap.parse_args()
@@ -246,20 +292,19 @@ def main():
     V = load_vertices()
     P = measure_points(V)
     model, size, ck = load_model(a.ckpt)
-    res = {'ckpt': a.ckpt, 'epoch': ck['epoch'], 'step': ck['step']}
-    log = Path(a.ckpt).parent / 'log.jsonl'
-    if log.exists():
-        curves(log, out / 'curves.png')
-    res['heldout'], (sg, ea) = eval_heldout(model, size, a.heldout, V, P, limit=a.limit)
-    res['calibration'] = calibration(sg, ea, out / 'calibration.png')
+    res = {'ckpt': a.ckpt, 'epoch': ck['epoch'], 'step': ck['step'], 'tta_flip': a.tta_flip}
+    for c in (a.ckpt, a.stage2):
+        if c and (Path(c).parent / 'log.jsonl').exists():
+            curves(Path(c).parent / 'log.jsonl', out / f'curves-{Path(c).parent.name}.png')
     seeds, tags, labels, vis = load_sweep(a.sweep)
     files = [Path(a.sweep) / 'render' / 'img' / f'{s}.jpg' for s in seeds]
-    pred, _ = predict_files(model, size, files)
     gt_m = nose_measures(labels, P)
-    pr_m = nose_measures(pred, P)
-    res['sweep'] = gate_stats(tags, gt_m, pr_m)
-    res['sweep_summary'] = summary_line(res['sweep'])
-    scatter(tags, gt_m, pr_m, out / 'sweep-scatter.png', f'{Path(a.ckpt).name}: prediction vs truth, neutral sweeps')
+    sweep = (seeds, tags, labels, files, gt_m)
+    res['stage1'] = evaluate_variant('stage1', model, size, a, V, P, sweep, out)
+    if a.stage2:
+        m2, size2, ck2 = load_model(a.stage2)
+        res['stage2_ckpt'] = {'path': a.stage2, 'epoch': ck2['epoch'], 'step': ck2['step']}
+        res['pipeline'] = evaluate_variant('pipeline', Pipeline((model, size), (m2, size2), V), size, a, V, P, sweep, out)
     # Controls on the same harness.
     pos = gate_stats(tags, gt_m, nose_measures(labels, P))
     neg = gate_stats(tags, gt_m, nose_measures(identity_mean_nose(tags, labels, V), P))
@@ -267,12 +312,17 @@ def main():
     if a.control_ckpt:
         cm, csize, cck = load_model(a.control_ckpt)
         cp, _ = predict_files(cm, csize, files)
-        res['controls']['negative_early_checkpoint'] = {'ckpt': a.control_ckpt, 'epoch': cck['epoch'], 'step': cck['step']} | summary_line(
+        res['controls']['negative_early_stage1'] = {'ckpt': a.control_ckpt, 'epoch': cck['epoch'], 'step': cck['step']} | summary_line(
             gate_stats(tags, gt_m, nose_measures(cp, P)))
-    np.savez_compressed(out / 'sweep-pred.npz', seeds=np.array(seeds), pred=pred, labels=labels, gt_m=gt_m, pr_m=pr_m)
+    if a.control_stage2:
+        cm2, csize2, cck2 = load_model(a.control_stage2)
+        cp, _ = predict_files(Pipeline((model, size), (cm2, csize2), V), size, files)
+        res['controls']['negative_early_stage2_in_pipeline'] = {'ckpt': a.control_stage2, 'epoch': cck2['epoch'], 'step': cck2['step']} | summary_line(
+            gate_stats(tags, gt_m, nose_measures(cp, P)))
     (out / 'results.json').write_text(json.dumps(res, indent=1))
-    print(json.dumps({'heldout': res['heldout'], 'sweep': res['sweep_summary'], 'controls': res['controls'],
-                      'calibration_ratio': res['calibration']['median_err_over_sigma_ratio']}, indent=1))
+    brief = {k: {'heldout': res[k]['heldout'], 'sweep': res[k]['sweep_summary'],
+                 'calibration_ratio': res[k]['calibration']['median_err_over_sigma_ratio']} for k in ('stage1', 'pipeline') if k in res}
+    print(json.dumps(brief | {'controls': res['controls']}, indent=1))
 
 
 if __name__ == '__main__':

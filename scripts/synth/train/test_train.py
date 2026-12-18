@@ -216,6 +216,78 @@ class ShardLabels(unittest.TestCase):
             self.assertAlmostEqual(cy, float(ey[0]), delta=0.02, msg=str(params))
 
 
+class NoseFraming(unittest.TestCase):
+    def points(self, rot_deg=0.0):
+        n, mir = V['named'], V['mirror']
+        p = np.zeros((K, 2))
+        p[n['nasion']], p[n['noseBase']] = (100, 100), (100, 140)
+        p[n['eyeOuter']], p[mir[n['eyeOuter']]] = (140, 90), (60, 90)
+        a = np.deg2rad(rot_deg)
+        R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+        return p @ R.T, n, mir
+
+    def test_frame_literal(self):
+        from data import nose_frame, nose_matrix
+        p, n, mir = self.points()
+        cx, cy, side, angle = nose_frame(p, n, mir)
+        self.assertAlmostEqual(cx, 100)
+        self.assertAlmostEqual(cy, 120)
+        self.assertAlmostEqual(side, 1.45 * 80)
+        self.assertAlmostEqual(angle, 0)
+        M = nose_matrix(p, n, mir, 256)
+        q = M @ np.array([[100, 120, 1], [100, 100, 1], [140, 90, 1]], float).T
+        k = 256 / 116
+        np.testing.assert_allclose(q[:2].T, [[128, 128], [128, 128 - 20 * k], [128 + 40 * k, 128 - 30 * k]], atol=1e-9)
+
+    def test_rolled_face_is_derolled(self):
+        from data import nose_matrix
+        p, n, mir = self.points(30)
+        M = nose_matrix(p, n, mir, 256)
+        q = (M @ np.concatenate([p[[n['nasion'], n['noseBase'], n['eyeOuter']]].T, np.ones((1, 3))]))[:2].T
+        k = 256 / 116
+        np.testing.assert_allclose(q, [[128, 128 - 20 * k], [128, 128 + 20 * k], [128 + 40 * k, 128 - 30 * k]], atol=1e-9)
+
+    def test_jitter_moves_along_derolled_axes(self):
+        from data import nose_matrix
+        p, n, mir = self.points(90)
+        # dx = +0.1 side along the eye line; the crop centre moves there, so the
+        # true centre lands 0.1*256 px to the LEFT of the output centre.
+        M = nose_matrix(p, n, mir, 256, dx=0.1)
+        c = (p[n['nasion']] + p[n['noseBase']]) / 2
+        q = M @ np.array([c[0], c[1], 1])
+        np.testing.assert_allclose(q[:2], [128 - 25.6, 128], atol=1e-9)
+
+
+class PipelineMerge(unittest.TestCase):
+    def test_stage2_replaces_nose_and_inner_canthi_inside_its_crop_only(self):
+        import evaluate
+        n, mir = V['named'], V['mirror']
+        s1 = np.full((1, K, 2), 100.0)
+        s1[0, n['nasion']], s1[0, n['noseBase']] = (100, 100), (100, 140)
+        s1[0, n['eyeOuter']], s1[0, mir[n['eyeOuter']]] = (140, 90), (60, 90)
+        s2 = s1 + 1.0
+        far = int(np.where(V['region'] == 'nose')[0][0])
+        s2[0, far] = (1000, 1000)  # outside the stage-2 crop -> stage 1 kept
+
+        def fake(model, imgs, M, size):
+            xy = (s1 if model == 's1' else s2).copy()
+            return xy, np.full((1, K), 1.0 if model == 's1' else 2.0), np.zeros((1, K, 3))
+
+        real = evaluate.predict
+        evaluate.predict = fake
+        try:
+            xy, sig, _ = evaluate.Pipeline(('s1', 256), ('s2', 256), V)(None, np.eye(3)[None])
+        finally:
+            evaluate.predict = real
+        expect = (V['region'] == 'nose').copy()
+        expect[[n['eyeInner'], mir[n['eyeInner']]]] = True
+        expect[far] = False
+        np.testing.assert_array_equal(sig[0] == 2.0, expect)
+        np.testing.assert_allclose(xy[0][expect], s2[0][expect])
+        np.testing.assert_allclose(xy[0][~expect], s1[0][~expect])
+        self.assertEqual(int(expect.sum()), int((V['region'] == 'nose').sum()) + 2 - 1)
+
+
 class SoftArgmax(unittest.TestCase):
     def test_peak_lands_on_cell_centre(self):
         import torch

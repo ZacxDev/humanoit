@@ -145,19 +145,73 @@ def grid_theta(M, w, h, size):
     return (n_in @ Minv @ out_from_norm)[:2].astype(np.float32)
 
 
-def random_params(rng, train=True):
+def random_params(rng, train=True, roll=12.0, closeup=0.0):
+    """Whole-frame (stage 1) jitter. P2 run1: roll 12, closeup 0. With closeup
+    > 0 that share of samples is zoomed x[1.2, 1.9] (face box filling up to
+    ~1.6 of the crop; labels that leave the crop become hidden)."""
     if not train:
         return dict(scale=1.0, rot_deg=0.0, tx=0.0, ty=0.0, flip=False)
-    return dict(scale=float(np.exp(rng.uniform(np.log(0.85), np.log(1.2)))), rot_deg=float(rng.uniform(-12, 12)),
+    lo, hi = (1.2, 1.9) if closeup and rng.random() < closeup else (0.85, 1.2)
+    return dict(scale=float(np.exp(rng.uniform(np.log(lo), np.log(hi)))), rot_deg=float(rng.uniform(-roll, roll)),
                 tx=float(rng.uniform(-0.06, 0.06)), ty=float(rng.uniform(-0.06, 0.06)), flip=bool(rng.random() < 0.5))
+
+
+# ---- stage 2: nose framing ----
+NOSE_SIDE = 1.45  # crop side / outer-canthus distance (~1/3 of the stage-1 side)
+
+
+def nose_frame(xy, named, mirror):
+    """Stage-2 framing from 607 points (source corner coords): centre = midpoint
+    of nasion and subnasale, side = NOSE_SIDE x outer-canthus distance, angle
+    (radians) of the outer-canthus line, so the crop is de-rolled."""
+    xy = np.asarray(xy, np.float64)
+    c = (xy[named['nasion']] + xy[named['noseBase']]) / 2
+    v = xy[named['eyeOuter']] - xy[mirror[named['eyeOuter']]]
+    return float(c[0]), float(c[1]), float(NOSE_SIDE * np.hypot(*v)), float(np.arctan2(v[1], v[0]))
+
+
+def frame_matrix(cx, cy, side, angle, size):
+    """Source crop centred on (cx, cy), `side` wide, rotated by -angle (so a
+    line at `angle` becomes horizontal) -> size x size."""
+    k = size / side
+    c, s = np.cos(angle), np.sin(angle)
+    A = k * np.array([[c, s], [-s, c]])
+    M = np.eye(3)
+    M[:2, :2] = A
+    M[:2, 2] = np.array([size / 2, size / 2]) - A @ np.array([cx, cy])
+    return M
+
+
+def nose_params(rng, train=True):
+    if not train:
+        return dict(dx=0.0, dy=0.0, scale=1.0, rot=0.0, flip=False)
+    return dict(dx=float(rng.uniform(-.1, .1)), dy=float(rng.uniform(-.1, .1)),
+                scale=float(np.exp(rng.uniform(np.log(.85), np.log(1.18)))), rot=float(np.deg2rad(rng.uniform(-10, 10))),
+                flip=bool(rng.random() < 0.5))
+
+
+def nose_matrix(xy, named, mirror, size, dx=0.0, dy=0.0, scale=1.0, rot=0.0, flip=False):
+    """Stage-2 matrix from points, with jitter: centre shift (dx, dy) in sides
+    along the de-rolled axes, side x scale, extra rotation rot (radians)."""
+    cx, cy, side, angle = nose_frame(xy, named, mirror)
+    c, s = np.cos(angle), np.sin(angle)
+    cx, cy = cx + side * (dx * c - dy * s), cy + side * (dx * s + dy * c)
+    M = frame_matrix(cx, cy, side * scale, angle + rot, size)
+    if flip:
+        M = np.array([[-1.0, 0, size], [0, 1, 0], [0, 0, 1]]) @ M
+    return M
 
 
 class LandmarkDataset:
     """Yields (image uint8 [3,H,W], theta[2,3], xy, vis, key, M). The JPEG is
-    decoded here (CPU); resampling happens batched on the GPU (warp_batch)."""
+    decoded here (CPU); resampling happens batched on the GPU (warp_batch).
+    framing 'full' = the whole render (stage 1); 'nose' = the stage-2 crop
+    framed from the ground-truth points (jittered when training)."""
 
-    def __init__(self, samples, mirror, size=256, train=True, seed=0):
+    def __init__(self, samples, mirror, size=256, train=True, seed=0, framing='full', roll=12.0, closeup=0.0, named=None):
         self.samples, self.mirror, self.size, self.train, self.seed = samples, mirror, size, train, seed
+        self.framing, self.roll, self.closeup = framing, roll, closeup
+        self.named = named if named is not None else load_vertices()['named']
         self.epoch = 0
 
     def __len__(self):
@@ -167,8 +221,12 @@ class LandmarkDataset:
         jpg, lbl, key = self.samples.raw(i)
         x, y, vis, w, h = decode_labels(lbl)
         rng = np.random.default_rng([self.seed, self.epoch, i])
-        p = random_params(rng, self.train)
-        M = sample_matrix(w, h, self.size, **p)
+        if self.framing == 'nose':
+            p = nose_params(rng, self.train)
+            M = nose_matrix(np.stack([x, y], -1), self.named, self.mirror, self.size, **p)
+        else:
+            p = random_params(rng, self.train, self.roll, self.closeup)
+            M = sample_matrix(w, h, self.size, **p)
         nx, ny, nv = transform_labels(x, y, vis, M, self.size, p['flip'], self.mirror)
         from torchvision.io import decode_jpeg, ImageReadMode
         import torch

@@ -4,11 +4,14 @@
       --keys biden,harris,... --out RUN/overlays
 
 The crop needs no face detector: square crops at four sizes on a coarse grid
-over the photo are scored by the network's own mean predicted sigma, the most
-confident one wins, then the crop is re-centred twice on the predicted points
-at the training framing (the 607 points' box filling 70% of the side).
+over the photo are scored by the network's own median predicted sigma; the
+three most confident are each re-centred twice on their predicted points at
+the training framing (the 607 points' box filling 70% of the side) and
+re-scored, and the best refined crop wins (find_crop).
 Each output is the 256 px network input with the predicted points: green =
-predicted visible, yellow = contour, red = hidden; cyan rings = the measure points.
+predicted visible, yellow = contour, red = hidden; cyan rings = the measure
+points. With --stage2 the points are the two-stage output, and <key>-nose.png /
+sheet-nose.png show the stage-2 crop.
 """
 import argparse
 import json
@@ -19,8 +22,8 @@ import torch
 from PIL import Image, ImageDraw
 from torchvision.io import decode_image, ImageReadMode
 
-from data import load_vertices, crop_matrix, grid_theta, warp_batch
-from evaluate import load_model, predict
+from data import load_vertices, crop_matrix, grid_theta, warp_batch, nose_matrix
+from evaluate import load_model, predict, Pipeline
 from measures import measure_points
 
 FILL = 0.7
@@ -36,16 +39,28 @@ def best_crop(model, size, img):
         for fy in span(4, H):
             for fx in span(3, W):
                 cands.append(crop_matrix(fx, fy, side, size))
-    best, score = None, np.inf
+    scored = []
     for s in range(0, len(cands), 12):
         Ms = np.stack(cands[s:s + 12])
         _, sig, _ = predict(model, img[None].expand(len(Ms), -1, -1, -1), Ms, size)
         for M, sg in zip(Ms, sig):
-            # sigma in source px; compare relative to the crop side
-            rel = np.median(sg) * M[0, 0] / size
-            if rel < score:
-                best, score = M, rel
-    return best
+            # sigma in source px, relative to the crop side
+            scored.append((float(np.median(sg) * M[0, 0] / size), M))
+    scored.sort(key=lambda t: t[0])
+    return scored
+
+
+def find_crop(model, size, img, top=3):
+    """P2b crop finder: the `top` most confident grid candidates are each
+    refined twice, re-scored by their refined median sigma (relative to the
+    crop side), and the best refined crop wins."""
+    best = None
+    for _, M in best_crop(model, size, img)[:top]:
+        M, xy, sig, vp = refine(model, size, img, M)
+        rel = float(np.median(sig) * M[0, 0] / size)
+        if best is None or rel < best[0]:
+            best = (rel, M)
+    return best[1]
 
 
 def refine(model, size, img, M, iters=2):
@@ -78,9 +93,21 @@ def draw(img, M, xy, vp, keypoints, size):
     return crop
 
 
+def contact(tiles, size, cols=6):
+    rows = (len(tiles) + cols - 1) // cols
+    sheet = Image.new('RGB', (cols * (DISPLAY * size + 4), rows * (DISPLAY * size + 18)), (255, 255, 255))
+    d = ImageDraw.Draw(sheet)
+    for i, (key, t) in enumerate(tiles):
+        x, y = (i % cols) * (DISPLAY * size + 4), (i // cols) * (DISPLAY * size + 18)
+        sheet.paste(t, (x, y + 16))
+        d.text((x + 2, y + 2), key, fill=(0, 0, 0))
+    return sheet
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--ckpt', required=True)
+    ap.add_argument('--stage2', help='stage-2 nose checkpoint: draw the two-stage output and nose crops')
     ap.add_argument('--manifest', required=True)
     ap.add_argument('--img', required=True)
     ap.add_argument('--keys', required=True)
@@ -94,7 +121,11 @@ def main():
     P = measure_points(V)
     keypoints = [i for v in P.values() for i in (v if isinstance(v, tuple) else (v,))]
     by = {x['key']: x for x in json.load(open(a.manifest))['images']}
-    tiles, report = [], []
+    tiles, nose_tiles, report = [], [], []
+    pipe = None
+    if a.stage2:
+        m2, size2, _ = load_model(a.stage2)
+        pipe = Pipeline((model, size), (m2, size2), V)
     for key in a.keys.split(','):
         e = by[key]
         img = decode_image(str(Path(a.img) / e['file']), mode=ImageReadMode.RGB)
@@ -102,8 +133,15 @@ def main():
             H, W = img.shape[-2:]
             x, y, w, h = e['crop']
             img = img[:, int(y * H):int((y + h) * H), int(x * W):int((x + w) * W)].contiguous()
-        M = best_crop(model, size, img)
+        M = find_crop(model, size, img)
         M, xy, sig, vp = refine(model, size, img, M)
+        if pipe:
+            xy, sig, vp = pipe(img[None], M[None])
+            xy, sig, vp = xy[0], sig[0], vp[0]
+            M2 = nose_matrix(predict(model, img[None], M[None], size)[0][0], V['named'], V['mirror'], pipe.size2)
+            nt = draw(img, M2, xy, vp, keypoints, pipe.size2)
+            nt.save(out / f'{key}-nose.png')
+            nose_tiles.append((key, nt))
         tile = draw(img, M, xy, vp, keypoints, size)
         tile.save(out / f'{key}.png')
         tiles.append((key, tile))
@@ -111,15 +149,9 @@ def main():
         report.append({'key': key, 'median_sigma_net_px': float(np.median(sig) * k),
                        'nose_median_sigma_net_px': float(np.median(sig[nose]) * k),
                        'predicted_hidden_share': float((vp.argmax(-1) == 0).mean())})
-    cols = 6
-    rows = (len(tiles) + cols - 1) // cols
-    sheet = Image.new('RGB', (cols * (DISPLAY * size + 4), rows * (DISPLAY * size + 18)), (255, 255, 255))
-    d = ImageDraw.Draw(sheet)
-    for i, (key, t) in enumerate(tiles):
-        x, y = (i % cols) * (DISPLAY * size + 4), (i // cols) * (DISPLAY * size + 18)
-        sheet.paste(t, (x, y + 16))
-        d.text((x + 2, y + 2), key, fill=(0, 0, 0))
-    sheet.save(out / 'sheet.png')
+    contact(tiles, size).save(out / 'sheet.png')
+    if nose_tiles:
+        contact(nose_tiles, size).save(out / 'sheet-nose.png')
     (out / 'report.json').write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))
 
