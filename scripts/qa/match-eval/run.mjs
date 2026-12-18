@@ -11,7 +11,8 @@
 //   Each replacement must match EXACTLY ONCE in the served module, or the
 //   run fails: a sweep whose edit never landed would report "insensitive".
 // --pose-only: skip the face-scope fits (page.js evaluate poseOnly) for
-//   quick body/head pose sweeps; limb measures equal a full run's.
+//   quick body/head pose sweeps. Same committed limb angles, but on close-up
+//   rows the render differs, so compare pose-only runs only with each other.
 // --extra: a manifest-shaped JSON of local-only images (e.g. a private
 //   photo). Its rows are written to the output but marked private.
 import {chromium} from 'playwright-core'
