@@ -109,14 +109,31 @@ export function hairLab(px,mask,points){
   return out.length<200?null:{lab:[0,1,2].map(c=>+median(out.map(o=>o[c])).toFixed(2)),pixels:out.length}
 }
 
+// Hair seen on a side-on or turned-away head: per-channel median Lab of the
+// head blob's hair pixels (views.js headBlob on the person segmenter's
+// categories; seg in px's frame). Read the same way on the photo and on the
+// render from the view camera.
+export function viewHairLab(px,seg,headBlob){
+  const blob=seg?.data&&px?.data?headBlob(seg):null
+  if(!blob)return null
+  const out=[]
+  for(const i of blob.members){
+    if(seg.data[i]!==1)continue
+    const u=i%seg.width,v=(i-u)/seg.width
+    const k=4*(Math.min(px.height-1,Math.floor((v+.5)*px.height/seg.height))*px.width+Math.min(px.width-1,Math.floor((u+.5)*px.width/seg.width)))
+    out.push(lab([px.data[k],px.data[k+1],px.data[k+2]]))
+  }
+  return out.length<50?null:{lab:[0,1,2].map(c=>+median(out.map(o=>o[c])).toFixed(2)),pixels:out.length}
+}
+
 // ---- Region class ----
 // One of face | upper | full | back | profile | skip, from classify() output
 // and the plan's steps. 'skip' = nothing would be fitted.
 export function regionClass(classified,steps=[]){
   if(!classified?.person||!steps.length)return 'skip'
-  const {face,view,closeUp,regions}=classified
-  if(face?.band==='profile'||view?.angle==='Side')return 'profile'
-  if(view?.angle==='Back')return 'back'
+  const {face,view,closeUp,regions,hairView}=classified
+  if(face?.band==='profile'||view?.angle==='Side'||hairView?.angle==='Side')return 'profile'
+  if(view?.angle==='Back'||hairView?.angle==='Back')return 'back'
   if(closeUp)return 'face'
   if(regions?.legs?.status==='apply')return 'full'
   return 'upper'
@@ -135,6 +152,8 @@ export function regionSet(classified,steps=[]){
   const out=new Set()
   if(has('body'))out.add(view?.angle==='Back'?'back':view?.angle==='Side'?'profile':regions?.legs?.status==='apply'?'full':'upper')
   if(face&&FACE_STEPS.some(has))out.add(face.band==='profile'?'profile':'face')
+  // No face: hair read from a side-on or turned-away head (plan.js).
+  if(!face&&classified.hairView&&has('hair'))out.add(classified.hairView.angle==='Back'?'back':'profile')
   return [...out].sort()
 }
 // A labelled class is met when the set holds it and nothing that contradicts
@@ -208,6 +227,16 @@ export function score({photo,render,expected,got}){
   return row
 }
 
+// Side-on and turned-away heads: the photo's hair against the render from
+// the view camera, with the fitted look (viewHair) and with the hair colour
+// put back to the pre-match one (viewHairBase: doing nothing to the colour).
+export function scoreView(row,{photo,render,base}){
+  if(!photo?.lab)return row
+  if(render?.lab)row.viewHair=labDelta(photo.lab,render.lab)
+  if(base?.lab)row.viewHairBase=labDelta(photo.lab,base.lab)
+  return row
+}
+
 // Scalar measures summarised across images: [key, accessor].
 export const SCALARS=[
   ...Object.keys(RATIOS).map(k=>[k,r=>r[k]]),
@@ -215,8 +244,10 @@ export const SCALARS=[
   ['skin.dE',r=>r.skin?.dE],['skin.dL',r=>r.skin?.dL],['skin.dh',r=>r.skin?.dh],
   ['skinRaw.dE',r=>r.skinRaw?.dE],['skinRaw.dL',r=>r.skinRaw?.dL],['skinRaw.dh',r=>r.skinRaw?.dh],
   ['hair.dE',r=>r.hair?.dE],['hair.dL',r=>r.hair?.dL],['hair.dh',r=>r.hair?.dh],
+  ['viewHair.dE',r=>r.viewHair?.dE],['viewHairBase.dE',r=>r.viewHairBase?.dE],['viewHair.dL',r=>r.viewHair?.dL],
 ]
-const family=k=>k.split('.')[0].replace(/Raw$/,'')
+// viewHair is a hair measure: the same flags (headwear, bald, monochrome) void it.
+const family=k=>k.split('.')[0].replace(/Raw$/,'').replace(/^viewHair(Base)?$/,'hair')
 // Median and worst-3 of |error| per scalar, over reliable rows only.
 export function aggregate(rows){
   const out={}
@@ -278,5 +309,5 @@ export function rowOf(result){
   const photo=result.found?.face&&result.photo?{...result.found.face,...result.photo}:null
   return {key:image.key,private:!!image.private,flags:unreliable(image.labels,result.found?.face),seconds:result.seconds,
     notes:[result.error,...errors.slice(0,1),result.render?.error&&'render: '+result.render.error].filter(Boolean).join('; '),
-    score:score({photo,render:result.render?.points?result.render:null,expected:image.expect,got})}
+    score:scoreView(score({photo,render:result.render?.points?result.render:null,expected:image.expect,got}),result.viewHair??{})}
 }

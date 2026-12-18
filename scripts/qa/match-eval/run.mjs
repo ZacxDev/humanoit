@@ -33,6 +33,9 @@ const extra=arg.extra?JSON.parse(await readFile(arg.extra,'utf8')).images.map(i=
 const only=arg.only?.split(',')
 const images=[...manifest.images,...extra].filter(i=>!only||only.includes(i.key))
 const overrides=arg.overrides?JSON.parse(await readFile(arg.overrides,'utf8')):[]
+// Selfie multiclass model for the back/profile measures (HUMANOIT_PACKAGES_ROOT/segment.tflite).
+const segmenterBytes=process.env.HUMANOIT_PACKAGES_ROOT?await readFile(join(process.env.HUMANOIT_PACKAGES_ROOT,'segment.tflite')).catch(()=>null):null
+if(!segmenterBytes)console.error('segment.tflite not found under HUMANOIT_PACKAGES_ROOT: back/profile hair measures are skipped')
 
 const browser=await chromium.launch({...process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'},headless:true,
   args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
@@ -44,6 +47,8 @@ async function one(image){
   page.setDefaultTimeout(900000)
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
+  // The view measures' segmenter (page.js SEGMENTER), from the packages directory.
+  if(segmenterBytes)await page.route(u=>new URL(u).pathname==='/__match-eval/segment.tflite',route=>route.fulfill({body:segmenterBytes,contentType:'application/octet-stream'}))
   if(process.env.V)page.on('console',m=>console.error('[page]',m.text().slice(0,200)))
   const applied=new Map(overrides.map(o=>[o,0]))
   for(const file of new Set(overrides.map(o=>o.file)))
@@ -64,10 +69,11 @@ async function one(image){
     await page.waitForTimeout(2000)
     if(process.env.V)console.error(image.key,'editor ready')
     const bytes=[...await readFile(join(arg.images,image.file??image.key+'.jpg'))]
-    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{bytes,type:'image/jpeg',crop:image.crop??null})
+    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region})
   }catch(e){result={error:String(e?.message||e)}}
   for(const [o,n] of applied)if(n!==1)result={...result,error:`override ${o.file} '${o.from}' matched ${n}× (must be exactly 1)`}
   await context.close()
+  if(result.viewPng){await writeFile(join(out,image.key+'.view.png'),Buffer.from(result.viewPng.split(',')[1],'base64'));delete result.viewPng}
   if(result.renderPng){await writeFile(join(out,image.key+'.render.png'),Buffer.from(result.renderPng.split(',')[1],'base64'));delete result.renderPng}
   await writeFile(join(out,image.key+'.json'),JSON.stringify({image,errors,...result}))
   const row=rowOf({image,errors,...result})

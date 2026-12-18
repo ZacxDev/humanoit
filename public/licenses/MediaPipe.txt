@@ -22,11 +22,16 @@ hand.task
 https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
 SHA256 fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1
 
+segment.tflite
+https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite
+SHA256 c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0
+
 Model cards · Apache License 2.0
 https://huggingface.co/litert-community/MediaPipe-FaceLandmarker
 https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Full
 https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Hair
 https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full
+https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass
 
 The pose bundle above comes from Google. Its archive differs from the
 model card mirror by four bytes. The two extracted model files are

@@ -19,6 +19,7 @@ export function faceTargets(face){
 }
 import {freckleScore,freckleLook} from './freckles.js'
 import {hairColor,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
+import {measureViewHair,viewHairColor} from './views.js'
 
 const TOAST_MS=8000
 
@@ -34,7 +35,7 @@ async function decode(file){
 // Face on the whole photo; for a full-length photo fall back to a crop
 // around the pose head, which also yields photo-space points.
 async function detectPhoto(image){
-  const {detect,detectHead,segmentHair,detectHands}=await import('../auto-align/detect.js')
+  const {detect,detectHead,segmentHair,segmentPerson,detectHands}=await import('../auto-align/detect.js')
   const pose=await detect(image,false)
   let face=await detect(image,true)
   if(face.error&&!pose.error)face=await detectHead(image,false,pose)
@@ -42,7 +43,11 @@ async function detectPhoto(image){
   const hair=face.error?null:await segmentHair(image).catch(e=>({error:e?.message||String(e)}))
   // Optional: a missing hand package leaves the pose wrist targets.
   const hands=pose.error?null:await detectHands(image).catch(()=>null)
-  return {pose:pose.error?null:pose,face:face.error?null:face,hair,hands,error:pose.error&&face.error?pose.error:null}
+  // Optional: without the person segmenter a side-on or turned-away head is
+  // not read, and a face found on a cap or a pattern is not checked.
+  const segment=await segmentPerson(image).catch(e=>({error:e?.message||String(e)}))
+  return {pose:pose.error?null:pose,face:face.error?null:face,hair,hands,segment:segment?.data?segment:null,
+    segmentError:segment?.error??null,error:pose.error&&face.error?pose.error:null}
 }
 
 // The photo's own pixels, top-down, at most 1280 px on the long side.
@@ -165,7 +170,7 @@ const regionNames={body:'Body',head:'Head',face:'Face',expression:'Expression',a
 
 function summary(run){
   const {classified,plan,steps,changed}=run
-  const parts=[classified.closeUp?'Close-up':viewNames[classified.view?.angle]??'Photo']
+  const parts=[classified.closeUp?'Close-up':viewNames[classified.view?.angle??classified.hairView?.angle]??'Photo']
   for(const {step,applied,results,skipped} of steps){
     if(skipped){parts.push(regionNames[step.region]+' skipped · '+skipped);continue}
     if(step.region==='expression')parts.push('Expression · '+Object.keys(applied).join(', '))
@@ -232,6 +237,22 @@ export async function matchImage(ctx,file,deps=defaults){
       for(const step of plan.steps){
         try{
           if(step.region==='expression'||step.region==='head'){done(step,step.values??step.angles);continue}
+          if(step.region==='hair'&&step.view){
+            // A side-on or turned-away head: hair from the person segmenter's
+            // head (views.js). No fringe is read; the forehead is not seen.
+            const blob=classified.head.blob
+            const measure=measureViewHair(found.segment,blob,found.pose?.points)
+            const tone=viewHairColor(deps.pixels(photo.image),found.segment,blob,measure)
+            const color=tone.color??null,colorWhy=color?null:tone.reason
+            const pick=measure?.confident?pickHairStyle(measure,await deps.hairStyles()):null
+            const style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
+            if(stopped())return {cancelled:true}
+            const why=!measure?'hairstyle: head not measured':!measure.confident?'hairstyle: too little hair in view':
+              !style?'hairstyle: no installed style'+(pick?.download?' · '+pick.download.name+' matches · download it in Settings → Packages':''):null
+            if(color||style)done(step,{color,style,measure,why,colorWhy})
+            else steps.push({step,skipped:colorWhy+(why&&why!=='hairstyle: '+colorWhy?' · '+why:'')})
+            continue
+          }
           if(step.region==='hair'){
             // Colour from the segmenter's hair pixels only (hair.js hairColor).
             const mask=found.hair?.data?found.hair:null

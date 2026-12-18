@@ -125,6 +125,31 @@ export async function segmentHair(image){
   }finally{result.close?.()}
 }
 
+// Person segmentation for the viewport photo match (package 'segment', the
+// selfie multiclass model): a category per pixel (0 background, 1 hair,
+// 2 body skin, 3 face skin, 4 clothes, 5 other) in the photo's own pixels (at
+// most 1280 px on the long side), top-down. Reads heads the face and pose
+// models miss: side-on and turned away (match-image/views.js).
+let segmentModel
+export async function segmentPerson(image){
+  segmentModel??=modelBytes('segment').then(modelAssetBuffer=>ImageSegmenter.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
+    baseOptions:{modelAssetBuffer,delegate:'CPU'},runningMode:'IMAGE',outputConfidenceMasks:false,outputCategoryMask:true
+  })).catch(e=>{segmentModel=null;throw e})
+  const model=await segmentModel
+  await image.decode?.()
+  const w0=image.naturalWidth||image.width,h0=image.naturalHeight||image.height
+  const scale=Math.min(1,1280/Math.max(w0,h0))
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(w0*scale));canvas.height=Math.max(1,Math.round(h0*scale))
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
+  const result=model.segment(canvas)
+  try{
+    const mask=result.categoryMask
+    if(!mask)return null
+    return {width:mask.width,height:mask.height,data:mask.getAsUint8Array().slice()}
+  }finally{result.close?.()}
+}
+
 // Hand landmarks for the viewport photo match (package 'hand'): up to two
 // hands with the subject's side ('l'/'r', from MediaPipe handedness, which
 // names the subject's hands), a score and 21 points in detect()'s frame.

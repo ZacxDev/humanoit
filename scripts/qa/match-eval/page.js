@@ -10,9 +10,28 @@ import {detect,segmentHair} from '../../../src/app/auto-align/detect.js'
 import {cameraForReference} from '../../../src/app/reference-camera.js'
 import {hairColor,browCover} from '../../../src/app/match-image/hair.js'
 import {freckleScore} from '../../../src/app/match-image/freckles.js'
+import {headBlob} from '../../../src/app/match-image/views.js'
+import {pigmentGroom} from '../../../src/app/match-image/hair-pigment.js'
+import {ImageSegmenter} from '@mediapipe/tasks-vision'
+import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
+import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
 import * as M from './measures.js'
 
-export async function evaluate({bytes,type,crop}){
+// The harness's own person segmenter (selfie multiclass), served by run.mjs
+// at SEGMENTER from the packages directory, so the view measures read the
+// photo and the render the same way whatever the code under test ships.
+export const SEGMENTER='/__match-eval/segment.tflite'
+let segmenter
+async function segmentCategories(canvas){
+  segmenter??=fetch(SEGMENTER).then(r=>{if(!r.ok)throw Error('segmenter unavailable');return r.arrayBuffer()}).then(b=>
+    ImageSegmenter.createFromOptions({wasmLoaderPath,wasmBinaryPath},{baseOptions:{modelAssetBuffer:new Uint8Array(b),delegate:'CPU'},
+      runningMode:'IMAGE',outputConfidenceMasks:false,outputCategoryMask:true}))
+  const r=(await segmenter).segment(canvas)
+  try{const m=r.categoryMask;return {width:m.width,height:m.height,data:m.getAsUint8Array().slice()}}finally{r.close?.()}
+}
+const canvasPixels=c=>({width:c.width,height:c.height,data:c.getContext('2d').getImageData(0,0,c.width,c.height).data})
+
+export async function evaluate({bytes,type,crop,view}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
   let blob=new Blob([new Uint8Array(bytes)],{type})
@@ -23,6 +42,13 @@ export async function evaluate({bytes,type,crop}){
     blob=await new Promise(r=>c.toBlob(r,'image/png'))
   }
   const file=new File([blob],'photo.png',{type:blob.type})
+  // The photo as the match reads it (at most 1280 px on the long side).
+  let photoCanvas=null
+  if(view==='back'||view==='profile'){
+    const bmp=await createImageBitmap(blob),s=Math.min(1,1280/Math.max(bmp.width,bmp.height))
+    photoCanvas=Object.assign(document.createElement('canvas'),{width:Math.max(1,Math.round(bmp.width*s)),height:Math.max(1,Math.round(bmp.height*s))})
+    photoCanvas.getContext('2d',{willReadFrequently:true}).drawImage(bmp,0,0,photoCanvas.width,photoCanvas.height)
+  }
   let found,camera=null,faceFit=false
   let pixels=null
   const deps={...defaults,
@@ -42,7 +68,7 @@ export async function evaluate({bytes,type,crop}){
   ctx.notify=(...a)=>{toasts.push(String(a[0]));return notify.apply(ctx,a)}
   // Primitive look values the appearance fit writes (skin, eyes, brows, hair).
   const lookOf=l=>Object.fromEntries(Object.entries(l??{}).filter(([k,v])=>v!==Object(v)&&/skin|eye|iris|brow|hair|shade|sun|freckle/i.test(k)))
-  const lookBefore=lookOf(ctx.s.look)
+  const lookBefore=lookOf(ctx.s.look),hairBefore=ctx.s.look.hairColor
   const t0=performance.now()
   const run=await matchImage(ctx,file,deps)
   const seconds=+((performance.now()-t0)/1000).toFixed(1)
@@ -71,9 +97,10 @@ export async function evaluate({bytes,type,crop}){
     const fr=freckleScore(face.photo,face.points)
     gates.freckles=fr&&{score:fr.score!=null?+fr.score.toFixed(3):null,count:fr.count??null,sharp:fr.sharp!=null?+fr.sharp.toFixed(4):null,pupils:fr.pupils!=null?+fr.pupils.toFixed(1):null,reason:fr.reason??null,cheeks:fr.cheeks??null,nose:fr.nose??null}
   }
-  const result={seconds,toasts,steps,notes:plan?.notes??[],classified,camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},
+  const slimHead=h=>h&&{...h,blob:h.blob&&(({members,...b})=>b)(h.blob)}
+  const result={seconds,toasts,steps,notes:plan?.notes??[],classified:classified&&{...classified,head:slimHead(classified.head)},camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},
     found:found&&{face:slimFace(face),pose:found.pose&&{points:found.pose.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))},
-      hair:rle(found.hair),hands:found.hands?.length??0,error:found.error},
+      hair:rle(found.hair),hands:found.hands?.length??0,error:found.error,segment:!!found.segment,segmentError:found.segmentError??null},
     region:M.regionClass(classified,plan?.steps??[]),planned:plan?.steps?.map(s=>s.region)??[]}
   // Photo-side colour targets. The match no longer white-balances the photo,
   // so the balanced target (skin) is the raw one; both are kept so older runs
@@ -115,6 +142,46 @@ export async function evaluate({bytes,type,crop}){
     if(!r.error)result.render={...slimFace(r),recropped:!!r.recropped,skin:M.skinLab(r.photo,r.points,mask),hair:M.hairLab(r.photo,mask,r.points)}
     else result.render={error:r.error}
   }
+  // Side-on and turned-away rows: render the committed character from the
+  // view camera (head and shoulders), and again with the hair colour put back
+  // to the pre-match one; read the hair of photo and renders with the
+  // harness's segmenter (measures.js viewHairLab).
+  if(photoCanvas){
+    try{
+      const seg=await segmentCategories(photoCanvas)
+      const photoHair=M.viewHairLab(canvasPixels(photoCanvas),seg,headBlob)
+      const hv=classified?.hairView,side=hv?.side??classified?.face?.side??null
+      const angle=view==='back'?'Back':side==='Right'?'Right':'Left'
+      const groom=ctx.s.look.groom
+      const base={...ctx.s.look,hairColor:hairBefore,...(groom?{groom:pigmentGroom(groom,hairBefore)}:{})}
+      const fitted=viewRender(ctx,angle,ctx.s.look),before=viewRender(ctx,angle,base)
+      const read=async c=>M.viewHairLab(canvasPixels(c),await segmentCategories(c),headBlob)
+      result.viewHair={angle,photo:photoHair,render:await read(fitted),base:await read(before)}
+      result.viewPng=fitted.toDataURL('image/png')
+    }catch(e){result.viewHair={error:String(e?.message||e)}}
+  }
   return result
+}
+
+// The committed model, head and shoulders, from a reference camera at
+// `angle` (Back, Left or Right azimuth), with `look`.
+function viewRender(ctx,angle,look){
+  const {renderer,figure,scene}=ctx.stage,w=512,h=640
+  const view=cameraForReference()(angle,undefined,w,h,w/.6,w/2,h/2)
+  const model=ctx.fitIdentity(false,ctx.s)
+  const center=new three.Vector3().fromArray(model.joints,ctx.body.jointNames.indexOf('head')*3)
+  center.y-=.1
+  view.position.add(center).add(figure.group.position);view.updateMatrixWorld()
+  const surface=new three.WebGLRenderTarget(w,h,{colorSpace:three.SRGBColorSpace,samples:4}),buf=new Uint8Array(w*h*4)
+  const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h}),g=canvas.getContext('2d',{willReadFrequently:true}),frame=g.createImageData(w,h)
+  const prev=renderer.getRenderTarget()
+  try{
+    figure.update(model,{...look,shade:'studio'})
+    renderer.setRenderTarget(surface);renderer.clear();renderer.render(scene,view)
+    renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
+  }finally{renderer.setRenderTarget(prev);surface.dispose();figure.update(model,{...ctx.s.look,shade:'studio'});ctx.draw?.()}
+  for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
+  g.putImageData(frame,0,0)
+  return canvas
 }
 
