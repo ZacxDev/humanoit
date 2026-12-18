@@ -4,6 +4,7 @@ import {fitBrows} from '../auto-align/fit-brows.js'
 import {isRigged} from '../../rig/schema.js'
 import {Color} from 'three'
 import {projection,probe} from './projection.js'
+import {handMask} from './hands.js'
 import {detect} from '../auto-align/detect.js'
 import {checkedMakeup} from '../../portrait/makeup.js'
 import {prepareMakeup} from '../../portrait/makeup-material.js'
@@ -82,7 +83,8 @@ async function fitColors(ctx,state,pair,data,step){
     const {uv,toPixel}=projection(ctx,pair,data,model)
     const atlas=readAtlas(uv,data.photo),goal=measure(atlas)
     // The photo's lit skin texels, chosen once; the render is read on the same.
-    const lit=litTexels(atlas,i=>confidence(...location(i),atlas[i],goal.cheek))
+    const hand=handMask(data.hands,toPixel,!!data.photo.reverse)
+    const lit=litTexels(atlas,i=>hand?.(uv.px[i],uv.py[i])?0:confidence(...location(i),atlas[i],goal.cheek))
     goal.lit=hueFloor(litTone(atlas,lit))
     if(goal.cheek[0]<15||goal.cheek[1]<10||goal.chin[0]<15)throw Error('Use a brighter front photo with visible cheeks and chin.')
     await step('Separating pigment and highlights')

@@ -90,27 +90,33 @@ test('the photo zones include the central forehead when the atlas covers it, and
   assert.equal('forehead' in measure(sliver),false)
 })
 
-// Face-wide lit skin: 100 texels of luma 0..99; even ones are skin (confidence
-// 1), odd ones are not (.2, below LIT_CONFIDENCE .3). Of the 50 skin texels the
-// brightest LIT_FRACTION .7 = 35 are kept: lumas 98, 96, ..., 30.
-const ramp100=Array.from({length:100},(_,i)=>[i,i,i])
-const skinOdd=i=>i%2?.2:1
+// Face-wide lit skin. Indices 0..99: skin [c, c/2, c/4], c = 100..199
+// (saturation .75, luma .5882c). 100..107: desaturated [100,96,92] (saturation
+// .08, luma 96.9, under the glare cap). 108..113: saturated but over-bright
+// [250,125,62] (luma 147). 114..117: confidence .2, below LIT_CONFIDENCE.
+// Confident set 114: upper-median saturation .75 (floor .525 drops 100..107);
+// upper-median luma 92.4 (cap 106.3 drops 108..113 and skin c > 180); the
+// remaining 81 skin texels c 100..180, brightest LIT_FRACTION .5 = 41: c 180
+// down to 140, i.e. indices 80..40. (Expected values from a separate scratch
+// computation, not from the code under test.)
+const litPhoto=[...Array.from({length:100},(_,i)=>{const c=100+i;return [c,c/2,c/4]}),
+  ...Array(8).fill([100,96,92]),...Array(6).fill([250,125,62]),...Array(4).fill([255,200,100])]
+const litWeight=i=>i>=114?.2:1
 
-test('lit texels: skin texels only, the brightest 70 % by photo luma (shadow and non-skin dropped)',()=>{
-  const ids=tone.litTexels(ramp100,skinOdd)
-  assert.equal(ids.length,35)
-  assert.deepEqual([ids[0],ids.at(-1)],[98,30])
-  assert.ok(ids.every(i=>i%2===0))
-  assert.equal(tone.litTexels(ramp100.slice(0,40),skinOdd),null,'fewer than 24 kept: no reading')
+test('lit texels: confident skin, neither desaturated nor over-bright (glare), the brightest half by photo luma',()=>{
+  const ids=tone.litTexels(litPhoto,litWeight)
+  assert.equal(ids.length,41)
+  assert.deepEqual([ids[0],ids.at(-1)],[80,40])
+  assert.ok(ids.every(i=>i<100),'no desaturated, glare or low-confidence texel')
+  assert.equal(tone.litTexels(litPhoto.slice(0,20),litWeight),null,'too few confident texels: no reading')
 })
 
 test('lit tone: per-channel median over the same texels on either atlas; texels the render lacks are skipped',()=>{
-  const ids=tone.litTexels(ramp100,skinOdd)
-  assert.deepEqual(tone.litTone(ramp100,ids),[64,64,64])
-  // The render, 20 lighter and missing the 5 brightest chosen texels (98..90):
-  // median of 30..88 even -> 60, +20 = 80.
-  const render=ramp100.map((c,i)=>i>=90?undefined:c.map(v=>v+20))
-  assert.deepEqual(tone.litTone(render,ids),[80,80,80])
+  const ramp=Array.from({length:40},(_,i)=>[i,i,i]),ids=Array.from({length:30},(_,i)=>i)
+  assert.deepEqual(tone.litTone(ramp,ids),[15,15,15])
+  // The render, 20 lighter and missing texels 0..4: upper median of 5..29 is 17, +20.
+  const render=ramp.map((c,i)=>i<5?undefined:c.map(v=>v+20))
+  assert.deepEqual(tone.litTone(render,ids),[37,37,37])
   assert.equal(tone.litTone(render,ids.slice(0,10)),null)
 })
 

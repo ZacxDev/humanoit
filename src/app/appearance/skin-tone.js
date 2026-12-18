@@ -45,10 +45,23 @@ export const baseTone=(zones,keys=litZones(zones))=>zones.lit??avg(zones[keys[0]
 // written before any judged face was predicted: the pair predicting the lowest
 // median skin error with the median render-minus-photo lightness within ±1
 // L*, over confidence .3/.5/.7 and fraction .2/.3/.5/.7/1.
-export const LIT_CONFIDENCE=.3,LIT_FRACTION=.7,LIT_MIN=24
+//
+// Highlights are reflection, not skin colour, and on a fair face they ran to
+// half the lit set (a bluish nose-bridge glare): a texel is also dropped when
+// its saturation is below LIT_SATURATION x the median of the confident skin,
+// or its luma above (1 + LIT_GLARE) x that median. The three constants were
+// re-chosen together on the derivation photos only (round 4), by the same
+// rule, over saturation off/.5/.6/.7/.8, glare off/.15/.3, fraction
+// .5/.7/.85/1.
+export const LIT_CONFIDENCE=.3,LIT_FRACTION=.5,LIT_SATURATION=.7,LIT_GLARE=.15,LIT_MIN=24
+const saturation=c=>{const M=Math.max(...c),m=Math.min(...c);return M?(M-m)/M:0}
+const upperMedian=v=>v.sort((a,b)=>a-b)[v.length>>1]
 export function litTexels(photo,weight){
-  const ids=[]
-  for(let i=0;i<photo.length;i++)if(photo[i]&&weight(i)>=LIT_CONFIDENCE)ids.push(i)
+  const skin=[]
+  for(let i=0;i<photo.length;i++)if(photo[i]&&weight(i)>=LIT_CONFIDENCE)skin.push(i)
+  if(skin.length<LIT_MIN)return null
+  const s=upperMedian(skin.map(i=>saturation(photo[i]))),l=upperMedian(skin.map(i=>luma(photo[i])))
+  const ids=skin.filter(i=>saturation(photo[i])>=LIT_SATURATION*s&&luma(photo[i])<=(1+LIT_GLARE)*l)
   ids.sort((a,b)=>luma(photo[b])-luma(photo[a]))
   const keep=ids.slice(0,Math.ceil(ids.length*LIT_FRACTION))
   return keep.length>=LIT_MIN?keep:null
