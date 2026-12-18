@@ -94,6 +94,35 @@ class Measures(unittest.TestCase):
         self.assertFalse(g['gate2'])
 
 
+class RepeatFloor(unittest.TestCase):
+    def test_repeat_floor_and_signed_smile(self):
+        # One identity/distance; per measure a 3-value sweep where value 0 is
+        # the same face (face 0) rendered once per measure: repeats whose
+        # prediction errors differ. Smile shifts the error by +0.002.
+        tags, gt, pred = [], [], []
+        rep_err = [0.0, 0.004, 0.001, 0.010]  # error of the base face in each measure's sweep
+        for j, m in enumerate(['M1', 'M2', 'M3', 'M4']):
+            for v in (-100, 0, 100):
+                face_id = 0 if v == 0 else 1 + 2 * j + (v > 0)
+                for e in ('neutral', 'smile', 'surprise'):
+                    t = np.full(4, 1.0)
+                    t[j] += 0.001 * v
+                    pr = t + (rep_err[j] if v == 0 and e == 'neutral' else 0) + 0.002 * (e == 'smile')
+                    tags.append({'identity': 0, 'distance': 0.4, 'measure': m, 'value': v, 'expression': e, 'face': face_id})
+                    gt.append(t)
+                    pred.append(pr)
+        g = gate_stats(tags, np.array(gt), np.array(pred))
+        # The base face's error is rep_err[j] in every column when rendered in
+        # measure j's sweep, so each column sees the 4 repeats (0, .004, .001, .010):
+        # pair diffs .004 .001 .010 .003 .006 .009 -> median .005, ratio .005/.05 = .1 for M1.
+        for m in ('M1', 'M2', 'M3', 'M4'):
+            self.assertEqual(g[m]['expression']['repeat_floor']['n'], 6)
+            self.assertAlmostEqual(g[m]['expression']['repeat_floor']['median_abs_diff'], 0.005)
+        self.assertAlmostEqual(g['M1']['expression']['repeat_floor']['ratio_to_step'], 0.1)
+        self.assertAlmostEqual(g['M2']['expression']['smile']['median_signed_diff'], 0.002)
+        self.assertAlmostEqual(g['M2']['expression']['smile']['signed_ratio_to_step'], 0.04)
+
+
 def lbl_bytes(x, y, vis, w, h):
     n = len(x)
     return b'HNL1' + struct.pack('<3I', n, w, h) + np.asarray(x, '<f4').tobytes() + np.asarray(y, '<f4').tobytes() + bytes(vis)

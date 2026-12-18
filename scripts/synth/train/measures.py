@@ -95,8 +95,25 @@ def gate_stats(tags, gt, pred):
         for e in ('smile', 'surprise'):
             diffs = [abs(err[i, j] - err[by_face[(t['face'], t['distance'])], j])
                      for i, t in enumerate(tags) if t['expression'] == e and (t['face'], t['distance']) in by_face]
+            signed = [err[i, j] - err[by_face[(t['face'], t['distance'])], j]
+                      for i, t in enumerate(tags) if t['expression'] == e and (t['face'], t['distance']) in by_face]
             expr[e] = {'median_abs_diff': float(np.median(diffs)), 'n': len(diffs),
-                       'ratio_to_step': float(np.median(diffs) / step)}
+                       'ratio_to_step': float(np.median(diffs) / step),
+                       'median_signed_diff': float(np.median(signed)),
+                       'signed_ratio_to_step': float(np.median(signed) / step)}
+        # Report only: noise floor of the same statistic. Each base face (all
+        # nose sliders 0) is rendered once per measure sweep, with the same
+        # lighting and only the sensor-noise seed differing; |error_a - error_b|
+        # over those neutral repeats is what per-image prediction noise alone
+        # gives, with no expression change.
+        reps = {}
+        for i, t in enumerate(tags):
+            if t['expression'] == 'neutral' and t['value'] == 0:
+                reps.setdefault((t['face'], t['distance']), []).append(i)
+        floor = [abs(err[a, j] - err[b, j]) for idx in reps.values() for x, a in enumerate(idx) for b in idx[x + 1:]]
+        if floor:
+            expr['repeat_floor'] = {'median_abs_diff': float(np.median(floor)), 'n': len(floor),
+                                    'ratio_to_step': float(np.median(floor) / step)}
         neutral = [i for i, t in enumerate(tags) if t['expression'] == 'neutral']
         med = {d: float(np.median([err[i, j] for i in neutral if tags[i]['distance'] == d]))
                for d in sorted({tags[i]['distance'] for i in neutral})}

@@ -49,7 +49,24 @@ def predict(model, imgs_u8, M, size, dev='cuda'):
         out[b] = p[:2].T
         scale = np.sqrt(abs(np.linalg.det(M[b][:2, :2])))
         sig[b] = np.exp(logvar[b] / 2) * size / scale
+    if TTA['flip']:
+        # Post-hoc option (added after the first gate read, see Results): also
+        # predict the mirrored crop, permute back through the mirror table and
+        # average positions, sigmas and visibility.
+        mirror = load_vertices()['mirror']
+        F = np.array([[-1.0, 0, size], [0, 1, 0], [0, 0, 1]])
+        TTA['flip'] = False
+        try:
+            o2, s2, v2 = predict(model, imgs_u8, np.stack([F @ m for m in M]), size, dev)
+        finally:
+            TTA['flip'] = True
+        out = (out + o2[:, mirror]) / 2
+        sig = (sig + s2[:, mirror]) / 2
+        vp = (vp + v2[:, mirror]) / 2
     return out, sig, vp
+
+
+TTA = {'flip': False}
 
 
 def eval_heldout(model, size, heldout_dir, V, P, batch=16, limit=0):
@@ -130,7 +147,9 @@ def identity_mean_nose(tags, labels, V):
 def summary_line(g):
     return {m: {k: round(g[m][k], 4) for k in ('slope', 'r2', 'within_slope', 'within_r2', 'step', 'distance_ratio_to_step')} | {
         'smile_ratio': round(g[m]['expression']['smile']['ratio_to_step'], 3),
-        'surprise_ratio': round(g[m]['expression']['surprise']['ratio_to_step'], 3)} for m in ('M1', 'M2', 'M3', 'M4')} | {
+        'surprise_ratio': round(g[m]['expression']['surprise']['ratio_to_step'], 3),
+        'smile_signed_ratio': round(g[m]['expression']['smile']['signed_ratio_to_step'], 3),
+        'repeat_floor_ratio': round(g[m]['expression'].get('repeat_floor', {}).get('ratio_to_step', float('nan')), 3)} for m in ('M1', 'M2', 'M3', 'M4')} | {
         'pooled_r2': round(g['pooled']['r2'], 4), 'gate2': g['gate2'], 'gate2_strict': g['gate2_strict'],
         'gate3': g['gate3'], 'gate4': g['gate4']}
 
@@ -184,6 +203,33 @@ def scatter(tags, gt, pred, out_png, title):
     fig.savefig(out_png, dpi=100)
 
 
+def curves(log_path, out_png):
+    """Training curves from train.py's log.jsonl."""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    rows = [json.loads(l) for l in open(log_path)]
+    tr = [r for r in rows if 'nll' in r]
+    ho = [r for r in rows if 'heldout' in r]
+    fig, axs = plt.subplots(1, 3, figsize=(15, 4))
+    axs[0].plot([r['step'] for r in tr], [r['loss'] for r in tr], lw=.6, label='train (batch)')
+    axs[0].plot([r['step'] for r in ho], [r['heldout']['loss'] for r in ho], 'o-', label='held-out 1k')
+    axs[0].set_title('loss (NLL + 0.5 CE)')
+    axs[1].plot([r['step'] for r in tr], [r['median_px'] for r in tr], lw=.6, label='train (batch)')
+    axs[1].plot([r['step'] for r in ho], [r['heldout']['median_px'] for r in ho], 'o-', label='held-out 1k')
+    axs[1].set_title('median visible error (network px, 256 input)')
+    axs[1].set_yscale('log')
+    axs[2].plot([r['step'] for r in ho], [r['heldout']['hidden_acc'] for r in ho], 'o-')
+    axs[2].set_title('held-out hidden-vs-visible accuracy')
+    for ax in axs:
+        ax.set_xlabel('step')
+        ax.grid(alpha=.3)
+    axs[0].legend()
+    axs[1].legend()
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=100)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--ckpt', required=True)
@@ -192,13 +238,18 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--control-ckpt')
     ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--tta-flip', action='store_true', help='post-hoc: average with the mirrored prediction')
     a = ap.parse_args()
+    TTA['flip'] = a.tta_flip
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     V = load_vertices()
     P = measure_points(V)
     model, size, ck = load_model(a.ckpt)
     res = {'ckpt': a.ckpt, 'epoch': ck['epoch'], 'step': ck['step']}
+    log = Path(a.ckpt).parent / 'log.jsonl'
+    if log.exists():
+        curves(log, out / 'curves.png')
     res['heldout'], (sg, ea) = eval_heldout(model, size, a.heldout, V, P, limit=a.limit)
     res['calibration'] = calibration(sg, ea, out / 'calibration.png')
     seeds, tags, labels, vis = load_sweep(a.sweep)
