@@ -146,3 +146,16 @@ test('B is photo-only: the Reference board (no visibleJoints) keeps its stance-o
   const e=limbError(photo(model(state)).points,detection.points,14,16)
   assert.ok(e>90,'right forearm '+e.toFixed(1))
 })
+
+test('B: full-length photo, hands on hips (elbows out, forearms folded back in): both arms reach it',async()=>{
+  // As eval row p_hips1. On this rig akimbo is about +90° of upper-arm twist with the
+  // elbow flexed, past the old ±60° twist seeds.
+  const target={...petite(),angles:{upperarm_l:[90,40,0],lowerarm_l:[0,0,-110],upperarm_r:[90,40,0],lowerarm_r:[0,0,-110]}}
+  const detection=photo(model(target))
+  const plan=planMatch(classify({pose:detection,face:fullBodyFace()}))
+  const view=createView(ctx(),{angle:'Front',item},detection,false,'pose')
+  const {state}=await fitBody(ctx(),petite(),[view],['pose'],async()=>{},{visibleJoints:plan.visibleJoints})
+  const fitted=photo(model(state)).points
+  const errors=[[11,13],[13,15],[12,14],[14,16]].map(([a,b])=>+limbError(fitted,detection.points,a,b).toFixed(1))
+  assert.ok(errors.every(e=>e<20),'limb errors '+errors.join(', '))
+})
