@@ -89,3 +89,50 @@ test('the photo zones include the central forehead when the atlas covers it, and
   assert.ok(n>0&&n<24,'fixture: the forehead patch has 1-23 samples, got '+n)
   assert.equal('forehead' in measure(sliver),false)
 })
+
+// Face-wide lit skin. Indices 0..99: skin [c, c/2, c/4], c = 100..199
+// (saturation .75, luma .5882c). 100..107: desaturated [100,96,92] (saturation
+// .08, luma 96.9, under the glare cap). 108..113: saturated but over-bright
+// [250,125,62] (luma 147). 114..117: confidence .2, below LIT_CONFIDENCE.
+// Confident set 114: upper-median saturation .75 (floor .525 drops 100..107);
+// upper-median luma 92.4 (cap 106.3 drops 108..113 and skin c > 180); the
+// remaining 81 skin texels c 100..180, brightest LIT_FRACTION .5 = 41: c 180
+// down to 140, i.e. indices 80..40. (Expected values from a separate scratch
+// computation, not from the code under test.)
+const litPhoto=[...Array.from({length:100},(_,i)=>{const c=100+i;return [c,c/2,c/4]}),
+  ...Array(8).fill([100,96,92]),...Array(6).fill([250,125,62]),...Array(4).fill([255,200,100])]
+const litWeight=i=>i>=114?.2:1
+
+test('lit texels: confident skin, neither desaturated nor over-bright (glare), the brightest half by photo luma',()=>{
+  const ids=tone.litTexels(litPhoto,litWeight)
+  assert.equal(ids.length,41)
+  assert.deepEqual([ids[0],ids.at(-1)],[80,40])
+  assert.ok(ids.every(i=>i<100),'no desaturated, glare or low-confidence texel')
+  assert.equal(tone.litTexels(litPhoto.slice(0,20),litWeight),null,'too few confident texels: no reading')
+})
+
+test('lit tone: per-channel median over the same texels on either atlas; texels the render lacks are skipped',()=>{
+  const ramp=Array.from({length:40},(_,i)=>[i,i,i]),ids=Array.from({length:30},(_,i)=>i)
+  assert.deepEqual(tone.litTone(ramp,ids),[15,15,15])
+  // The render, 20 lighter and missing texels 0..4: upper median of 5..29 is 17, +20.
+  const render=ramp.map((c,i)=>i<5?undefined:c.map(v=>v+20))
+  assert.deepEqual(tone.litTone(render,ids),[37,37,37])
+  assert.equal(tone.litTone(render,ids.slice(0,10)),null)
+})
+
+test('the loop matches the face-wide lit skin when both sides have it, and falls back to the lit zones when not',()=>{
+  // Zones identical on both sides, lit skin 10 darker on the render: +.96*10 -> +10.
+  const g={...resting,lit:[180,150,130]},m={...resting,lit:[170,140,120]}
+  assert.equal(refineSkin(look,g,m,1).skin,'#d2aa96')
+  // No render lit reading: the zones (identical) decide, no change.
+  assert.equal(refineSkin(look,g,{...resting,lit:null},1).skin,'#c8a08c')
+})
+
+test('skin hue floor: a magenta-cast target is rotated up to 19.8° keeping L* and C*; warm skin is untouched',()=>{
+  assert.equal(tone.SKIN_HUE_FLOOR,19.8)
+  assert.deepEqual(tone.hueFloor([151,119,124]).map(Math.round),[152,119,120])
+  const lab=tone.toLab(tone.hueFloor([151,119,124]))
+  assert.equal(+(Math.atan2(lab[2],lab[1])*180/Math.PI).toFixed(1),19.8)
+  assert.deepEqual(tone.hueFloor([200,150,120]),[200,150,120])
+  assert.deepEqual(tone.hueFloor([120,120,120]),[120,120,120],'grey has no hue to move')
+})

@@ -4,14 +4,15 @@ import {fitBrows} from '../auto-align/fit-brows.js'
 import {isRigged} from '../../rig/schema.js'
 import {Color} from 'three'
 import {projection,probe} from './projection.js'
+import {handMask} from './hands.js'
 import {detect} from '../auto-align/detect.js'
 import {checkedMakeup} from '../../portrait/makeup.js'
 import {prepareMakeup} from '../../portrait/makeup-material.js'
 import {lashSettings} from '../../portrait/head-properties.js'
 import {paintEye} from '../../portrait/eye-settings.js'
-import {clamp,middle,measure,patch,readAtlas,sample,transfer} from './transfer.js'
+import {clamp,confidence,location,middle,measure,patch,readAtlas,sample,transfer} from './transfer.js'
 import {applyAppearance,appearanceModes} from './apply.js'
-import {PHOTO_SUN,hex,refineSkin,baseTone} from './skin-tone.js'
+import {PHOTO_SUN,hex,refineSkin,baseTone,litTexels,litTone,hueFloor} from './skin-tone.js'
 function eyeColor(data,toPixel){
   const colors=[]
   for(const id of [468,473]){
@@ -63,11 +64,13 @@ function estimate(look,atlas,goal,data,toPixel){
   result.creatorMakeup=make
   return result
 }
-const weights={cheek:3,chin:1.8,jaw:1,lip:2,under:1,bridge:.5}
+// lit: the face-wide lit skin (skin-tone.js litTone), weighted as the
+// heaviest zone; skipped when either side has no reading.
+const weights={cheek:3,chin:1.8,jaw:1,lip:2,under:1,bridge:.5,lit:3}
 function loss(goal,m,keepLips){
   let error=0,total=0
   for(const [k,w] of Object.entries(weights)){
-    if(keepLips&&k==='lip')continue
+    if(keepLips&&k==='lip'||!goal[k]||!m[k])continue
     for(let i=0;i<3;i++)error+=w*Math.abs(goal[k][i]-m[k][i])
     total+=3*w
   }
@@ -79,6 +82,10 @@ async function fitColors(ctx,state,pair,data,step){
   try{
     const {uv,toPixel}=projection(ctx,pair,data,model)
     const atlas=readAtlas(uv,data.photo),goal=measure(atlas)
+    // The photo's lit skin texels, chosen once; the render is read on the same.
+    const hand=handMask(data.hands,toPixel)
+    const lit=litTexels(atlas,i=>hand?.(uv.px[i],uv.py[i])?0:confidence(...location(i),atlas[i],goal.cheek))
+    goal.lit=hueFloor(litTone(atlas,lit))
     if(goal.cheek[0]<15||goal.cheek[1]<10||goal.chin[0]<15)throw Error('Use a brighter front photo with visible cheeks and chin.')
     await step('Separating pigment and highlights')
     const base=state.look
@@ -88,7 +95,7 @@ async function fitColors(ctx,state,pair,data,step){
     test=probe(ctx,pair.item(),uv)
     // Skin is read without hair, as the portrait sampler does: a fringe over
     // the render's forehead is not skin.
-    const read=look=>test.read({...look,showHair:false},model)
+    const read=look=>test.read({...look,showHair:false},model,a=>({...measure(a),lit:litTone(a,lit)}))
     const initial=read({...base,shade:'studio'})
     if(initial.cheek.every(v=>v<12)||initial.chin.every(v=>v<12))
       throw Error('Unable to measure the skin. Check Studio lighting and textures.')

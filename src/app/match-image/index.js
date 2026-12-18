@@ -299,7 +299,9 @@ export async function matchImage(ctx,file,deps=defaults){
             // The skin fit reads the photo as taken: no white balance. A sclera
             // reference could not tell a colour cast from pale-blue irises or
             // yellowed sclera, and balancing moved skin away from the photo.
-            const data={...found.face,...(hidden?{browsHidden:true}:{})}
+            // Detected hands go with the face so the skin fit can leave them out;
+            // a head crop (full-length photo) has its own frame, so not there.
+            const data={...found.face,...(hidden?{browsHidden:true}:{}),...(found.hands?.length&&!found.face.crop?{hands:found.hands}:{})}
             const fit=await deps.appearance(ctx,withPhotoReference(state,pair),pair,data,step.mode,watch.progress)
             if(stopped())return {cancelled:true}
             // Freckles (the measure compares each spot with its own
