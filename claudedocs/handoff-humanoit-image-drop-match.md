@@ -1,4 +1,4 @@
-# Handoff: humanoit-image-drop-match — 2026-12-17
+# Handoff: humanoit-image-drop-match — 2026-12-19
 
 ## Run this first — the index, one command
 ```bash
@@ -12,16 +12,43 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 
 ## State now
 - Remotes: `fork` = git@github.com:ZacxDev/humanoit.git (ALL pushes/PRs, `gh pr create -R ZacxDev/humanoit --base main`); `origin` = azakhary upstream (NEVER). `handoff_doc.py --push` pushes to `origin` → it is refused (no access); push the commit to `fork` by hand.
-- **fork/main @ bb60c26** — everything merged: #1 feature (+#2 hands, #3 hair styles, #4 skin/freckles), #5 to main, #6 hair colour/smile-scale/eye opening/mouth width, #8 eval harness + manifest + audit (`claudedocs/match-image-generalisation-audit.md`), #9 hair colour from hair mask + freckle detector rework, #10 region classes by combined evidence + stale frontProbe first-frame fix + mouth width fitted on a render.
-- **PR #7 DRAFT, parked** (`feat/match-nose-vlm` @ 0b7f10d): nose fit via vision model through the Civitai orchestrator (`/v1/chat/completions`, `google/gemini-3.6-flash`, civitai CLI OAuth token read Companion-side). 4 rounds FAILED pre-registered criteria (pairwise "wider" bias; forced-choice render-vs-render only 53–57% exact; live photo picks swing to range ends; test-retest 8/16). 874 Buzz spent total, matching the ledger. Plumbing + results kept in the PR body. `feat/match-nose` @ 152e02e = earlier landmark attempt, not accepted.
-- **IN FLIGHT, NOT DONE: skin tone** — `feat/match-skin-gen` (worktree `/home/zach/workspace/humanoit-skin`, pushed to fork, no PR): daea4fe (raw-photo skin hue measure `skinRaw.dh` in the harness), 14722e6 WIP (sclera reference `SCLERA` [1,.85,.72] from 11 non-judged photos + cast gate `CAST`=.4, so only strongly cast photos get white balance), 3b298f4 WIP (base tone from the 2nd+3rd brightest of forehead/cheek/nose-bridge/chin/jaw zones). Unit tests green; sclera mutants S1–S5 killed; S6 and base-tone mutants K1–K6 never scored; **NO eval run, nothing rendered** — the agent stalled (host load 35–50, the heavy-command hook fails closed over its 5 s budget) and then died on a stream watchdog. Scratch: `/tmp/hd-skin` (criteria.md pre-written, msg-*.txt drafted commit messages), scratch worktree `/tmp/hd-skin/wt-main` (bb60c26).
-- **Nothing is serving.** The 5848 editor + 5868 Companion (both run from `humanoit-drop`, which is detached at 3d12dc7, OLDER than main) died with the previous session. Not verified in the browser since PR #6: #9 and #10 are tested + eval-measured only.
+- **fork/main @ 0cbb4c3.** Earlier merges: #1 feature (+#2 hands, #3 hair styles, #4 skin/freckles), #5 to main, #6 hair colour/smile-scale/eye opening/mouth width, #8 eval harness + manifest + audit (`claudedocs/match-image-generalisation-audit.md`), #9 hair colour from hair mask + freckle detector rework, #10 region classes + stale frontProbe fix + mouth width fitted on a render, then #11/#13/#14/#17. **Skin PRs merged since:**
+  - #18 efc1feb, #19 ee1a90f.
+  - #20 042a409: one cielab converter, `seedSkin`/`fitOutcome`, `STEP_LIMIT` 48, no reach floor.
+  - #21 6834546: when a lip channel pins at 0, the lip coat goes to full coverage (tried once per fit). The lip latch is deleted.
+  - #22 0cbb4c3: `scripts/qa/match-eval/gate.mjs`, a best-so-far skin gate, plus `tests/app/fixtures/match-eval-skin-best.json` and `match-eval-skin-accepted.json`. Its output is required in every skin/appearance PR body and must be rerun after rebasing (see How to verify).
+- **Quality trajectory:** median `skinRaw.dE` over the 23 public judged faces.
+
+  | Commit | Median skinRaw.dE |
+  |---|---|
+  | 3d12dc7 (n=22) | 11.8 |
+  | bb60c26 | 12.9 |
+  | r2 738938d | 5.0 |
+  | efc1feb | 3.6 |
+  | ee1a90f onward | 3.2 |
+
+  Hair dE went 11.1 → 6.2. **Shape measures did not improve:** noseLength 2.5 → 3.8, eyeOpen 7.1 → 9.0, jaw 3.5 → 4.1; mouthWidth 2.1 → 1.0. The MediaPipe-based shape reading itself has a slope of only ~0.15 to the nose sliders.
+- **Accepted skin drift:** 7 faces regressed in #17/#18 (watkins, horsford, duddridge, teenboy, chari, jemison, sotomayor). They are recorded as trade-offs in the gate's accepted file. Mechanisms:
+  - glare cap: horsford
+  - beard on 2 of 4 eval discs: duddridge
+  - hue floor: teenboy
+  - lit-set chroma: watkins, sotomayor
+  - side light: jemison
+- **Nose: PARKED after P2d.** Branch `feat/nose-synth` @ f38f1f0 on fork. Criteria, results and parked notes are in the criteria file archived at `~/workspace/nose-train/archive/`. It is a synthetic-trained dense 607-vertex landmark net (stage 1 whole face, stage 2 native nose crop, stage 3 native chin crop). Gates 1, 2, 4 and 5 pass (held-out 0.40% IOD, slopes ~1.0). Gate 3 (smile consistency) fails: M2 0.332, M3 0.256, M4 0.238 vs a 0.20 limit. Training ran on the homelab cluster GPU (ad hoc namespace; stt-nemotron scaled down during jobs and restored).
+- **Open PRs (2026-12-19):** #12 `feat/match-pose-eval` (pose agent), #15 DRAFT `feat/match-pose-arms`, #16 DRAFT parked `feat/match-pose-seed-arms`, #7 DRAFT parked `feat/match-nose-vlm`. #7 is the vision-model nose fit (Civitai orchestrator, `google/gemini-3.6-flash`); it failed 4 rounds of pre-registered criteria, 874 Buzz spent, and its plumbing + results are in the PR body. `feat/match-nose` @ 152e02e is an earlier landmark attempt, not accepted.
+- **Still open:**
+  - The pose agent (`feat/match-pose-eval`) resumes after Dec 22 and needs a rebase onto main.
+  - The operator's-photo side-by-side is still owed.
+  - The `solve.js` wiring of `seedSkin`/`fitOutcome` is untested.
+- **Nothing is serving.** The 5848 editor + 5868 Companion (run from `humanoit-drop`) are down. Not verified in the browser since PR #6.
 
 ## Next steps (ranked)
-1. humanoit: finish skin tone on `feat/match-skin-gen` — run base-tone mutants K1–K6 + S6, scoped suites, bb60c26 baseline vs branch eval on `skinRaw`, crops; squash WIP commits with the drafted messages in `/tmp/hd-skin/msg-*.txt`; PR base main; verify + merge only if `/tmp/hd-skin/criteria.md` passes. Wait for host load < ~12 first. forcing: user
-2. humanoit: refresh the local demo to fork/main and re-verify in the browser — `git -C /home/zach/workspace/humanoit-drop checkout --detach fork/main`, restart Companion + editor on 5848 (commands in How to verify), drop the reference photo, side-by-side. Not done since PR #6. forcing: user
-3. humanoit: nose — only revisit with a new idea (e.g. make the photo look render-like before comparing); landmarks and the vision-model comparison are both shown not to work. forcing: none
-4. humanoit: wrap-up cleanup — remove merged worktrees (`humanoit-appear`, `-eval`, `-refine`, `-region`, `-nose`, later `-skin`, `-nosevlm` if PR #7 closed, `/tmp/hd-skin/wt-main`, `humanoit-handoff`); delete scratch `/tmp/hd-*` (private photo data under `/tmp/hd-lm/private`, `/tmp/hd-eval/private`, `/tmp/hd-nosevlm/private`, `/tmp/hd-appear/private-row.json`, `/tmp/hd-refine/private`). Keep `/tmp/hd-eval` (eval images) until the effort ends. forcing: none
+1. humanoit: operator's-photo side-by-side on fork/main. `git -C /home/zach/workspace/humanoit-drop checkout --detach fork/main`, restart Companion + editor on 5848 (commands in How to verify), drop the reference photo, show source vs render. forcing: user
+2. humanoit: pose agent (#12 `feat/match-pose-eval`) after Dec 22. Rebase onto main first. forcing: user
+3. humanoit: add a test for the `solve.js` wiring of `seedSkin`/`fitOutcome`. forcing: none
+4. humanoit: skin drift, open ideas: set the target light level from the render's studio light; mask beard in the eval's skinLab (this re-baselines every bar). Write criteria first; paste the gate output in the PR. forcing: none
+5. humanoit: nose. Resume `feat/nose-synth` only by picking one of the gate-3 options in Gotchas. forcing: none
+6. humanoit: wrap-up cleanup. Remove the remaining worktrees once their work is done (`humanoit-eval`, `-refine`, `-nose`, `-nosenorm`, `-nosevlm` if PR #7 closed, `-nose-synth` while the nose stays parked, `-handoff2`, `/tmp/hd-skin/wt-main`, `/tmp/hd-pose/wt-main`; the merged skin/appear/region/views/handoff worktrees were already removed 2026-12-19); delete scratch `/tmp/hd-*` (private photo data under `/tmp/hd-lm/private`, `/tmp/hd-eval/private`, `/tmp/hd-nosevlm/private`, `/tmp/hd-appear/private-row.json`, `/tmp/hd-refine/private`). Keep `/tmp/hd-eval` (eval images) until the effort ends. forcing: none
 
 ## Defects (batched)
 - Upper-lip measure +1.11 vs +1.0 tolerance after PR #9 on 4 rows — accepted: committed values identical outside hair (detector reads a render with different hair).
@@ -60,6 +87,14 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 - **Ruled out:** nose width from MediaPipe landmarks — alar points track rig width ~0.15× and the smile ~1.5×; a broad nose and the operator's small one read the same ratio. via: measurement
 - **Ruled out:** pairwise vision-model nose comparison — systematic "photo wider" bias, 7/8 noses widened. via: measurement
 - **Ruled out:** forced-choice vision-model nose fit — render-vs-render exact 53% width / 57% length; live photos swing to range ends, test-retest 8/16. via: measurement
+- **Ruled out (skin drift):** 168 texel-selection variants. None was feasible against criteria written first. via: measurement
+- **Ruled out (skin drift):** a lighting-aware, shading-removed target, 30 variants. 0 feasible; it darkens fair, evenly lit faces. via: measurement
+- **Round B2 findings:** teenboy's mauve comes from the scene's cast (his teeth read blue). A full correction conflicts with `skinRaw`, which scores against the raw photo. laughboy is split-lit, and the glare cap drops the sunlit side.
+- **Nose gate-3 options, with costs:**
+  - paired smile/neutral consistency loss: ~half a day plus ~6 h
+  - 768 px renders with a 384 px stage-2 input: ~1 day
+  - multi-photo median: needs a gate decision
+  - beards/eyewear assets: days
 
 ## How to verify
 ```bash
@@ -76,7 +111,7 @@ HUMANOIT_PACKAGES_ROOT=$HOME/Humanoit/PrivateAssets/Companion/Packages HUMANOIT_
 Eval: see `/tmp/hd-eval/README.md` (run.mjs → report.mjs / compare.mjs → **gate.mjs**). **Required for every skin/appearance PR:** a full run of all bar rows, then `node scripts/qa/match-eval/gate.mjs <run> --gate tests/app/fixtures/match-eval-skin-best.json --tol 0.5`. Paste its output in the PR body; audits check it. Before merging, rebase onto current main, re-run the eval and the gate, and paste that output too (the gate checks the branch, not the merged tree). A regression is fixed or recorded as accepted with a reason (`scripts/qa/match-eval/README.md`). An improvement commits the `--update`d best.json.
 ## Open investigations — live diagnosis state
 ### Skin renders wrong on some faces (curlysenior fair woman → dark brown)
-- as-of: 2026-12-17
+- as-of: 2026-12-17. **Superseded 2026-12-19:** skin landed in #17–#22 (median skinRaw.dE 12.9 → 3.2, see State now). Kept for its ruled-out list; its "Next probe" is done.
 - **Symptom + exact repro:** run the eval on fork/main, look at curlysenior-face crop (e.g. `/tmp/hd-appear/crops-hair.png`): fair elderly woman renders dark brown.
 - **Observed (with values):** photo chin/jaw zones read L* 37/26 (hand + shadow), nose bridge 69 (bluish highlight); old jaw-weighted mix → base ≈ L* 30, render L* 31.6. Old sclera reference [1,.97,.94] vs measured G/R .86, B/R .80 → red cut on all 25 measured photos (hirono a*/b* 23/26 → 0.5/6.5). Chin/jaw mix sweep 0.65/0.35/0: skin ΔE 6.45/5.55/4.83 but hue jumps (3.70/1.70/3.65) — not consistent, not shipped.
 - **Ruled out:** dark-skin-specific error — median |ΔL| 5.0 (L<66) vs 4.8 (lighter) over 21 faces. via: measurement
