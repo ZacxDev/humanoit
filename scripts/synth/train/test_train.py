@@ -337,6 +337,38 @@ class NativeView(unittest.TestCase):
                                    s1[0][~sel & ~np.isin(np.arange(K), [n['eyeInner'], mir[n['eyeInner']]])])
 
 
+class ChinFramingAndResolutionAug(unittest.TestCase):
+    def test_chin_frame_literal(self):
+        from data import nose_frame
+        n, mir = V['named'], V['mirror']
+        p = np.zeros((K, 2))
+        p[n['chin']] = (100, 200)
+        p[n['nasion']], p[n['noseBase']] = (100, 100), (100, 140)
+        p[n['eyeOuter']], p[mir[n['eyeOuter']]] = (140, 90), (60, 90)
+        cx, cy, side, angle = nose_frame(p, n, mir, centre='chin')
+        self.assertEqual((cx, cy), (100.0, 200.0))
+        self.assertAlmostEqual(side, 116.0)
+        self.assertAlmostEqual(angle, 0.0)
+        with self.assertRaisesRegex(ValueError, 'centre must be nose or chin'):
+            nose_frame(p, n, mir, centre='ear')
+
+    def test_resolution_aug_keeps_geometry(self):
+        import torch
+        from train import resolution_aug
+        S = 256
+        ys, xs = np.mgrid[0:S, 0:S]
+        blob = np.exp(-((xs + .5 - 101.3) ** 2 + (ys + .5 - 140.7) ** 2) / (2 * 6.0 ** 2)).astype(np.float32)
+        img = torch.from_numpy(blob)[None, None].repeat(4, 3, 1, 1)
+        out = resolution_aug(img, 1.0, torch.Generator().manual_seed(0))[:, 0].numpy()
+        self.assertGreater(np.abs(out - img[:, 0].numpy()).max(), 1e-3)  # it did change the pixels
+        for o in out:
+            cx, cy = (o * (xs + .5)).sum() / o.sum(), (o * (ys + .5)).sum() / o.sum()
+            self.assertAlmostEqual(cx, 101.3, delta=0.05)
+            self.assertAlmostEqual(cy, 140.7, delta=0.05)
+        same = resolution_aug(img, 0.0, torch.Generator().manual_seed(0))
+        self.assertTrue(torch.equal(same, img))
+
+
 class SoftArgmax(unittest.TestCase):
     def test_peak_lands_on_cell_centre(self):
         import torch

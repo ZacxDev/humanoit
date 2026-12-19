@@ -45,6 +45,20 @@ def to_images(jpgs, theta, size, dev):
     return warp_batch(x, theta.to(dev), size)
 
 
+def resolution_aug(img, prob, gen):
+    """With probability `prob` per sample, downsample by a factor in [0.35, 1]
+    and upsample back (bilinear): a softer crop, same geometry (labels unchanged)."""
+    B, _, S, _ = img.shape
+    pick = torch.rand(B, device=img.device, generator=gen) < prob
+    out = img.clone()
+    for b in torch.nonzero(pick).flatten().tolist():
+        f = 0.35 + 0.65 * torch.rand(1, device=img.device, generator=gen).item()
+        n = max(8, int(round(S * f)))
+        small = F.interpolate(img[b:b + 1], size=(n, n), mode='bilinear', align_corners=False, antialias=True)
+        out[b:b + 1] = F.interpolate(small, size=(S, S), mode='bilinear', align_corners=False)
+    return out
+
+
 def losses(model, img, xy, vis, size, vis_weight):
     pxy, logvar, vlog = model(img)
     mask = vis > 0
@@ -90,8 +104,11 @@ def main():
     ap.add_argument('--backbone', default='resnet34')
     ap.add_argument('--width', type=int, default=128)
     ap.add_argument('--seed', type=int, default=0)
-    ap.add_argument('--framing', default='full', choices=['full', 'nose'], help='full = stage 1, nose = stage 2 crop')
+    ap.add_argument('--framing', default='full', choices=['full', 'nose', 'chin'], help='full = stage 1, nose = stage 2 crop, chin = stage 3 crop')
     ap.add_argument('--roll', type=float, default=12.0, help='stage-1 roll jitter, degrees (P2 run1: 12)')
+    ap.add_argument('--init', help='warm start: load model weights from this checkpoint (P2d stage 2d)')
+    ap.add_argument('--res-aug', type=float, default=0.0,
+                    help='probability of downsampling a training crop by [0.35, 1] and upsampling back (P2d)')
     ap.add_argument('--closeup', type=float, default=0.0, help='stage-1 share of x[1.2,1.9] close-ups (P2 run1: 0)')
     a = ap.parse_args()
     out = Path(a.out)
@@ -111,7 +128,10 @@ def main():
     loader = DataLoader(ds, batch_size=a.batch, shuffle=True, num_workers=a.workers, collate_fn=collate,
                         drop_last=True, persistent_workers=False, prefetch_factor=4, pin_memory=True)
     vloader = DataLoader(vds, batch_size=a.batch, shuffle=False, num_workers=a.workers, collate_fn=collate)
-    model = LandmarkNet(len(V['ids']), width=a.width, backbone=a.backbone).to(dev).to(memory_format=torch.channels_last)
+    model = LandmarkNet(len(V['ids']), width=a.width, backbone=a.backbone)
+    if a.init:
+        model.load_state_dict(torch.load(a.init, map_location='cpu', weights_only=False)['model'])
+    model = model.to(dev).to(memory_format=torch.channels_last)
     decay = [p for n, p in model.named_parameters() if p.ndim > 1 and 'embed' not in n]
     no_decay = [p for n, p in model.named_parameters() if not (p.ndim > 1 and 'embed' not in n)]
     opt = torch.optim.AdamW([{'params': decay, 'weight_decay': a.wd}, {'params': no_decay, 'weight_decay': 0}], lr=a.lr)
@@ -130,7 +150,10 @@ def main():
         ds.epoch = epoch
         tl = time.time()
         for jpgs, theta, xy, vis, key, M in loader:
-            img = photometric(to_images(jpgs, theta, a.size, dev), gen).contiguous(memory_format=torch.channels_last)
+            img = to_images(jpgs, theta, a.size, dev)
+            if a.res_aug > 0:
+                img = resolution_aug(img, a.res_aug, gen)
+            img = photometric(img, gen).contiguous(memory_format=torch.channels_last)
             xy, vis = xy.to(dev, non_blocking=True), vis.to(dev, non_blocking=True)
             with torch.autocast('cuda', dtype=torch.bfloat16):
                 loss, nll, ce, err, mask, *_ = losses(model, img, xy, vis, a.size, a.vis_weight)
