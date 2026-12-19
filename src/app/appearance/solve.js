@@ -39,7 +39,7 @@ function estimate(look,atlas,goal,data,toPixel){
   const redness=clamp((skin[1]/skin[0]-goal.cheek[1]/goal.cheek[0])*7+.2)
   const under=clamp((goal.cheek[1]-goal.under[1])/Math.max(30,goal.cheek[1])+.08)
   const pct=n=>Math.round(100*clamp(n))
-  const result={...look,shade:'studio',skinSource:'studio',skin:seedSkin(goal),
+  const result={...look,shade:'studio',skinSource:'studio',
     skinMelanin:0,skinWarmth:0,skinOlive:0,skinPheo:18,skinSaturation:100,
     skinFlush:pct(.23+.24*redness),skinEye:pct(.21+under),skinSun:PHOTO_SUN,
     skinFreckles:4,skinSpots:2,skinMottle:32,skinClusters:pct(texture*.24),
@@ -84,17 +84,28 @@ async function fitColors(ctx,state,pair,data,step){
     // Skin is read without hair, as the portrait sampler does: a fringe over
     // the render's forehead is not skin.
     const read=look=>test.read({...look,showHair:false},model,a=>({...measure(a),lit:litTone(a,lit)}))
-    const initial=read({...base,shade:'studio'})
-    if(initial.cheek.every(v=>v<12)||initial.chin.every(v=>v<12))
-      throw Error('Unable to measure the skin. Check Studio lighting and textures.')
-    const best=await skinPasses(goal,read,look,base.lipMap,pass=>
-      step((base.lipMap?'Matching skin · ':'Matching skin and lips · ')+(pass+1)+' / '+SKIN_PASSES))
-    const {improved,start,end}=fitOutcome(goal,initial,best,base.lipMap)
-    await step('Checking appearance')
-    return {state:improved?{...state,look:best.look}:state,info:{
-      changed:improved?1:0,start,end,scale:best.scale,goal,initial,measured:improved?best.measured:initial,
-      reason:improved?undefined:'Color fit did not improve.'}}
+    return await fitSkin(state,goal,look,read,step)
   }finally{test?.dispose()}
+}
+
+// The skin loop's wiring, after the photo is measured: read(look) renders a
+// look and returns its zone colours (fitColors reads the studio probe). The
+// loop starts from the estimated look with the photo's seed skin (seedSkin),
+// and its best pass is applied only if it beats the unmatched render
+// (fitOutcome, judged at the loop's reach); otherwise the state is returned
+// as given.
+export async function fitSkin(state,goal,look,read,step){
+  const base=state.look
+  const initial=read({...base,shade:'studio'})
+  if(initial.cheek.every(v=>v<12)||initial.chin.every(v=>v<12))
+    throw Error('Unable to measure the skin. Check Studio lighting and textures.')
+  const best=await skinPasses(goal,read,{...look,skin:seedSkin(goal)},base.lipMap,pass=>
+    step((base.lipMap?'Matching skin · ':'Matching skin and lips · ')+(pass+1)+' / '+SKIN_PASSES))
+  const {improved,start,end}=fitOutcome(goal,initial,best,base.lipMap)
+  await step('Checking appearance')
+  return {state:improved?{...state,look:best.look}:state,info:{
+    changed:improved?1:0,start,end,scale:best.scale,goal,initial,measured:improved?best.measured:initial,
+    reason:improved?undefined:'Color fit did not improve.'}}
 }
 
 // Fit the chosen layers on a detached state without committing. `data` is a
