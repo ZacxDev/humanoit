@@ -32,10 +32,12 @@ function harness(render){
 }
 
 // A renderer whose zones follow the skin control (each zone a fixed fraction
-// of it), so the loop can close on the photo.
+// of it), so the loop can close on the photo. Its lip is fixed and far from
+// the photo's: the user's look has a lip map (lipMap), so the lip must stay
+// out of every score below.
 const responsive=look=>{
   const c=rgb(look.skin),f=k=>c.map(v=>Math.round(v*k))
-  return {lit:f(.92),cheek:f(.85),chin:f(.95),jaw:f(.9),under:f(.75),bridge:f(1)}
+  return {lit:f(.92),cheek:f(.85),chin:f(.95),jaw:f(.9),under:f(.75),bridge:f(1),lip:[60,200,60]}
 }
 
 test('the loop starts from the seed skin, and a fit that beats the unmatched render is applied',async()=>{
@@ -85,4 +87,13 @@ test('a loop result worse than the unmatched render is not applied: the state is
   assert.equal(r.info.measured,r.info.initial)
   assert.deepEqual(r.info.initial.cheek,[150,108,90])
   assert.equal(r.info.reason,'Color fit did not improve.')
+})
+
+test('a render too dark to measure stops the fit before the loop runs',async()=>{
+  const h=harness(()=>({lit:[8,8,8],cheek:[11,11,11],chin:[90,70,60],jaw:[90,70,60],
+    under:[80,60,50],bridge:[100,80,70]}))
+  await assert.rejects(fitSkin(state,goal,estimate,h.read,h.step),
+    {message:'Unable to measure the skin. Check Studio lighting and textures.'})
+  assert.equal(h.reads.length,1)
+  assert.deepEqual(h.steps,[])
 })
