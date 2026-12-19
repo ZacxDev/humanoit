@@ -73,7 +73,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5848/editor
 # scoped tests (from a worktree at the sha under test):
 HUMANOIT_PACKAGES_ROOT=$HOME/Humanoit/PrivateAssets/Companion/Packages HUMANOIT_EPIC_ROOT=/tmp/hd-epic node --test --test-reporter=tap --test-concurrency=1 tests/app/match-image*.test.mjs tests/app/match-eval.test.mjs tests/app/upper-body-fit.test.mjs tests/app/body-fit.test.mjs tests/app/appearance-skin-tone.test.mjs
 ```
-Eval: see `/tmp/hd-eval/README.md` (run.mjs → report.mjs / compare.mjs).
+Eval: see `/tmp/hd-eval/README.md` (run.mjs → report.mjs / compare.mjs → **gate.mjs**). **Required for every skin/appearance PR:** a full run of all bar rows, then `node scripts/qa/match-eval/gate.mjs <run> --gate tests/app/fixtures/match-eval-skin-best.json --tol 0.5`. Paste its output in the PR body; audits check it. Before merging, rebase onto current main, re-run the eval and the gate, and paste that output too (the gate checks the branch, not the merged tree). A regression is fixed or recorded as accepted with a reason (`scripts/qa/match-eval/README.md`). An improvement commits the `--update`d best.json.
 ## Open investigations — live diagnosis state
 ### Skin renders wrong on some faces (curlysenior fair woman → dark brown)
 - as-of: 2026-12-17

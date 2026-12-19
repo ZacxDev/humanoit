@@ -1,0 +1,21 @@
+{
+ "about": "Accepted skinRaw.dE regressions: the history of why a bar in match-eval-skin-best.json was raised above its face's best. gate.mjs does not read this file. Raising a bar is a hand edit of best.json plus a new entry here {face, from, to, pr, reason}; tests/app/match-eval-gate.test.mjs fails when a bar above its best has no entry with to >= that bar. PR numbers are ZacxDev/humanoit. The seed entries are the PR #17/#18 drift: each is accepted as a trade-off measured in the drift diagnosis, not judged good.",
+ "accepted": [
+  {"face": "watkins-face", "from": 1.84, "to": 5.01, "pr": "#17",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #17's lit-zone target and chroma moved the skin off the photo's eval sites. Measured at cf16d91 (main after #17; #13 merged in the same window)."},
+  {"face": "watkins-face", "from": 5.01, "to": 6.41, "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's lit set and chroma drifted it further (efc1feb)."},
+  {"face": "horsford", "from": 5.82, "to": 7.18, "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's glare cap drops the bright texels that match this photo's eval sites."},
+  {"face": "duddridge", "from": 5.44, "to": 7.84, "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. The beard covers eval discs, so #18's lit-set target lands away from what the discs read."},
+  {"face": "teenboy", "from": 2.92, "to": 4.12, "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's hue floor pulls this face's hue away from the photo."},
+  {"face": "chari-face", "from": 1.56, "to": 3.05, "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's lit set samples brighter skin than the eval sites."},
+  {"face": "jemison-face", "from": 2.66, "to": 5.47, "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. Strong side light: #18's lit set takes the lit side, the eval sites average both."},
+  {"face": "sotomayor-face", "from": 5.03, "to": 7.22, "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's LIT_FRACTION took 7.44 at efc1feb; 7.22 is the best on main since (ee1a90f)."}
+ ]
+}

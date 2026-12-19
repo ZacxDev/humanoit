@@ -12,7 +12,7 @@ import {rowOf,aggregate,spread,markdown} from './measures.js'
 const manifest=JSON.parse(await readFile(new URL('../../../tests/app/fixtures/match-eval-manifest.json',import.meta.url),'utf8'))
 const labelled=new Map(manifest.images.map(i=>[i.key,i]))
 export async function readRows(dir){
-  const names=(await readdir(dir)).filter(f=>f.endsWith('.json')&&!['rows.json','summary.json','noise.json'].includes(f))
+  const names=(await readdir(dir)).filter(f=>f.endsWith('.json')&&!['rows.json','summary.json','noise.json','meta.json'].includes(f))
   const rows=[]
   for(const f of names){
     const r=JSON.parse(await readFile(join(dir,f),'utf8'))

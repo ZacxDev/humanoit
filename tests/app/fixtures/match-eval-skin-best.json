@@ -1,0 +1,205 @@
+{
+ "about": "Per-face skinRaw.dE bar for scripts/qa/match-eval/gate.mjs (see its README.md). bar/sha = the current bar and the main sha it was measured at. best/bestSha = the lowest value main has measured. gate.mjs --update lowers bars (and best) when a run beats them; a bar above best is a recorded trade-off in match-eval-skin-accepted.json. Seeded from full match-eval runs of the first-parent merges bb60c26, cf16d91, efc1feb, ee1a90f, 042a409 and 6834546 (the 6834546 run was made on a58da4c, tree-identical); the derivation rows were first run at efc1feb. Public manifest rows only. scoring = gate.mjs scoringVersion() of the scoring code that measured the bars; the gate refuses a mismatch.",
+ "measure": "skinRaw.dE",
+ "scoring": "7aa73a719ada",
+ "faces": {
+  "andykim": {
+   "bar": 3.16,
+   "sha": "efc1feb",
+   "best": 3.16,
+   "bestSha": "efc1feb"
+  },
+  "biden": {
+   "bar": 1.99,
+   "sha": "cf16d91",
+   "best": 1.99,
+   "bestSha": "cf16d91"
+  },
+  "blondegirl": {
+   "bar": 8.62,
+   "sha": "efc1feb",
+   "best": 8.62,
+   "bestSha": "efc1feb"
+  },
+  "bonanni": {
+   "bar": 4.39,
+   "sha": "efc1feb",
+   "best": 4.39,
+   "bestSha": "efc1feb"
+  },
+  "bursche": {
+   "bar": 3.43,
+   "sha": "efc1feb",
+   "best": 3.43,
+   "bestSha": "efc1feb"
+  },
+  "canterbury": {
+   "bar": 3.43,
+   "sha": "efc1feb",
+   "best": 3.43,
+   "bestSha": "efc1feb"
+  },
+  "chari-face": {
+   "bar": 3.05,
+   "sha": "efc1feb",
+   "best": 1.56,
+   "bestSha": "cf16d91"
+  },
+  "chawla-face": {
+   "bar": 12.12,
+   "sha": "efc1feb",
+   "best": 12.12,
+   "bestSha": "efc1feb"
+  },
+  "curlysenior-face": {
+   "bar": 2.39,
+   "sha": "efc1feb",
+   "best": 2.39,
+   "bestSha": "efc1feb"
+  },
+  "duddridge": {
+   "bar": 7.84,
+   "sha": "efc1feb",
+   "best": 5.44,
+   "bestSha": "cf16d91"
+  },
+  "gambian": {
+   "bar": 2.37,
+   "sha": "efc1feb",
+   "best": 2.37,
+   "bestSha": "efc1feb"
+  },
+  "ginsburg-face": {
+   "bar": 5.18,
+   "sha": "efc1feb",
+   "best": 5.18,
+   "bestSha": "efc1feb"
+  },
+  "harris": {
+   "bar": 2.23,
+   "sha": "efc1feb",
+   "best": 2.23,
+   "bestSha": "efc1feb"
+  },
+  "hirono": {
+   "bar": 2.22,
+   "sha": "efc1feb",
+   "best": 2.22,
+   "bestSha": "efc1feb"
+  },
+  "horsford": {
+   "bar": 7.18,
+   "sha": "efc1feb",
+   "best": 5.82,
+   "bestSha": "cf16d91"
+  },
+  "jemison-face": {
+   "bar": 5.47,
+   "sha": "efc1feb",
+   "best": 2.66,
+   "bestSha": "cf16d91"
+  },
+  "khanna": {
+   "bar": 2.38,
+   "sha": "efc1feb",
+   "best": 2.38,
+   "bestSha": "efc1feb"
+  },
+  "laoboy": {
+   "bar": 1.8,
+   "sha": "efc1feb",
+   "best": 1.8,
+   "bestSha": "efc1feb"
+  },
+  "laughboy": {
+   "bar": 6.48,
+   "sha": "cf16d91",
+   "best": 6.48,
+   "bestSha": "cf16d91"
+  },
+  "n_ascalon": {
+   "bar": 2.16,
+   "sha": "efc1feb",
+   "best": 2.16,
+   "bestSha": "efc1feb"
+  },
+  "n_levandowski": {
+   "bar": 7.51,
+   "sha": "ee1a90f",
+   "best": 7.51,
+   "bestSha": "ee1a90f"
+  },
+  "n_zacatecas": {
+   "bar": 3.1,
+   "sha": "efc1feb",
+   "best": 3.1,
+   "bestSha": "efc1feb"
+  },
+  "obama-face": {
+   "bar": 3.61,
+   "sha": "efc1feb",
+   "best": 3.61,
+   "bestSha": "efc1feb"
+  },
+  "redelf": {
+   "bar": 9.93,
+   "sha": "efc1feb",
+   "best": 9.93,
+   "bestSha": "efc1feb"
+  },
+  "redhead": {
+   "bar": 1.96,
+   "sha": "ee1a90f",
+   "best": 1.96,
+   "bestSha": "ee1a90f"
+  },
+  "smilefreck": {
+   "bar": 3.24,
+   "sha": "efc1feb",
+   "best": 3.24,
+   "bestSha": "efc1feb"
+  },
+  "smilingmodel": {
+   "bar": 1.61,
+   "sha": "efc1feb",
+   "best": 1.61,
+   "bestSha": "efc1feb"
+  },
+  "smithlake": {
+   "bar": 7.49,
+   "sha": "efc1feb",
+   "best": 7.49,
+   "bestSha": "efc1feb"
+  },
+  "sotomayor-face": {
+   "bar": 7.22,
+   "sha": "ee1a90f",
+   "best": 5.03,
+   "bestSha": "cf16d91"
+  },
+  "teenboy": {
+   "bar": 4.12,
+   "sha": "efc1feb",
+   "best": 2.92,
+   "bestSha": "cf16d91"
+  },
+  "venezuelan94": {
+   "bar": 1.84,
+   "sha": "efc1feb",
+   "best": 1.84,
+   "bestSha": "efc1feb"
+  },
+  "watkins-face": {
+   "bar": 6.41,
+   "sha": "efc1feb",
+   "best": 1.84,
+   "bestSha": "bb60c26"
+  },
+  "yellowscarf": {
+   "bar": 2.59,
+   "sha": "efc1feb",
+   "best": 2.59,
+   "bestSha": "efc1feb"
+  }
+ }
+}

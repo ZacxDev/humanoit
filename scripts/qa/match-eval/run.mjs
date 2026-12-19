@@ -33,6 +33,9 @@ const extra=arg.extra?JSON.parse(await readFile(arg.extra,'utf8')).images.map(i=
 const only=arg.only?.split(',')
 const images=[...manifest.images,...extra].filter(i=>!only||only.includes(i.key))
 const overrides=arg.overrides?JSON.parse(await readFile(arg.overrides,'utf8')):[]
+// What made this run, for gate.mjs: a sweep or a dirty tree is not the committed code.
+const dirty=execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).split('\n').filter(Boolean).map(l=>l.slice(3))
+await writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides},null,1))
 // Selfie multiclass model for the back/profile measures (HUMANOIT_PACKAGES_ROOT/segment.tflite).
 const segmenterBytes=process.env.HUMANOIT_PACKAGES_ROOT?await readFile(join(process.env.HUMANOIT_PACKAGES_ROOT,'segment.tflite')).catch(()=>null):null
 if(!segmenterBytes)console.error('segment.tflite not found under HUMANOIT_PACKAGES_ROOT: back/profile hair measures are skipped')
