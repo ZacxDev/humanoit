@@ -79,8 +79,9 @@ class Pipeline:
     replaces the nose-region vertices and the inner canthi where its own
     prediction lies inside its crop."""
 
-    def __init__(self, s1, s2, V):
+    def __init__(self, s1, s2, V, native=None):
         (self.m1, self.size1), (self.m2, self.size2) = s1, s2
+        self.native = native  # NativeSource: stage 2 reads the native nose render of the same scene (P2c)
         P = measure_points(V)
         self.replace = (V['region'] == 'nose').copy()
         self.replace[list(P['en'])] = True
@@ -91,25 +92,93 @@ class Pipeline:
     # de-rolled axes, and mirrored), to average out framing-phase variance.
     framings = [dict()]
 
-    def __call__(self, imgs_u8, M):
+    def __call__(self, imgs_u8, M, keys=None):
         xy, sig, vp = predict(self.m1, imgs_u8, M, self.size1)
-        M2 = np.stack([nose_matrix(xy[b], self.named, self.mirror, self.size2) for b in range(len(xy))])
+        B = len(xy)
+        if self.native is None:
+            src, T = imgs_u8, [np.eye(3)] * B
+        else:
+            # stage-1 points (normal-render px) -> native-render px; stage 2 reads the native render
+            got = [self.native.get(int(k)) for k in keys]
+            src, T = torch.stack([g[0] for g in got]), [g[1] for g in got]
+        pts = [apply_affine(T[b], xy[b]) for b in range(B)]
+        M2 = np.stack([nose_matrix(pts[b], self.named, self.mirror, self.size2) for b in range(B)])
         acc = []
         for f in self.framings:
-            Mf = np.stack([nose_matrix(xy[b], self.named, self.mirror, self.size2, **f) for b in range(len(xy))])
-            o = predict(self.m2, imgs_u8, Mf, self.size2)
+            Mf = np.stack([nose_matrix(pts[b], self.named, self.mirror, self.size2, **f) for b in range(B)])
+            o = predict(self.m2, src, Mf, self.size2)
             acc.append([a[:, self.mirror] for a in o] if f.get('flip') else list(o))
         xy2, sig2, vp2 = [np.mean([a[k] for a in acc], 0) for k in range(3)]
-        for b in range(len(xy)):
-            q = (M2[b] @ np.concatenate([xy2[b].T, np.ones((1, xy2.shape[1]))]))[:2].T
+        q_all = [(M2[b] @ np.concatenate([xy2[b].T, np.ones((1, xy2.shape[1]))]))[:2].T for b in range(B)]
+        for b in range(B):
+            if self.native is not None:  # back to normal-render px
+                Ti = np.linalg.inv(T[b])
+                xy2[b] = apply_affine(Ti, xy2[b])
+                sig2[b] = sig2[b] * np.sqrt(abs(np.linalg.det(Ti[:2, :2])))
+        for b in range(B):
+            q = q_all[b]
             inside = (q >= 0).all(-1) & (q < self.size2).all(-1)
             sel = self.replace & inside
             xy[b, sel], sig[b, sel], vp[b, sel] = xy2[b, sel], sig2[b, sel], vp2[b, sel]
         return xy, sig, vp
 
 
-def run(model, imgs_u8, M, size):
-    return model(imgs_u8, M) if isinstance(model, Pipeline) else predict(model, imgs_u8, M, size)
+def run(model, imgs_u8, M, size, keys=None):
+    return model(imgs_u8, M, keys) if isinstance(model, Pipeline) else predict(model, imgs_u8, M, size)
+
+
+def apply_affine(T, xy):
+    return (T @ np.concatenate([xy.T, np.ones((1, len(xy)))]))[:2].T
+
+
+def view_map(src, dst):
+    """3x3 affine: pixels of a render with sensor crop src=(x, y, side) at size s -> pixels of a
+    render of the same camera with crop dst at size t. Arguments: ((x, y, side), s), ((x, y, side), t)."""
+    (sx, sy, ss), s = src
+    (dx, dy, ds), t = dst
+    k = (ss / s) * (t / ds)
+    return np.array([[k, 0, (sx - dx) * t / ds], [0, k, (sy - dy) * t / ds], [0, 0, 1.0]])
+
+
+class NativeSource:
+    """Native nose-view renders (run.mjs --nose-view) by seed: from shards (<key>.jpg + <key>.json) or
+    from a render dir (img/<seed>.jpg + labels.jsonl). get(seed) -> (uint8 image, normal->native affine).
+    The normal render's crop is the native record's camera.faceCrop (normal renders are 384 px)."""
+
+    def __init__(self, paths, normal_size=384):
+        import tarfile
+        self.normal_size, self.where, self.meta = normal_size, {}, {}
+        for path in [Path(p) for p in paths]:
+            tars = sorted(path.glob('shard-*.tar'))
+            if tars:
+                for p in tars:
+                    with tarfile.open(p) as t:
+                        for m in t.getmembers():
+                            key, ext = m.name.rsplit('.', 1)
+                            if ext in ('jpg', 'json'):
+                                self.where.setdefault(int(key), {})[ext] = (str(p), m.offset_data, m.size)
+            else:
+                for l in open(path / 'labels.jsonl'):
+                    r = json.loads(l)
+                    self.meta[r['seed']] = {'camera': r['camera'], 'size': r['size'], 'img': path / 'img' / f"{r['seed']}.jpg"}
+
+    def _read(self, p, off, n):
+        with open(p, 'rb') as f:
+            f.seek(off)
+            return f.read(n)
+
+    def get(self, seed):
+        if seed in self.where:
+            w = self.where[seed]
+            jpg = self._read(*w['jpg'])
+            meta = json.loads(self._read(*w['json']))
+        else:
+            meta = self.meta[seed]
+            jpg = meta['img'].read_bytes()
+        img = decode_jpeg(torch.frombuffer(bytearray(jpg), dtype=torch.uint8), mode=ImageReadMode.RGB)
+        cam = meta['camera']
+        T = view_map((cam['faceCrop'], self.normal_size), (cam['crop'], meta['size']))
+        return img, T
 
 
 def eval_heldout(model, size, heldout_dir, V, P, batch=16, limit=0):
@@ -119,14 +188,15 @@ def eval_heldout(model, size, heldout_dir, V, P, batch=16, limit=0):
     nose = V['region'] == 'nose'
     errs, nerrs, sig_all, err_all, hid_ok, vis3_ok = [], [], [], [], [], []
     for s in range(0, n, batch):
-        imgs, Ms, gts = [], [], []
+        imgs, Ms, gts, keys = [], [], [], []
         for i in range(s, min(n, s + batch)):
             jpg, lbl, key = S.raw(i)
+            keys.append(key)
             x, y, vis, w, h = decode_labels(lbl)
             imgs.append(decode_jpeg(torch.frombuffer(bytearray(jpg), dtype=torch.uint8), mode=ImageReadMode.RGB))
             Ms.append(sample_matrix(w, h, size))
             gts.append((np.stack([x, y], -1), vis))
-        pred, sig, vp = run(model, torch.stack(imgs), np.stack(Ms), size)
+        pred, sig, vp = run(model, torch.stack(imgs), np.stack(Ms), size, keys)
         for b, (gxy, vis) in enumerate(gts):
             iod = np.linalg.norm(gxy[P['ex'][0]] - gxy[P['ex'][1]])
             e = np.linalg.norm(pred[b] - gxy, axis=-1)
@@ -164,7 +234,7 @@ def predict_files(model, size, files, batch=16):
                 for f in files[s:s + batch]]
         H, W = imgs[0].shape[-2:]
         M = np.stack([sample_matrix(W, H, size)] * len(imgs))
-        p, sg, _ = run(model, torch.stack(imgs), M, size)
+        p, sg, _ = run(model, torch.stack(imgs), M, size, [int(Path(f).stem) for f in files[s:s + batch]])
         preds.append(p)
         sigs.append(sg)
     return np.concatenate(preds), np.concatenate(sigs)
@@ -297,6 +367,8 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--control-ckpt', help='early stage-1 checkpoint (alone) as a negative control')
     ap.add_argument('--control-stage2', help='early stage-2 checkpoint, in the pipeline with --ckpt, as a negative control')
+    ap.add_argument('--native', nargs='*', default=[], help='P2c: native nose-view render dirs (held-out shards, sweep);'
+                    ' stage 2 then reads the native render of the same scene')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--tta-flip', action='store_true', help='post-hoc: average with the mirrored prediction')
     ap.add_argument('--s2-framings', type=int, default=1, help='post-hoc: 1 = single framing; 10 = 5 offsets x mirror')
@@ -328,7 +400,9 @@ def main():
     if a.stage2:
         m2, size2, ck2 = load_model(a.stage2)
         res['stage2_ckpt'] = {'path': a.stage2, 'epoch': ck2['epoch'], 'step': ck2['step']}
-        res['pipeline'] = evaluate_variant('pipeline', Pipeline((model, size), (m2, size2), V), size, a, V, P, sweep, out)
+        native = NativeSource(a.native) if a.native else None
+        res['native'] = a.native
+        res['pipeline'] = evaluate_variant('pipeline', Pipeline((model, size), (m2, size2), V, native), size, a, V, P, sweep, out)
     # Controls on the same harness.
     pos = gate_stats(tags, gt_m, nose_measures(labels, P))
     neg = gate_stats(tags, gt_m, nose_measures(identity_mean_nose(tags, labels, V), P))
@@ -340,7 +414,7 @@ def main():
             gate_stats(tags, gt_m, nose_measures(cp, P)))
     if a.control_stage2:
         cm2, csize2, cck2 = load_model(a.control_stage2)
-        cp, _ = predict_files(Pipeline((model, size), (cm2, csize2), V), size, files)
+        cp, _ = predict_files(Pipeline((model, size), (cm2, csize2), V, NativeSource(a.native) if a.native else None), size, files)
         res['controls']['negative_early_stage2_in_pipeline'] = {'ckpt': a.control_stage2, 'epoch': cck2['epoch'], 'step': cck2['step']} | summary_line(
             gate_stats(tags, gt_m, nose_measures(cp, P)))
     (out / 'results.json').write_text(json.dumps(res, indent=1))

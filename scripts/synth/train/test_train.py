@@ -288,6 +288,55 @@ class PipelineMerge(unittest.TestCase):
         self.assertEqual(int(expect.sum()), int((V['region'] == 'nose').sum()) + 2 - 1)
 
 
+class NativeView(unittest.TestCase):
+    def test_view_map_literal(self):
+        from evaluate import view_map, apply_affine
+        # normal render: sensor crop (100, 50) side 300 at 384 px; native: crop (160, 110) side 120 at 512 px.
+        T = view_map(((100, 50, 300), 384), ((160, 110, 120), 512))
+        # normal pixel (192, 192) -> sensor (100+150, 50+150) = (250, 200) -> native ((250-160)*512/120, (200-110)*512/120)
+        np.testing.assert_allclose(apply_affine(T, np.array([[192.0, 192.0]])), [[384.0, 384.0]], atol=1e-9)
+        # normal pixel (0, 0) -> sensor (100, 50) -> native (-60*512/120, -60*512/120)
+        np.testing.assert_allclose(apply_affine(T, np.array([[0.0, 0.0]])), [[-256.0, -256.0]], atol=1e-9)
+
+    def test_native_pipeline_maps_both_ways(self):
+        """Stage 2 sees stage-1 points mapped into the native render and its own
+        output is mapped back to normal-render pixels before the merge."""
+        import evaluate
+        n, mir = V['named'], V['mirror']
+        s1 = np.full((1, K, 2), 100.0)
+        s1[0, n['nasion']], s1[0, n['noseBase']] = (100, 100), (100, 140)
+        s1[0, n['eyeOuter']], s1[0, mir[n['eyeOuter']]] = (140, 90), (60, 90)
+        T = np.array([[3.0, 0, -200], [0, 3.0, -250], [0, 0, 1]])  # normal -> native
+        seen = {}
+
+        def fake(model, imgs, M, size):
+            if model == 's1':
+                return s1.copy(), np.ones((1, K)), np.zeros((1, K, 3))
+            # stage 2: crop centre must be the native image of the stage-1 frame centre (100, 120) -> (100, 110)
+            Minv = np.linalg.inv(M[0])
+            seen['centre'] = (Minv @ np.array([size / 2, size / 2, 1]))[:2]
+            out = evaluate.apply_affine(T, s1[0]) + 3.0  # 3 native px = 1 normal px to the right/down
+            return out[None], np.full((1, K), 6.0), np.zeros((1, K, 3))
+
+        class Src:
+            def get(self, seed):
+                return 'native-img', T
+
+        real, real_stack = evaluate.predict, evaluate.torch.stack
+        evaluate.predict = fake
+        evaluate.torch.stack = lambda x: x
+        try:
+            xy, sig, _ = evaluate.Pipeline(('s1', 256), ('s2', 256), V, Src())(None, np.eye(3)[None], keys=[7])
+        finally:
+            evaluate.predict, evaluate.torch.stack = real, real_stack
+        np.testing.assert_allclose(seen['centre'], [100, 110], atol=1e-9)
+        sel = V['region'] == 'nose'
+        np.testing.assert_allclose(xy[0][sel], s1[0][sel] + 1.0, atol=1e-9)  # mapped back to normal px
+        np.testing.assert_allclose(sig[0][sel], 2.0, atol=1e-9)  # 6 native px = 2 normal px
+        np.testing.assert_allclose(xy[0][~sel & ~np.isin(np.arange(K), [n['eyeInner'], mir[n['eyeInner']]])],
+                                   s1[0][~sel & ~np.isin(np.arange(K), [n['eyeInner'], mir[n['eyeInner']]])])
+
+
 class SoftArgmax(unittest.TestCase):
     def test_peak_lands_on_cell_centre(self):
         import torch
