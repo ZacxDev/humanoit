@@ -2,6 +2,7 @@
 
   python -m unittest discover -s scripts/synth/train -p 'test_*.py'
 """
+import json
 import struct
 import unittest
 
@@ -437,6 +438,227 @@ class IndexCache(unittest.TestCase):
             # a second call for the same dataset reuses its cache file
             self.assertEqual(list(cached_index([a], d, 'train')['key']), [1])
             self.assertEqual(len(list(d.glob('index-train-*.npy'))), 2)
+
+
+class PairData(unittest.TestCase):
+    """P2e: pair index over keys 2*seed + member, and one jitter draw per pair."""
+
+    def test_pair_index_literal(self):
+        from data import pair_index
+        # seeds 3 (keys 6, 7) and 5 (10, 11) complete; seed 4 has only its smiling member (9); seed 6 only neutral (12)
+        idx = np.array([(0, 0, 0, 0, 0, k) for k in (11, 6, 9, 7, 12, 10)],
+                       dtype=[('shard', 'i4'), ('jo', 'i8'), ('js', 'i8'), ('lo', 'i8'), ('ls', 'i8'), ('key', 'i8')])
+        np.testing.assert_array_equal(pair_index(idx), [[1, 3], [5, 0]])
+        self.assertEqual(pair_index(idx[[2, 4]]).shape, (0, 2))
+
+    def test_collate_pairs_interleaves_members(self):
+        import torch
+        from data import collate_pairs
+        item = lambda k: (torch.zeros(3, 2, 2, dtype=torch.uint8), np.zeros((2, 3), np.float32), np.full((1, 2), k, np.float32),
+                          np.zeros(1, np.uint8), k, np.eye(3, dtype=np.float32))
+        out = collate_pairs([[item(10), item(11)], [item(20), item(21)], [item(30), item(31)]])
+        self.assertEqual(out[4].tolist(), [10, 11, 20, 21, 30, 31])
+        self.assertEqual(out[2][:, 0, 0].tolist(), [10, 11, 20, 21, 30, 31])
+
+    def _fake(self, shifts):
+        import torch
+        from torchvision.io import encode_jpeg
+        n, mir = V['named'], V['mirror']
+        jpg = encode_jpeg(torch.zeros(3, 64, 64, dtype=torch.uint8)).numpy().tobytes()
+
+        class Fake:
+            def __len__(self):
+                return len(shifts)
+
+            def raw(self, i):
+                p = np.full((K, 2), 300.0)
+                p[n['nasion']], p[n['noseBase']] = (250, 240), (250, 280)
+                p[n['eyeOuter']], p[mir[n['eyeOuter']]] = (300, 230), (200, 230)
+                p = p + shifts[i]
+                return jpg, lbl_bytes(p[:, 0], p[:, 1], [2] * K, 512, 512), i
+        return Fake()
+
+    def test_members_share_one_jitter_draw(self):
+        from data import LandmarkDataset, PairDataset
+        # pair j = rows (2j, 2j+1); the smiling member's labels sit 4 px right, 2 px up (same face otherwise)
+        shifts = [np.array([0.0, 0.0]) if i % 2 == 0 else np.array([4.0, -2.0]) for i in range(16)]
+        base = LandmarkDataset(self._fake(shifts), V['mirror'], 256, train=True, seed=3, framing='nose', named=V['named'])
+        pds = PairDataset(base, [[2 * j, 2 * j + 1] for j in range(8)])
+        linear, flips = [], set()
+        for j in range(8):
+            a, b = pds[j]
+            Ma, Mb = a[5].astype(np.float64), b[5].astype(np.float64)
+            # same scale, rotation and flip; the translation differs by exactly the label shift
+            np.testing.assert_allclose(Ma[:2, :2], Mb[:2, :2], atol=1e-6)
+            np.testing.assert_allclose(Mb[:2, :2] @ [4.0, -2.0] + Mb[:2, 2], Ma[:2, 2], atol=1e-3)
+            linear.append(Ma[:2, :2])
+            flips.add(bool(np.linalg.det(Ma[:2, :2]) < 0))
+        # the draw is a real jitter: it varies between pairs (scale/rotation and flip)
+        self.assertGreater(np.ptp([m[0, 0] for m in linear]), 0.05)
+        self.assertEqual(flips, {True, False})
+
+
+class PairConsistency(unittest.TestCase):
+    """P2e pair_consistency: residuals compared in source px per outer-canthus distance."""
+
+    def setUp(self):
+        from train import consistency_points
+        self.pts, self.ex = consistency_points(V, 'nose')
+
+    def case(self, ra, rb, Mb=np.eye(3), eo_b=100.0, vis_b=None):
+        """One pair. Source truth: outer canthi 100 px apart (member b: eo_b), consistency points
+        elsewhere; member a's crop = source (identity M), member b's crop = Mb. ra, rb: source-px
+        residual per consistency point ([9, 2])."""
+        import torch
+        from train import pair_consistency
+        src = np.zeros((2, K, 2))
+        for m, eo in ((0, 100.0), (1, eo_b)):
+            src[m, self.ex[0]], src[m, self.ex[1]] = (eo, 0), (0, 0)
+            src[m, self.pts] = np.arange(9)[:, None] * [3.0, 5.0] + 20
+        pred = src.copy()
+        pred[0, self.pts] += ra
+        pred[1, self.pts] += rb
+        M = np.stack([np.eye(3), Mb])
+        tf = lambda m, p: p @ M[m][:2, :2].T + M[m][:2, 2]
+        xy = np.stack([tf(m, src[m]) for m in (0, 1)])
+        pxy = np.stack([tf(m, pred[m]) for m in (0, 1)])
+        vis = np.full((2, K), 2)
+        if vis_b is not None:
+            vis[1, self.pts] = vis_b
+        t = lambda x: torch.tensor(np.asarray(x), dtype=torch.float32)
+        return float(pair_consistency(t(pxy), t(xy), torch.tensor(vis), t(M), self.pts, self.ex, 256))
+
+    def test_equal_residuals_give_zero_even_when_large(self):
+        r = np.tile([[7.0, -5.0]], (9, 1))
+        self.assertAlmostEqual(self.case(r, r), 0.0, places=5)
+
+    def test_literal_value(self):
+        # one point differs by 1 source px (eo 100): d = 256/1.45/100 nominal crop px; mean over 9 points
+        ra = np.zeros((9, 2))
+        ra[0] = (1.0, 0.0)
+        expect = (np.hypot(256 / 1.45 / 100, 0.05) - 0.05) / 9
+        self.assertAlmostEqual(self.case(ra, np.zeros((9, 2))), expect, places=5)
+
+    def test_points_hidden_in_either_member_are_excluded(self):
+        ra = np.zeros((9, 2))
+        ra[0], ra[1] = (1.0, 0.0), (50.0, 50.0)
+        vis_b = [2] * 9
+        vis_b[1] = 0  # the 50 px point is hidden in the smiling member: it must not count
+        expect = (np.hypot(256 / 1.45 / 100, 0.05) - 0.05) / 8
+        self.assertAlmostEqual(self.case(ra, np.zeros((9, 2)), vis_b=vis_b), expect, places=5)
+
+    def test_compared_in_source_px_through_each_crop_matrix(self):
+        # member b's crop is rotated 90 degrees, scaled 2x, flipped and shifted; the same SOURCE residual
+        # must give zero although its crop-px residual differs
+        a = np.deg2rad(90)
+        Mb = np.array([[2 * np.cos(a), 2 * np.sin(a), 40], [-2 * np.sin(a), 2 * np.cos(a), -10], [0, 0, 1]])
+        Mb = np.array([[-1.0, 0, 256], [0, 1, 0], [0, 0, 1]]) @ Mb
+        r = np.tile([[1.5, 0.5]], (9, 1))
+        self.assertAlmostEqual(self.case(r, r, Mb=Mb), 0.0, places=4)
+        # and a 1 px source difference still reads 1 px x 256/1.45/100 through that crop
+        rb = r.copy()
+        rb[2] += (0.0, 1.0)
+        self.assertAlmostEqual(self.case(r, rb, Mb=Mb), (np.hypot(256 / 1.45 / 100, 0.05) - 0.05) / 9, places=4)
+
+    def test_normalised_by_each_members_outer_canthus(self):
+        # member b's face is twice as large in source px (eo 200): a residual twice as large is the same error
+        r = np.tile([[1.0, -1.0]], (9, 1))
+        self.assertAlmostEqual(self.case(r, 2 * r, eo_b=200.0), 0.0, places=5)
+
+    def test_points_literal(self):
+        from train import consistency_points
+        n, mir = V['named'], V['mirror']
+        P = measure_points(V)
+        self.assertEqual(sorted(self.pts), sorted([n['nasion'], n['tip'], n['noseBase'], n['wing'], int(mir[n['wing']]),
+                                                   *P['ac'], n['eyeInner'], int(mir[n['eyeInner']])]))
+        self.assertEqual(len(set(self.pts)), 9)
+        self.assertEqual(consistency_points(V, 'chin')[0], [n['chin']])
+        with self.assertRaisesRegex(ValueError, 'consistency needs a crop framing'):
+            consistency_points(V, 'full')
+
+
+class PairScores(unittest.TestCase):
+    def test_pair_measure_scores_literal(self):
+        from pair_eval import pair_measure_scores, owned_points
+        owned = owned_points(V, 'nose')
+        truth = np.stack([face(), face()])
+        pred = truth.copy()
+        pred[1, P['tip']] += (0, 1.2)       # smiling member: tip 1.2 lower -> length 31.2
+        pred[1, P['chin']] += (0, 40.0)     # not owned by the nose stage: must be ignored
+        s = pair_measure_scores(truth, pred, owned, P)
+        # M2 = 31.2/120 - 30/120 = 0.01; M3 = 4.8/31.2 - 6/30; M1, M4 unchanged
+        self.assertAlmostEqual(s['M2']['median_abs_diff'], 0.01)
+        self.assertAlmostEqual(s['M2']['ratio_to_step'], 0.01 / 0.0084)
+        self.assertAlmostEqual(s['M3']['median_abs_diff'], abs(4.8 / 31.2 - 0.2))
+        self.assertAlmostEqual(s['M3']['ratio_to_step'], abs(4.8 / 31.2 - 0.2) / 0.0542)
+        self.assertAlmostEqual(s['M1']['median_abs_diff'], 0.0)
+        self.assertAlmostEqual(s['M4']['median_abs_diff'], 0.0)
+        self.assertAlmostEqual(s['max_ratio'], 0.01 / 0.0084)
+        self.assertEqual(s['pairs'], 1)
+
+    def test_same_error_in_both_members_scores_zero(self):
+        from pair_eval import pair_measure_scores, owned_points
+        truth = np.stack([face(), face(0, 1, (10, 5))])  # the smiling member sits 10 px right, 5 px down
+        pred = truth.copy()
+        pred[:, P['tip']] += (0, 1.2)  # biased, but equally in both members
+        self.assertGreater(abs(nose_measures(pred[0], P) - nose_measures(truth[0], P)).max(), 0.01)
+        s = pair_measure_scores(truth, pred, owned_points(V, 'nose'), P)
+        self.assertAlmostEqual(s['max_ratio'], 0.0)
+
+    def test_choose_rule_literal(self):
+        from pair_eval import choose
+        arms = [{'lambda': 0.0, 'max_ratio': .30, 'heldout_median_px': .500},
+                {'lambda': 0.01, 'max_ratio': .25, 'heldout_median_px': .520},
+                {'lambda': 0.03, 'max_ratio': .20, 'heldout_median_px': .530},  # best score but > 5% worse
+                {'lambda': 0.1, 'max_ratio': .25, 'heldout_median_px': .510}]   # ties 0.01 -> smaller lambda wins
+        r = choose(arms)
+        self.assertEqual(r['lambda'], 0.01)
+        self.assertAlmostEqual(r['cap_px'], 0.525)
+        self.assertEqual(choose([{**arms[0], 'max_ratio': .1}, arms[1]])['lambda'], 0.0)
+        with self.assertRaisesRegex(ValueError, 'need exactly one lambda = 0 arm'):
+            choose(arms[1:])
+
+
+class PairExpression(unittest.TestCase):
+    """sample.js pairExpression (run in Node): member 0 = gaze only; member 1 = gaze + smile x c, c in
+    [0.5, 1.1] from the seed, each value capped at 1; the seed's own preset is dropped."""
+
+    def run_js(self, calls):
+        import subprocess
+        from pathlib import Path
+        js = (f"import('{(Path(__file__).resolve().parent.parent / 'sample.js').as_uri()}').then(m=>"
+              f"console.log(JSON.stringify({calls}.map(([s,mem,e,sm])=>m.pairExpression(s,mem,e,sm)))))")
+        return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+    def test_members(self):
+        sm = {'smile': .76, 'upperLip': .19, 'jawOpen': .11}
+        base = {'browRaise': .5, 'lookX': .1, 'lookY': -.2}
+        calls = [[s, m, base, sm] for s in range(1, 201) for m in (0, 1)] + [[7, 1, {}, {'a': .95, 'b': .5}] for _ in range(1)]
+        out = self.run_js(json.dumps(calls))
+        cs = []
+        for (s, m, _, _), e in zip(calls[:-1], out[:-1]):
+            if m == 0:
+                self.assertEqual(e, {'lookX': .1, 'lookY': -.2})
+                continue
+            self.assertEqual(set(e), {'smile', 'upperLip', 'jawOpen', 'lookX', 'lookY'})
+            self.assertEqual((e['lookX'], e['lookY']), (.1, -.2))
+            c = e['smile'] / .76
+            self.assertAlmostEqual(e['upperLip'], round(.19 * c, 3), delta=1.5e-3)
+            self.assertAlmostEqual(e['jawOpen'], round(.11 * c, 3), delta=1.5e-3)
+            cs.append(c)
+        self.assertGreaterEqual(min(cs), 0.5 - 2e-3)
+        self.assertLessEqual(max(cs), 1.1 + 2e-3)
+        self.assertLess(min(cs), 0.6)
+        self.assertGreater(max(cs), 1.0)
+        self.assertGreater(len(set(round(c, 3) for c in cs)), 150)  # drawn per seed
+        # deterministic per seed
+        again = self.run_js(json.dumps(calls[:6]))
+        self.assertEqual(again, out[:6])
+        # capping: a = .95 x c is capped at 1 whenever c > 1/.95
+        e = out[-1]
+        c7 = e['b'] / .5
+        self.assertEqual(e['a'], min(1.0, round(.95 * c7, 3)))
+        self.assertEqual(self.run_js(json.dumps([[s, 1, {}, {'a': .95}] for s in range(1, 60)])).count({'a': 1}) > 0, True)
 
 
 class SoftArgmax(unittest.TestCase):

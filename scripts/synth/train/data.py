@@ -223,15 +223,21 @@ class LandmarkDataset:
     def __len__(self):
         return len(self.samples)
 
+    def draw(self, rng):
+        """Jitter parameters for one sample (or one P2e pair: both members share them)."""
+        if self.framing in ('nose', 'chin'):
+            return nose_params(rng, self.train)
+        return random_params(rng, self.train, self.roll, self.closeup)
+
     def __getitem__(self, i):
+        return self.load(i, self.draw(np.random.default_rng([self.seed, self.epoch, i])))
+
+    def load(self, i, p):
         jpg, lbl, key = self.samples.raw(i)
         x, y, vis, w, h = decode_labels(lbl)
-        rng = np.random.default_rng([self.seed, self.epoch, i])
         if self.framing in ('nose', 'chin'):
-            p = nose_params(rng, self.train)
             M = nose_matrix(np.stack([x, y], -1), self.named, self.mirror, self.size, centre=self.framing, **p)
         else:
-            p = random_params(rng, self.train, self.roll, self.closeup)
             M = sample_matrix(w, h, self.size, **p)
         nx, ny, nv = transform_labels(x, y, vis, M, self.size, p['flip'], self.mirror)
         from torchvision.io import decode_jpeg, ImageReadMode
@@ -239,6 +245,38 @@ class LandmarkDataset:
         img = decode_jpeg(torch.frombuffer(bytearray(jpg), dtype=torch.uint8), mode=ImageReadMode.RGB)
         return (img, grid_theta(M, w, h, self.size),
                 np.stack([nx, ny], -1), nv, key, M.astype(np.float32))
+
+
+# ---- P2e: expression pairs ----
+
+def pair_index(index):
+    """Shard index of a --pair-expression render (key = 2*seed + member, member 0
+    neutral, 1 smiling) -> int64 [P, 2] row numbers (neutral, smiling), sorted by
+    seed; seeds missing either member are dropped."""
+    pos = {int(k): i for i, k in enumerate(index['key'])}
+    seeds = sorted({k // 2 for k in pos})
+    rows = [(pos[2 * s], pos[2 * s + 1]) for s in seeds if 2 * s in pos and 2 * s + 1 in pos]
+    return np.array(rows, dtype=np.int64).reshape(-1, 2)
+
+
+class PairDataset:
+    """Item j = the two members of pair j as LandmarkDataset items, framed with
+    ONE jitter draw (centre shift, scale, rotation, flip), each on its own labels."""
+
+    def __init__(self, base, pairs):
+        self.base, self.pairs = base, np.asarray(pairs)
+
+    def __len__(self):
+        return len(self.pairs)
+
+    def __getitem__(self, j):
+        p = self.base.draw(np.random.default_rng([self.base.seed, self.base.epoch, 7_000_003, j]))
+        return [self.base.load(int(i), p) for i in self.pairs[j]]
+
+
+def collate_pairs(batch):
+    """Pairs -> one batch with members interleaved: rows 2q (neutral) and 2q + 1 (smiling) are pair q."""
+    return collate([m for pair in batch for m in pair])
 
 
 def collate(batch):

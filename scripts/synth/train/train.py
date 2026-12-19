@@ -23,7 +23,8 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
-from data import ShardSamples, LandmarkDataset, collate, warp_batch, photometric, load_vertices, index_shards
+from data import (ShardSamples, LandmarkDataset, collate, warp_batch, photometric, load_vertices, index_shards,
+                  pair_index, PairDataset, collate_pairs)
 from model import LandmarkNet, gaussian_nll
 
 
@@ -67,6 +68,40 @@ def resolution_aug(img, prob, gen):
     return out
 
 
+def consistency_points(V, framing):
+    """P2e: the measure points a crop stage owns (measures.measure_points), and
+    the outer-canthus pair used to normalise. nose: nasion, tip, subnasale, both
+    alae, both alar crests, both inner canthi; chin: the chin vertex."""
+    from measures import measure_points
+    P = measure_points(V)
+    if framing == 'nose':
+        pts = [P['nasion'], P['tip'], P['base'], *P['al'], *P['ac'], *P['en']]
+    elif framing == 'chin':
+        pts = [P['chin']]
+    else:
+        raise ValueError('consistency needs a crop framing (nose or chin)')
+    return pts, P['ex']
+
+
+def pair_consistency(pxy, xy, vis, M, points, ex, size, eps=0.05):
+    """P2e consistency term. pxy, xy: [2P, K, 2] prediction / truth in crop px,
+    rows 2q (neutral) and 2q+1 (smiling) = pair q; vis [2P, K]; M [2P, 3, 3]
+    source -> crop. Each member's residual is mapped back to source px through
+    its own crop matrix, divided by its own true outer-canthus distance (source
+    px) and expressed in nominal crop px (x size / NOSE_SIDE); d = neutral -
+    smiling. Returns the mean Charbonnier sqrt(|d|^2 + eps^2) - eps over pairs x
+    points where both members' labels are visible (0 if there are none)."""
+    from data import NOSE_SIDE
+    Ainv = torch.linalg.inv(M[:, :2, :2].float())
+    r = torch.einsum('bij,bkj->bki', Ainv, (pxy[:, points] - xy[:, points]).float())
+    eo = torch.einsum('bij,bj->bi', Ainv, (xy[:, ex[0]] - xy[:, ex[1]]).float()).norm(dim=-1)
+    r = r / eo[:, None, None] * (size / NOSE_SIDE)
+    d = r[0::2] - r[1::2]
+    m = ((vis[0::2][:, points] > 0) & (vis[1::2][:, points] > 0)).float()
+    c = (d.pow(2).sum(-1) + eps ** 2).sqrt() - eps
+    return (c * m).sum() / m.sum().clamp(min=1)
+
+
 def losses(model, img, xy, vis, size, vis_weight):
     pxy, logvar, vlog = model(img)
     mask = vis > 0
@@ -83,7 +118,7 @@ def evaluate(model, loader, size, dev, vis_weight):
     for jpgs, theta, xy, vis, key, M in loader:
         img = to_images(jpgs, theta, size, dev)
         xy, vis = xy.to(dev), vis.to(dev)
-        with torch.autocast('cuda', dtype=torch.bfloat16):
+        with torch.autocast('cuda', dtype=torch.bfloat16, enabled=dev == 'cuda'):
             loss, nll, ce, err, mask, *_ , vlog = losses(model, img, xy, vis, size, vis_weight)
         tot += loss.item() * len(jpgs)
         n += len(jpgs)
@@ -118,11 +153,19 @@ def main():
     ap.add_argument('--res-aug', type=float, default=0.0,
                     help='probability of downsampling a training crop by [0.35, 1] and upsampling back (P2d)')
     ap.add_argument('--closeup', type=float, default=0.0, help='stage-1 share of x[1.2,1.9] close-ups (P2 run1: 0)')
+    ap.add_argument('--pairs', help='P2e: --pair-expression shards (neutral/smiling pairs); an epoch = one pass over the pairs')
+    ap.add_argument('--pairs-per-batch', type=int, default=16, help='P2e: pairs per batch; the rest of --batch is unpaired --train samples')
+    ap.add_argument('--consist', type=float, default=0.0, help='P2e: weight lambda of the pair consistency term')
+    ap.add_argument('--pair-heldout', help='P2e: held-out pair shards; pair scores (pair_eval.py) are logged every epoch')
+    ap.add_argument('--pair-limit', type=int, default=0, help='P2e: score only the first N held-out pairs (dry runs)')
+    ap.add_argument('--device', default='cuda', help='cuda, or cpu for a local smoke run')
+    ap.add_argument('--log-every', type=int, default=100)
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(a.seed)
-    dev = 'cuda'
+    dev = a.device
+    cuda = dev == 'cuda'
     V = load_vertices()
     tr_paths, ho_paths = shards(a.train), shards(a.heldout)
     tr = ShardSamples(tr_paths, cached_index(tr_paths, out.parent, 'train'))
@@ -133,8 +176,28 @@ def main():
     kw = dict(framing=a.framing, roll=a.roll, closeup=a.closeup, named=V['named'])
     ds = LandmarkDataset(tr, V['mirror'], a.size, train=True, seed=a.seed, **kw)
     vds = torch.utils.data.Subset(LandmarkDataset(ho, V['mirror'], a.size, train=False, **kw), val_idx)
-    loader = DataLoader(ds, batch_size=a.batch, shuffle=True, num_workers=a.workers, collate_fn=collate,
-                        drop_last=True, persistent_workers=False, prefetch_factor=4, pin_memory=True)
+    lw = dict(num_workers=a.workers, drop_last=True, persistent_workers=False, pin_memory=cuda,
+              **(dict(prefetch_factor=4) if a.workers else {}))
+    if a.pairs:
+        # P2e: each batch = pairs_per_batch pairs (members interleaved, first) + unpaired --train samples.
+        pr_paths = shards(a.pairs)
+        pr = ShardSamples(pr_paths, cached_index(pr_paths, out.parent, 'pairs'))
+        pidx = pair_index(pr.index)
+        if a.limit:
+            pidx = pidx[:a.limit]
+        pds = PairDataset(LandmarkDataset(pr, V['mirror'], a.size, train=True, seed=a.seed + 1, **kw), pidx)
+        cpoints, cex = consistency_points(V, a.framing)
+        unpaired = a.batch - 2 * a.pairs_per_batch
+        if unpaired < 0:
+            raise ValueError('--batch must hold 2 x --pairs-per-batch')
+        ploader = DataLoader(pds, batch_size=a.pairs_per_batch, shuffle=True, collate_fn=collate_pairs, **lw)
+        loader = DataLoader(ds, batch_size=unpaired, shuffle=True, collate_fn=collate, **lw) if unpaired else None
+        steps_per_epoch = len(ploader)
+    else:
+        if a.consist:
+            raise ValueError('--consist needs --pairs')
+        loader = DataLoader(ds, batch_size=a.batch, shuffle=True, collate_fn=collate, **lw)
+        steps_per_epoch = len(loader)
     vloader = DataLoader(vds, batch_size=a.batch, shuffle=False, num_workers=a.workers, collate_fn=collate)
     model = LandmarkNet(len(V['ids']), width=a.width, backbone=a.backbone)
     if a.init:
@@ -143,11 +206,38 @@ def main():
     decay = [p for n, p in model.named_parameters() if p.ndim > 1 and 'embed' not in n]
     no_decay = [p for n, p in model.named_parameters() if not (p.ndim > 1 and 'embed' not in n)]
     opt = torch.optim.AdamW([{'params': decay, 'weight_decay': a.wd}, {'params': no_decay, 'weight_decay': 0}], lr=a.lr)
-    steps = a.epochs * len(loader)
+    steps = a.epochs * steps_per_epoch
     warm = min(1000, steps // 20)
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: min(1, (s + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(1, s / steps))))
     gen = torch.Generator(device=dev).manual_seed(a.seed)
+    mem = lambda f: f() / 2**30 if cuda else 0.0
+    cycle = [0]
+
+    def batches(epoch):
+        """(images, xy, vis, M, n_pair_rows) per step; pair rows come first."""
+        if not a.pairs:
+            for jpgs, theta, xy, vis, key, M in loader:
+                yield to_images(jpgs, theta, a.size, dev), xy, vis, M, 0
+            return
+        pds.base.epoch = epoch
+        it = None
+        for pj, pt, pxy_, pv, pk, pM in ploader:
+            imgs, xys, viss, Ms = [to_images(pj, pt, a.size, dev)], [pxy_], [pv], [pM]
+            if loader is not None:
+                try:
+                    u = next(it) if it is not None else None
+                except StopIteration:
+                    u = None
+                if u is None:  # (re)start the unpaired stream with a fresh jitter epoch
+                    ds.epoch = 1000 * cycle[0] + epoch
+                    cycle[0] += 1
+                    it = iter(loader)
+                    u = next(it)
+                uj, ut, uxy, uv, uk, uM = u
+                imgs.append(to_images(uj, ut, a.size, dev))
+                xys.append(uxy), viss.append(uv), Ms.append(uM)
+            yield torch.cat(imgs), torch.cat(xys), torch.cat(viss), torch.cat(Ms), 2 * len(pj)
     (out / 'args.json').write_text(json.dumps(vars(a), indent=1))
     log = open(out / 'log.jsonl', 'a')
     t0 = time.time()
@@ -157,25 +247,28 @@ def main():
     for epoch in range(a.epochs):
         ds.epoch = epoch
         tl = time.time()
-        for jpgs, theta, xy, vis, key, M in loader:
-            img = to_images(jpgs, theta, a.size, dev)
+        for img, xy, vis, M, npair in batches(epoch):
             if a.res_aug > 0:
                 img = resolution_aug(img, a.res_aug, gen)
             img = photometric(img, gen).contiguous(memory_format=torch.channels_last)
             xy, vis = xy.to(dev, non_blocking=True), vis.to(dev, non_blocking=True)
-            with torch.autocast('cuda', dtype=torch.bfloat16):
-                loss, nll, ce, err, mask, *_ = losses(model, img, xy, vis, a.size, a.vis_weight)
+            with torch.autocast('cuda', dtype=torch.bfloat16, enabled=cuda):
+                loss, nll, ce, err, mask, pxy, *_ = losses(model, img, xy, vis, a.size, a.vis_weight)
+            cons = torch.zeros((), device=dev)
+            if npair:
+                cons = pair_consistency(pxy[:npair], xy[:npair], vis[:npair], M[:npair].to(dev), cpoints, cex, a.size)
+                loss = loss + a.consist * cons
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             opt.step()
             sched.step()
             step += 1
-            if step % 100 == 0:
+            if step % a.log_every == 0:
                 rec = {'step': step, 'epoch': epoch, 'loss': loss.item(), 'nll': nll.item(), 'ce': ce.item(),
-                       'median_px': err[vis == 2].median().item(), 'lr': sched.get_last_lr()[0],
-                       'it_s': 100 / (time.time() - tl), 'mem_alloc_gb': torch.cuda.max_memory_allocated() / 2**30,
-                       'mem_reserved_gb': torch.cuda.max_memory_reserved() / 2**30, 'minutes': (time.time() - t0) / 60}
+                       'consist': cons.item(), 'median_px': err[vis == 2].median().item(), 'lr': sched.get_last_lr()[0],
+                       'it_s': a.log_every / (time.time() - tl), 'mem_alloc_gb': mem(torch.cuda.max_memory_allocated),
+                       'mem_reserved_gb': mem(torch.cuda.max_memory_reserved), 'minutes': (time.time() - t0) / 60}
                 tl = time.time()
                 log.write(json.dumps(rec) + '\n')
                 log.flush()
@@ -186,7 +279,12 @@ def main():
                 break
         v = evaluate(model, vloader, a.size, dev, a.vis_weight)
         rec = {'epoch': epoch, 'step': step, 'heldout': v, 'minutes': (time.time() - t0) / 60,
-               'mem_reserved_gb': torch.cuda.max_memory_reserved() / 2**30}
+               'mem_reserved_gb': mem(torch.cuda.max_memory_reserved)}
+        if a.pair_heldout:
+            import pair_eval
+            model.eval()
+            rec['pair_heldout'] = pair_eval.pair_scores(model, a.size, a.pair_heldout, a.framing, V, dev, a.pair_limit)
+            model.train()
         log.write(json.dumps(rec) + '\n')
         log.flush()
         ck = {'model': model.state_dict(), 'epoch': epoch, 'step': step, 'heldout': v, 'args': vars(a)}
