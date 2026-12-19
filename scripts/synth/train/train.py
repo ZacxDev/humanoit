@@ -31,8 +31,16 @@ def shards(d):
     return sorted(Path(d).glob('shard-*.tar'))
 
 
-def cached_index(paths, cache):
-    cache = Path(cache)
+def cached_index(paths, cache_dir, name):
+    """Shard index cached in cache_dir, keyed by the shard files themselves
+    (resolved path, size, mtime), so two datasets sharing a cache dir never
+    reuse each other's offsets (P2d: the chin run read the nose index once)."""
+    import hashlib
+    h = hashlib.sha1()
+    for p in paths:
+        st = Path(p).stat()
+        h.update(f'{Path(p).resolve()}|{st.st_size}|{st.st_mtime_ns}\n'.encode())
+    cache = Path(cache_dir) / f'index-{name}-{h.hexdigest()[:16]}.npy'
     if cache.exists():
         return np.load(cache)
     idx = index_shards(paths)
@@ -117,8 +125,8 @@ def main():
     dev = 'cuda'
     V = load_vertices()
     tr_paths, ho_paths = shards(a.train), shards(a.heldout)
-    tr = ShardSamples(tr_paths, cached_index(tr_paths, out.parent / 'index-train.npy'))
-    ho = ShardSamples(ho_paths, cached_index(ho_paths, out.parent / 'index-heldout.npy'))
+    tr = ShardSamples(tr_paths, cached_index(tr_paths, out.parent, 'train'))
+    ho = ShardSamples(ho_paths, cached_index(ho_paths, out.parent, 'heldout'))
     if a.limit:
         tr.index = tr.index[:a.limit]
     val_idx = np.random.default_rng(1).permutation(len(ho))[:a.val_n]

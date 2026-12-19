@@ -407,6 +407,38 @@ class ChinFramingAndResolutionAug(unittest.TestCase):
         self.assertTrue(torch.equal(same, img))
 
 
+class IndexCache(unittest.TestCase):
+    def test_two_datasets_in_one_cache_dir_get_their_own_index(self):
+        """P2d regression: the cache was keyed by the output dir, so a second
+        dataset trained under the same parent reused the first one's offsets."""
+        import tempfile
+        from pathlib import Path
+        import io
+        import tarfile
+        from train import cached_index
+
+        def writeTar_py(path, members):
+            with tarfile.open(path, 'w') as t:
+                for name, data in members.items():
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    t.addfile(info, io.BytesIO(data))
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            a, b = d / 'a.tar', d / 'b.tar'
+            writeTar_py(a, {'00000001.jpg': b'x' * 10, '00000001.lbl': b'y' * 3})
+            writeTar_py(b, {'00000005.jpg': b'x' * 700, '00000005.lbl': b'y' * 9})
+            ia = cached_index([a], d, 'train')
+            ib = cached_index([b], d, 'train')
+            self.assertEqual(list(ia['key']), [1])
+            self.assertEqual(list(ib['key']), [5])
+            self.assertEqual(int(ib['js'][0]), 700)
+            self.assertEqual(len(list(d.glob('index-train-*.npy'))), 2)
+            # a second call for the same dataset reuses its cache file
+            self.assertEqual(list(cached_index([a], d, 'train')['key']), [1])
+            self.assertEqual(len(list(d.glob('index-train-*.npy'))), 2)
+
+
 class SoftArgmax(unittest.TestCase):
     def test_peak_lands_on_cell_centre(self):
         import torch
