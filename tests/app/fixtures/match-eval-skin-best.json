@@ -1,0 +1,138 @@
+{
+ "about": "Per-face best skinRaw.dE measured on fork/main: the bar for scripts/qa/match-eval/gate.mjs. sha = the first-parent merge on main where that best was first measured. Seeded from full match-eval runs of bb60c26, cf16d91, efc1feb, ee1a90f, 042a409 and 6834546 (the 6834546 run was made on a58da4c, tree-identical). The derivation rows were first run at efc1feb. Public manifest rows only. When main improves a face, lower its value and sha here.",
+ "measure": "skinRaw.dE",
+ "faces": {
+  "andykim": {
+   "dE": 3.16,
+   "sha": "efc1feb"
+  },
+  "biden": {
+   "dE": 1.99,
+   "sha": "cf16d91"
+  },
+  "blondegirl": {
+   "dE": 8.62,
+   "sha": "efc1feb"
+  },
+  "bonanni": {
+   "dE": 4.39,
+   "sha": "efc1feb"
+  },
+  "bursche": {
+   "dE": 3.43,
+   "sha": "efc1feb"
+  },
+  "canterbury": {
+   "dE": 3.43,
+   "sha": "efc1feb"
+  },
+  "chari-face": {
+   "dE": 1.56,
+   "sha": "cf16d91"
+  },
+  "chawla-face": {
+   "dE": 12.12,
+   "sha": "efc1feb"
+  },
+  "curlysenior-face": {
+   "dE": 2.39,
+   "sha": "efc1feb"
+  },
+  "duddridge": {
+   "dE": 5.44,
+   "sha": "cf16d91"
+  },
+  "gambian": {
+   "dE": 2.37,
+   "sha": "efc1feb"
+  },
+  "ginsburg-face": {
+   "dE": 5.18,
+   "sha": "efc1feb"
+  },
+  "harris": {
+   "dE": 2.23,
+   "sha": "efc1feb"
+  },
+  "hirono": {
+   "dE": 2.22,
+   "sha": "efc1feb"
+  },
+  "horsford": {
+   "dE": 5.82,
+   "sha": "cf16d91"
+  },
+  "jemison-face": {
+   "dE": 2.66,
+   "sha": "cf16d91"
+  },
+  "khanna": {
+   "dE": 2.38,
+   "sha": "efc1feb"
+  },
+  "laoboy": {
+   "dE": 1.8,
+   "sha": "efc1feb"
+  },
+  "laughboy": {
+   "dE": 6.48,
+   "sha": "cf16d91"
+  },
+  "n_ascalon": {
+   "dE": 2.16,
+   "sha": "efc1feb"
+  },
+  "n_levandowski": {
+   "dE": 7.51,
+   "sha": "ee1a90f"
+  },
+  "n_zacatecas": {
+   "dE": 3.1,
+   "sha": "efc1feb"
+  },
+  "obama-face": {
+   "dE": 3.61,
+   "sha": "efc1feb"
+  },
+  "redelf": {
+   "dE": 9.93,
+   "sha": "efc1feb"
+  },
+  "redhead": {
+   "dE": 1.96,
+   "sha": "ee1a90f"
+  },
+  "smilefreck": {
+   "dE": 3.24,
+   "sha": "efc1feb"
+  },
+  "smilingmodel": {
+   "dE": 1.61,
+   "sha": "efc1feb"
+  },
+  "smithlake": {
+   "dE": 7.49,
+   "sha": "efc1feb"
+  },
+  "sotomayor-face": {
+   "dE": 5.03,
+   "sha": "cf16d91"
+  },
+  "teenboy": {
+   "dE": 2.92,
+   "sha": "cf16d91"
+  },
+  "venezuelan94": {
+   "dE": 1.84,
+   "sha": "efc1feb"
+  },
+  "watkins-face": {
+   "dE": 1.84,
+   "sha": "bb60c26"
+  },
+  "yellowscarf": {
+   "dE": 2.59,
+   "sha": "efc1feb"
+  }
+ }
+}
