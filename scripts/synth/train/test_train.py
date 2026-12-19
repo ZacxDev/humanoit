@@ -288,6 +288,44 @@ class PipelineMerge(unittest.TestCase):
         self.assertEqual(int(expect.sum()), int((V['region'] == 'nose').sum()) + 2 - 1)
 
 
+class ChinStageMerge(unittest.TestCase):
+    def test_three_stage_merge_sets(self):
+        """Stage 2 owns the nose region + inner canthi, stage 3 owns the chin vertex
+        + region 'chin', inside their own crops; the chin crop is framed on the chin."""
+        import evaluate
+        n, mir = V['named'], V['mirror']
+        s1 = np.full((1, K, 2), 100.0)
+        s1[0, n['nasion']], s1[0, n['noseBase']] = (100, 100), (100, 140)
+        s1[0, n['eyeOuter']], s1[0, mir[n['eyeOuter']]] = (140, 90), (60, 90)
+        s1[0, n['chin']] = (100, 230)
+        chin_pts = (V['region'] == 'chin')
+        s1[0, chin_pts] = (100, 220)
+        seen = {}
+
+        def fake(model, imgs, M, size):
+            centre = (np.linalg.inv(M[0]) @ np.array([size / 2, size / 2, 1]))[:2]
+            seen[model] = centre
+            off = {'s1': 0.0, 's2': 1.0, 's3': 2.0}[model]
+            return s1 + off, np.full((1, K), 1.0 + off), np.zeros((1, K, 3))
+
+        real = evaluate.predict
+        evaluate.predict = fake
+        try:
+            xy, sig, _ = evaluate.Pipeline(('s1', 256), ('s2', 256), V, None, ('s3', 256, None))(None, np.eye(3)[None])
+        finally:
+            evaluate.predict = real
+        np.testing.assert_allclose(seen['s2'], [100, 120], atol=1e-9)
+        np.testing.assert_allclose(seen['s3'], [100, 230], atol=1e-9)
+        nose = (V['region'] == 'nose').copy()
+        nose[[n['eyeInner'], mir[n['eyeInner']]]] = True
+        chin = chin_pts.copy()
+        chin[n['chin']] = True
+        self.assertFalse((nose & chin).any())
+        np.testing.assert_array_equal(sig[0] == 2.0, nose)
+        np.testing.assert_array_equal(sig[0] == 3.0, chin)
+        np.testing.assert_array_equal(sig[0] == 1.0, ~nose & ~chin)
+
+
 class NativeView(unittest.TestCase):
     def test_view_map_literal(self):
         from evaluate import view_map, apply_affine

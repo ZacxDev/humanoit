@@ -74,52 +74,72 @@ TTA = {'flip': False}
 
 
 class Pipeline:
-    """Stage 1 on the given (whole-frame) matrices, then stage 2 on the nose
-    crop framed from the stage-1 points (data.nose_matrix, no jitter). Stage 2
-    replaces the nose-region vertices and the inner canthi where its own
-    prediction lies inside its crop."""
+    """Stage 1 on the given (whole-frame) matrices, then crop stages framed from
+    the stage-1 points (data.nose_matrix, no jitter):
+      stage 2 (nose crop) replaces the nose-region vertices and the inner canthi,
+      stage 3 (chin crop, P2d, optional) replaces the chin vertex and the region
+      'chin' vertices,
+    each only where its own prediction lies inside its crop. Each crop stage can
+    read a native render of the same scene (NativeSource) instead of the stage-1
+    image; its points are mapped back to stage-1 image pixels before the merge."""
 
-    def __init__(self, s1, s2, V, native=None):
+    def __init__(self, s1, s2, V, native=None, chin=None):
         (self.m1, self.size1), (self.m2, self.size2) = s1, s2
         self.native = native  # NativeSource: stage 2 reads the native nose render of the same scene (P2c)
         P = measure_points(V)
         self.replace = (V['region'] == 'nose').copy()
         self.replace[list(P['en'])] = True
         self.named, self.mirror = V['named'], V['mirror']
+        # chin = (model, size, NativeSource or None)
+        self.chin = chin
+        self.replace_chin = (V['region'] == 'chin').copy()
+        self.replace_chin[P['chin']] = True
+        if (self.replace & self.replace_chin).any():
+            raise ValueError('stage-2 and stage-3 replacement sets overlap')
 
     # Post-hoc option (added after the first P2b gate read, see Results):
     # average stage 2 over several framings (centre offsets in sides along the
     # de-rolled axes, and mirrored), to average out framing-phase variance.
     framings = [dict()]
 
-    def __call__(self, imgs_u8, M, keys=None):
-        xy, sig, vp = predict(self.m1, imgs_u8, M, self.size1)
-        B = len(xy)
-        if self.native is None:
+    def _crop(self, model, size, native, centre, imgs_u8, xy1, keys, framings):
+        """Run one crop stage; returns its xy, sigma, vis in stage-1 image px and the inside-crop mask."""
+        B = len(xy1)
+        if native is None:
             src, T = imgs_u8, [np.eye(3)] * B
         else:
-            # stage-1 points (normal-render px) -> native-render px; stage 2 reads the native render
-            got = [self.native.get(int(k)) for k in keys]
+            # stage-1 points (normal-render px) -> native-render px; the stage reads the native render
+            got = [native.get(int(k)) for k in keys]
             src, T = torch.stack([g[0] for g in got]), [g[1] for g in got]
-        pts = [apply_affine(T[b], xy[b]) for b in range(B)]
-        M2 = np.stack([nose_matrix(pts[b], self.named, self.mirror, self.size2) for b in range(B)])
+        pts = [apply_affine(T[b], xy1[b]) for b in range(B)]
+        M2 = np.stack([nose_matrix(pts[b], self.named, self.mirror, size, centre=centre) for b in range(B)])
         acc = []
-        for f in self.framings:
-            Mf = np.stack([nose_matrix(pts[b], self.named, self.mirror, self.size2, **f) for b in range(B)])
-            o = predict(self.m2, src, Mf, self.size2)
+        for f in framings:
+            Mf = np.stack([nose_matrix(pts[b], self.named, self.mirror, size, centre=centre, **f) for b in range(B)])
+            o = predict(model, src, Mf, size)
             acc.append([a[:, self.mirror] for a in o] if f.get('flip') else list(o))
         xy2, sig2, vp2 = [np.mean([a[k] for a in acc], 0) for k in range(3)]
-        q_all = [(M2[b] @ np.concatenate([xy2[b].T, np.ones((1, xy2.shape[1]))]))[:2].T for b in range(B)]
+        inside = []
         for b in range(B):
-            if self.native is not None:  # back to normal-render px
+            q = (M2[b] @ np.concatenate([xy2[b].T, np.ones((1, xy2.shape[1]))]))[:2].T
+            inside.append((q >= 0).all(-1) & (q < size).all(-1))
+            if native is not None:  # back to normal-render px
                 Ti = np.linalg.inv(T[b])
                 xy2[b] = apply_affine(Ti, xy2[b])
                 sig2[b] = sig2[b] * np.sqrt(abs(np.linalg.det(Ti[:2, :2])))
-        for b in range(B):
-            q = q_all[b]
-            inside = (q >= 0).all(-1) & (q < self.size2).all(-1)
-            sel = self.replace & inside
-            xy[b, sel], sig[b, sel], vp[b, sel] = xy2[b, sel], sig2[b, sel], vp2[b, sel]
+        return xy2, sig2, vp2, inside
+
+    def __call__(self, imgs_u8, M, keys=None):
+        xy, sig, vp = predict(self.m1, imgs_u8, M, self.size1)
+        xy1 = xy.copy()
+        stages = [(self.m2, self.size2, self.native, 'nose', self.replace, self.framings)]
+        if self.chin is not None:
+            stages.append((self.chin[0], self.chin[1], self.chin[2], 'chin', self.replace_chin, [dict()]))
+        for model, size, native, centre, replace, framings in stages:
+            xy2, sig2, vp2, inside = self._crop(model, size, native, centre, imgs_u8, xy1, keys, framings)
+            for b in range(len(xy)):
+                sel = replace & inside[b]
+                xy[b, sel], sig[b, sel], vp[b, sel] = xy2[b, sel], sig2[b, sel], vp2[b, sel]
         return xy, sig, vp
 
 
@@ -369,6 +389,9 @@ def main():
     ap.add_argument('--control-stage2', help='early stage-2 checkpoint, in the pipeline with --ckpt, as a negative control')
     ap.add_argument('--native', nargs='*', default=[], help='P2c: native nose-view render dirs (held-out shards, sweep);'
                     ' stage 2 then reads the native render of the same scene')
+    ap.add_argument('--stage3', help='P2d: stage-3 chin checkpoint (needs --stage2)')
+    ap.add_argument('--native3', nargs='*', default=[], help='P2d: native chin-view render dirs (held-out shards, sweep)')
+    ap.add_argument('--control-stage3', help='early stage-3 checkpoint, in the full pipeline, as a negative control')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--tta-flip', action='store_true', help='post-hoc: average with the mirrored prediction')
     ap.add_argument('--s2-framings', type=int, default=1, help='post-hoc: 1 = single framing; 10 = 5 offsets x mirror')
@@ -402,7 +425,13 @@ def main():
         res['stage2_ckpt'] = {'path': a.stage2, 'epoch': ck2['epoch'], 'step': ck2['step']}
         native = NativeSource(a.native) if a.native else None
         res['native'] = a.native
-        res['pipeline'] = evaluate_variant('pipeline', Pipeline((model, size), (m2, size2), V, native), size, a, V, P, sweep, out)
+        chin = None
+        if a.stage3:
+            m3, size3, ck3 = load_model(a.stage3)
+            chin = (m3, size3, NativeSource(a.native3) if a.native3 else None)
+            res['stage3_ckpt'] = {'path': a.stage3, 'epoch': ck3['epoch'], 'step': ck3['step']}
+            res['native3'] = a.native3
+        res['pipeline'] = evaluate_variant('pipeline', Pipeline((model, size), (m2, size2), V, native, chin), size, a, V, P, sweep, out)
     # Controls on the same harness.
     pos = gate_stats(tags, gt_m, nose_measures(labels, P))
     neg = gate_stats(tags, gt_m, nose_measures(identity_mean_nose(tags, labels, V), P))
@@ -414,8 +443,13 @@ def main():
             gate_stats(tags, gt_m, nose_measures(cp, P)))
     if a.control_stage2:
         cm2, csize2, cck2 = load_model(a.control_stage2)
-        cp, _ = predict_files(Pipeline((model, size), (cm2, csize2), V, NativeSource(a.native) if a.native else None), size, files)
+        cp, _ = predict_files(Pipeline((model, size), (cm2, csize2), V, NativeSource(a.native) if a.native else None, chin), size, files)
         res['controls']['negative_early_stage2_in_pipeline'] = {'ckpt': a.control_stage2, 'epoch': cck2['epoch'], 'step': cck2['step']} | summary_line(
+            gate_stats(tags, gt_m, nose_measures(cp, P)))
+    if a.control_stage3:
+        cm3, csize3, cck3 = load_model(a.control_stage3)
+        cp, _ = predict_files(Pipeline((model, size), (m2, size2), V, native, (cm3, csize3, chin[2])), size, files)
+        res['controls']['negative_early_stage3_in_pipeline'] = {'ckpt': a.control_stage3, 'epoch': cck3['epoch'], 'step': cck3['step']} | summary_line(
             gate_stats(tags, gt_m, nose_measures(cp, P)))
     (out / 'results.json').write_text(json.dumps(res, indent=1))
     brief = {k: {'heldout': res[k]['heldout'], 'sweep': res[k]['sweep_summary'],

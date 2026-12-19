@@ -109,6 +109,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--ckpt', required=True)
     ap.add_argument('--stage2', help='stage-2 nose checkpoint: draw the two-stage output and nose crops')
+    ap.add_argument('--stage3', help='P2d stage-3 chin checkpoint (with --stage2): three-stage output')
     ap.add_argument('--manifest', required=True)
     ap.add_argument('--img', required=True)
     ap.add_argument('--keys', required=True)
@@ -130,7 +131,11 @@ def main():
     pipe = None
     if a.stage2:
         m2, size2, _ = load_model(a.stage2)
-        pipe = Pipeline((model, size), (m2, size2), V)
+        chin = None
+        if a.stage3:
+            m3, size3, _ = load_model(a.stage3)
+            chin = (m3, size3, None)  # real photos: the chin crop is taken from the full-resolution photo
+        pipe = Pipeline((model, size), (m2, size2), V, None, chin)
     for key in a.keys.split(','):
         e = by[key]
         img = decode_image(str(Path(a.img) / e['file']), mode=ImageReadMode.RGB)
