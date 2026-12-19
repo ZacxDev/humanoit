@@ -139,6 +139,24 @@ function placeCamera(model,spec,headJoint){
   return {crop:[cx-side/2,cy-side/2,side],pivot:pivot.toArray()}
 }
 
+// P2c native nose view: after placeCamera, re-aim the same camera's view
+// offset at the stage-2 framing (centre = midpoint of nasion and subnasale,
+// side = nv.side x outer-canthus distance) times nv.margin, axis-aligned, in
+// full-frame sensor units. Same camera position, lens and scene.
+// nv: {nasion, base, ex0, ex1} label indices, side, margin.
+function noseCamera(model,nv){
+  const {camera}=S
+  camera.clearViewOffset();camera.updateProjectionMatrix()
+  const vp=multiply(camera.projectionMatrix.elements,camera.matrixWorldInverse.elements)
+  const p=projectVertices(model.positions,S.ids,S.figure.mesh.matrixWorld.elements,vp,FULL_W,FULL_H)
+  const at=i=>[p[4*i],p[4*i+1]]
+  const [nx,ny]=at(nv.nasion),[bx,by]=at(nv.base),[ax,ay]=at(nv.ex0),[qx,qy]=at(nv.ex1)
+  const cx=(nx+bx)/2,cy=(ny+by)/2,side=nv.side*Math.hypot(ax-qx,ay-qy)*nv.margin
+  camera.setViewOffset(FULL_W,FULL_H,cx-side/2,cy-side/2,side,side)
+  camera.updateProjectionMatrix()
+  return [cx-side/2,cy-side/2,side]
+}
+
 function lookFor(spec,realism){
   const l=spec.look
   return {...S.ctx.s.look,shade:'studio',light:l.light,lightAngle:l.lightAngle,keyElevation:l.keyElevation,
@@ -152,7 +170,7 @@ function lookFor(spec,realism){
 // ones, {camera, look} are merged into them, and realismSeed draws the
 // lighting/camera-degradation stream from another seed so paired renders
 // (same face, other expression or distance) can share their lighting.
-export async function render(seed,{overlay=false,check=false,labelShift=0,augment=true,override=null}={}){
+export async function render(seed,{overlay=false,check=false,labelShift=0,augment=true,override=null,noseView=null}={}){
   const t0=performance.now()
   const {ctx,renderer,scene,light,figure,color,depth,size,camera}=S
   const spec=sampleSpec(seed,{params:S.params,presets:allExpressionPresets})
@@ -180,6 +198,9 @@ export async function render(seed,{overlay=false,check=false,labelShift=0,augmen
   }else scene.background=new T.Color(`rgb(${spec.look.background.join(',')})`).convertSRGBToLinear()
   light.setMood(look.light,look)
   const view=placeCamera(model,spec,ctx.body.jointNames.indexOf('head'))
+  // noseView: keep the face crop for mapping between the two views, then
+  // render the native nose view instead (P2c).
+  if(noseView){view.faceCrop=view.crop;view.crop=noseCamera(model,noseView)}
   const prev=renderer.getRenderTarget()
   try{
     for(let i=0;i<S.draws;i++){

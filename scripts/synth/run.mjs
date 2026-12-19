@@ -3,7 +3,7 @@
 //   HUMANOIT_URL=http://127.0.0.1:5884/ CHROME=/path/to/chromium \
 //     node scripts/synth/run.mjs --out /tmp/synth/run1 --count 500 --jobs 2 --size 384 \
 //       [--gpu vulkan|swiftshader] [--hdri DIR --split train|heldout] [--shards] \
-//       [--check 12] [--seeds 3,17,40] [--no-augment] [--specs FILE]
+//       [--check 12] [--seeds 3,17,40] [--no-augment] [--specs FILE] [--nose-view 1.6]
 //
 // Needs a dev server (vite --mode backend) on HUMANOIT_URL. Each job is one
 // page with its own copy of the editor. Seeds are grouped in blocks that
@@ -30,7 +30,7 @@ const {values:arg}=parseArgs({options:{out:{type:'string',default:'/tmp/synth/ru
   seed:{type:'string',default:'1'},check:{type:'string',default:'0'},draws:{type:'string',default:'1'},warmup:{type:'string',default:'5'},
   'label-shift':{type:'string',default:'0'},seeds:{type:'string'},hdri:{type:'string'},split:{type:'string',default:'train'},
   shards:{type:'boolean',default:false},'shard-size':{type:'string',default:'1000'},'no-augment':{type:'boolean',default:false},
-  'no-hands':{type:'boolean',default:false},specs:{type:'string'},block:{type:'string',default:'8'},recycle:{type:'string',default:'4000'}}})
+  'no-hands':{type:'boolean',default:false},specs:{type:'string'},'nose-view':{type:'string'},block:{type:'string',default:'8'},recycle:{type:'string',default:'4000'}}})
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5884/').replace(/\/?$/,'/')
 const overrides=new Map()
 if(arg.specs)for(const line of (await readFile(arg.specs,'utf8')).split('\n').filter(Boolean)){
@@ -45,6 +45,11 @@ let seeds=list??Array.from({length:+arg.count},(_,k)=>first+k)
 await mkdir(arg.shards?out:join(out,'img'),{recursive:true})
 if(check)await mkdir(join(out,'overlay'),{recursive:true})
 const vertices=JSON.parse(await readFile(new URL('./vertices.json',import.meta.url),'utf8'))
+// --nose-view MARGIN: render the P2c native nose view (page.js noseCamera):
+// stage-2 framing (1.45 x outer-canthus distance) times MARGIN.
+const noseView=arg['nose-view']?{nasion:vertices.ids.indexOf(vertices.named.nasion),base:vertices.ids.indexOf(vertices.named.noseBase),
+  ex0:vertices.ids.indexOf(vertices.named.eyeOuter),ex1:vertices.mirror[vertices.ids.indexOf(vertices.named.eyeOuter)],
+  side:1.45,margin:+arg['nose-view']}:null
 const gestures=arg['no-hands']?null:JSON.parse(await readFile(new URL('./hands.json',import.meta.url),'utf8'))
 let envs=[]
 if(arg.hdri){
@@ -116,7 +121,7 @@ async function worker(j){
   let page=await openPage(j),rendered=0,k=0
   for(let b=j;b<blocks.length;b+=jobs)for(const seed of blocks[b].seeds){
     const index=check?seeds.indexOf(seed):Infinity
-    const opts={overlay:index<check,check:index<check,labelShift:+arg['label-shift'],augment:!arg['no-augment'],override:overrides.get(seed)??null}
+    const opts={overlay:index<check,check:index<check,labelShift:+arg['label-shift'],augment:!arg['no-augment'],override:overrides.get(seed)??null,noseView}
     if(rendered>=recycle){await page.close();page=await openPage(j);rendered=0}
     let r
     for(let attempt=0;attempt<2&&!r;attempt++){
