@@ -43,9 +43,11 @@ export const adjusted=(color,goal,current,gain,scale=1)=>hex(goal.map((v,i)=>
 // Scaling the target (the skin's reach, turned round) cannot fix it: no
 // brightness of the photo's channel ratios is inside the coat's gamut, and a
 // target scaled up by 67/15 asks for red 1000 and a bluer lip. So once a lip
-// channel is at control 0 with its render still above the photo, the coat goes
-// to full coverage and the next passes refit the colour from there; the loop
-// keeps a pass only if it scores better.
+// channel is at control 0 with its render still above the photo, the next
+// pass renders the coat at full coverage, with that pass's colour and skin
+// steps. The loop keeps that pass only if it scores better, and tries the jump
+// at most once (skinPasses): a jump that loses costs one pass, and the loop
+// refines on from the best pass at its old coverage.
 export const LIP_FULL_COVER=100
 export const lipPinnedLow=(color,goal,current)=>
   [0,1,2].some(i=>parseInt(color.slice(i*2+1,i*2+3),16)<=0&&current[i]>goal[i])
@@ -158,13 +160,13 @@ export function skinLoss(goal,m,keepLips,scale={skin:1}){
   return error/total
 }
 
-export function refineSkin(look,goal,m,gain,scale){
+export function refineSkin(look,goal,m,gain,scale,cover=true){
   const set=(v,delta)=>Math.round(clamp(v+gain*delta,0,100))
   return {...look,skin:adjusted(look.skin,...tonePair(goal,m),.96*gain,scale?.skin),
     skinFlush:set(look.skinFlush,((m.cheek[1]-m.cheek[0])-(goal.cheek[1]-goal.cheek[0]))*1.35),
     skinEye:set(look.skinEye,((m.under[1]-m.cheek[1])-(goal.under[1]-goal.cheek[1]))*2),
     ...(look.lipMap?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain),
-      ...(lipPinnedLow(look.lipColor,goal.lip,m.lip)?{lipTint:LIP_FULL_COVER}:{})})}
+      ...(cover&&lipPinnedLow(look.lipColor,goal.lip,m.lip)?{lipTint:LIP_FULL_COVER}:{})})}
 }
 
 // The closed loop: SKIN_PASSES renders (read(look) -> measured zones), each
@@ -174,12 +176,15 @@ export function refineSkin(look,goal,m,gain,scale){
 // target, a pass that keeps the photo's hue with red pinned loses to the one
 // that matched green and blue and went yellow; judged against each pass's
 // own reach, a best pass whose control is not pinned is judged against the
-// full target again and the loop ends yellow as well. Returns the best pass
-// and the reach.
+// full target again and the loop ends yellow as well. The lip coat's jump to
+// full coverage (lipPinnedLow) is proposed at most once: if that pass loses,
+// the best pass keeps its old coverage and re-proposing the jump from it
+// would discard every later skin step with it. Returns the best pass and the
+// reach.
 export const SKIN_PASSES=5
 export async function skinPasses(goal,read,look,keepLips,step=async()=>{}){
   const scale={skin:1}
-  let best=null
+  let best=null,cover=true
   for(let pass=0;pass<SKIN_PASSES;pass++){
     await step(pass)
     const measured=read(look)
@@ -187,7 +192,8 @@ export async function skinPasses(goal,read,look,keepLips,step=async()=>{}){
     const error=skinLoss(goal,measured,keepLips,scale)
     if(best)best.error=skinLoss(goal,best.measured,keepLips,scale)
     if(!best||error<best.error)best={look,measured,error}
-    look=refineSkin(best.look,goal,best.measured,pass<2?1:.55,scale)
+    look=refineSkin(best.look,goal,best.measured,pass<2?1:.55,scale,cover)
+    if(look.lipTint!==best.look.lipTint)cover=false
   }
   return {...best,scale}
 }

@@ -255,6 +255,11 @@ test('a lip channel at control 0 with its render above the photo raises the coat
   assert.equal(refineSkin({...look,lipColor:'#c50100',lipTint:65},g,{...m,lip:[218,67,56]},1).lipTint,65)
   // At 0 but the render is not above the photo there (green 15 = 15, blue 56 = 56).
   assert.equal(refineSkin({...look,lipColor:'#c50000',lipTint:65},g,{...m,lip:[218,15,56]},1).lipTint,65)
+  // Red at control 0 with its render above the photo counts as well (any channel, red included).
+  assert.equal(refineSkin({...look,lipColor:'#004040',lipTint:65},{...resting,lip:[10,60,60]},
+    {...resting,lip:[40,60,60]},1).lipTint,100,'red at 0, render 40 above photo 10')
+  // The loop has already tried the jump (cover false): the coat stays where it is.
+  assert.equal(refineSkin({...look,lipColor:'#c50000',lipTint:65},g,m,1,undefined,false).lipTint,65)
   // Lip map kept (keepLips): neither the lip colour nor its coverage is touched.
   const kept=refineSkin({...look,lipMap:true,lipColor:'#c50000',lipTint:65},g,m,1)
   assert.equal(kept.lipColor,'#c50000')
@@ -276,6 +281,23 @@ test('the loop reaches a lipstick red beyond the partial coat: full coverage, th
   assert.equal(best.look.lipTint,100)
   assert.deepEqual(best.measured.lip,[218,15,56])
   assert.equal(best.error,0)
+})
+
+test('a full-coverage jump that loses is not retried: the loop refines the skin on at the old coverage',async()=>{
+  // Skin renders .9 x control + 10 on every zone; lip coat as above (tissue [200,160,150]); photo lip
+  // [150,40,40]. Scratch model (Python, independent of this code): pass 2 carries the jump (#7b0000 at
+  // 100, skin #f5c3aa) and loses (6.07859 vs 4.39919). Proposed once, the loop ends on skin #f4c3a9, lip
+  // #7d0000 at 65, error 2.39404. Re-proposed from the 65 pass every time, passes 2-4 all carry it and all
+  // lose, and the loop ends on pass 1: skin #efc1a9, lip #840000, error 4.39919.
+  const tissue=[200,160,150],hexes=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16))
+  const read=l=>{const s=hexes(l.skin).map(v=>.9*v+10),t=l.lipTint/100
+    return {cheek:s,chin:s,jaw:s,under:s,bridge:s,lit:s,lip:hexes(l.lipColor).map((v,i)=>t*v+(1-t)*tissue[i])}}
+  const g={cheek:clipGoal,chin:clipGoal,jaw:clipGoal,under:clipGoal,bridge:clipGoal,lit:clipGoal,lip:[150,40,40]}
+  const best=await tone.skinPasses(g,read,{...look,skin:'#c8b4a0',lipColor:'#b40a0a',lipTint:65},false)
+  assert.equal(best.look.skin,'#f4c3a9')
+  assert.equal(best.look.lipColor,'#7d0000')
+  assert.equal(best.look.lipTint,65)
+  assert.equal(+best.error.toFixed(5),2.39404)
 })
 
 test('a pin found after the best pass rescores that pass: the returned error is at the returned reach',async()=>{
