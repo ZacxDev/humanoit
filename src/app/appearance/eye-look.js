@@ -9,8 +9,11 @@ import {paintEye} from '../../portrait/eye-settings.js'
 export const MATCHED_EYE={eyeRing:69,eyeWetness:70,eyeIrisDepth:60,eyeFibres:74,eyeVeins:0}
 
 // Writes the iris colour and MATCHED_EYE to both eyes (clearing per-side
-// overrides of those fields, as the Eye panel's 'both' does).
+// overrides of those fields, as the Eye panel's 'both' does). The overrides
+// are copied first: look is a shallow copy of the user's look, and the fit
+// may still be rejected.
 export function matchedEyes(look,iris){
+  if(look.eyeSides)look.eyeSides=structuredClone(look.eyeSides)
   look.eyeSource='studio'
   for(const [k,v] of Object.entries({eyeColor:iris,...MATCHED_EYE}))paintEye(look,'both',k,v)
   return look

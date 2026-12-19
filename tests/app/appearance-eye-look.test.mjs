@@ -16,3 +16,14 @@ test('matched eyes: a per-side veins override is cleared, other per-side fields 
   assert.deepEqual(look.eyeSides,{left:{eyePupil:30},right:{}})
   assert.equal(look.eyeVeins,0)
 })
+
+// estimate() hands matchedEyes a shallow copy of the user's look, so the
+// per-side overrides must not be cleared in the user's own object: the fit
+// may still be rejected.
+test('matched eyes: the per-side overrides of the look it was copied from are left alone',()=>{
+  const user={eyeVeins:40,eyeSides:{left:{eyeVeins:90,eyePupil:30}}}
+  const look={...user}
+  matchedEyes(look,'#62876c')
+  assert.deepEqual(user.eyeSides,{left:{eyeVeins:90,eyePupil:30}})
+  assert.deepEqual(look.eyeSides,{left:{eyePupil:30}})
+})
