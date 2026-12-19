@@ -4,10 +4,12 @@ import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
-import {gate,update,audit,format} from '../../scripts/qa/match-eval/gate.mjs'
+import {fileURLToPath} from 'node:url'
+import {gate,update,audit,auditChange,runInfo,shaMatches,warnings,format,scoringVersion} from '../../scripts/qa/match-eval/gate.mjs'
 
 const reference={faces:{alpha:{bar:2,sha:'aaa1111',best:2,bestSha:'aaa1111'},beta:{bar:5,sha:'bbb2222',best:3,bestSha:'ccc3333'}}}
 const run=(alpha,beta)=>[{key:'alpha',score:{skinRaw:{dE:alpha}}},{key:'beta',score:{skinRaw:{dE:beta}}}]
+const tmp=()=>mkdtempSync(join(tmpdir(),'skin-gate-'))
 
 test('passes when every face is within tol of its bar', ()=>{
   assert.deepEqual(gate(reference,run(2.5,4.1),{tol:.5}),{pass:true,checked:2,failures:[]})
@@ -17,6 +19,15 @@ test('fails a face just over tol and names bar, new value and bar sha', ()=>{
   const r=gate(reference,run(2.51,5),{tol:.5})
   assert.deepEqual(r,{pass:false,checked:2,failures:[{key:'alpha',bar:2,sha:'aaa1111',dE:2.51}]})
   assert.equal(format(r,.5),'FAIL alpha 2 → 2.51 (ref aaa1111, +0.51 > tol 0.5)\nFAIL: 1/2 faces within tol 0.5 of their bar')
+})
+
+// biden's bar 1.99 and obama-face's 3.61: in floats 2.49-1.99 and 4.11-3.61 both exceed .5,
+// and 3.61+.5 < 4.11, so an unrounded compare passed one and failed the other at exactly bar+tol.
+test('exactly bar + tol passes on every face (rounded compare)', ()=>{
+  const ref={faces:{biden:{bar:1.99,sha:'cf16d91',best:1.99,bestSha:'cf16d91'},'obama-face':{bar:3.61,sha:'efc1feb',best:3.61,bestSha:'efc1feb'}}}
+  const rows=(b,o)=>[{key:'biden',dE:b},{key:'obama-face',dE:o}]
+  assert.deepEqual(gate(ref,rows(2.49,4.11),{tol:.5}),{pass:true,checked:2,failures:[]})
+  assert.deepEqual(gate(ref,rows(2.5,4.12),{tol:.5}).failures.map(f=>f.key),['biden','obama-face'])
 })
 
 test('the bar is the gate, not the historical best', ()=>{
@@ -59,9 +70,11 @@ test('update below the historical best moves the best too; an equal value or a m
   assert.deepEqual(update(reference,run(2,5),'fff6666').lowered,[])
 })
 
+// audit() sees one snapshot: an old entry still "explains" a bar that was lowered and then
+// hand-raised back. Only auditChange (against the base) catches that re-raise.
 test('audit: a bar above best needs an accepted entry raising it that far', ()=>{
   assert.deepEqual(audit(reference,[{face:'beta',from:3,to:5,pr:'#1',reason:'trade-off'}]),[])
-  assert.deepEqual(audit(reference,[{face:'beta',from:3,to:6,pr:'#1',reason:'r'}]),[],'lowered since: still explained')
+  assert.deepEqual(audit(reference,[{face:'beta',from:3,to:6,pr:'#1',reason:'r'}]),[],'one snapshot cannot tell lowered-since from re-raised')
   assert.deepEqual(audit(reference,[]),['beta: bar 5 above best 3 with no accepted entry raising it that far'])
   assert.deepEqual(audit(reference,[{face:'beta',from:3,to:4.5,pr:'#1',reason:'r'}]),['beta: bar 5 above best 3 with no accepted entry raising it that far'])
   assert.deepEqual(audit(reference,[{face:'alpha',from:2,to:4,pr:'#1',reason:'r'},{face:'beta',from:3,to:5,pr:'#1',reason:'r'}]),[],'history for a recovered face is fine')
@@ -75,31 +88,105 @@ test('audit: stale or malformed entries and a best above its bar', ()=>{
   assert.deepEqual(audit({faces:{alpha:{bar:2,sha:'aaa1111',best:2.5,bestSha:'aaa1111'}}},[]),['alpha: best 2.5 above bar 2'])
 })
 
-// The CLI on a synthetic run dir: --update writes the lowered bar to disk and the exit code is the gate's.
-test('cli: --update writes a lowered bar; exit 1 on a regression, 2 without --sha', ()=>{
-  const dir=mkdtempSync(join(tmpdir(),'skin-gate-')),runDir=join(dir,'run'),ref=join(dir,'best.json')
+test('auditChange: removed face, raised best, re-raise without a new entry, deleted entry', ()=>{
+  const old={face:'watkins-face',from:1.84,to:6.41,pr:'#18',reason:'r'}
+  const base={faces:{biden:{bar:1.99,sha:'cf16d91',best:1.99,bestSha:'cf16d91'},'watkins-face':{bar:2,sha:'abc1234',best:1.84,bestSha:'bb60c26'}}}
+  const head=faces=>({faces:{...base.faces,...faces}})
+  assert.deepEqual(auditChange(base,head({}),[old],[old]),[])
+  assert.deepEqual(auditChange(base,{faces:{biden:base.faces.biden}},[old],[old]),['watkins-face: removed from the bar file'])
+  assert.deepEqual(auditChange(base,head({biden:{bar:5.76,sha:'160c53c',best:5.76,bestSha:'160c53c'}}),[old],[old]),
+    ['biden: best raised 1.99 → 5.76','biden: bar raised 1.99 → 5.76 with no new accepted entry to 5.76'])
+  // watkins was ratcheted to 2.0; raising it back to 6.41 under the old #18 entry is not allowed.
+  const reraised=head({'watkins-face':{bar:6.41,sha:'efc1feb',best:1.84,bestSha:'bb60c26'}})
+  assert.deepEqual(audit(reraised,[old]),[],'the snapshot audit passes it')
+  assert.deepEqual(auditChange(base,reraised,[old],[old]),['watkins-face: bar raised 2 → 6.41 with no new accepted entry to 6.41'])
+  const fresh={face:'watkins-face',from:2,to:6.41,pr:'#30',reason:'r'}
+  assert.deepEqual(auditChange(base,reraised,[old],[old,fresh]),[])
+  assert.deepEqual(auditChange(base,reraised,[old],[old,{...fresh,to:6.5}]),['watkins-face: bar raised 2 → 6.41 with no new accepted entry to 6.41'])
+  assert.deepEqual(auditChange(base,head({}),[old],[]),['accepted watkins-face 1.84 → 6.41 removed or edited'])
+})
+
+test('run info: meta.json, else the report.md title; sha match and warnings', async ()=>{
+  const dir=tmp()
   try{
-    mkdirSync(runDir)
-    const p=Array.from({length:478},()=>({x:0,y:0,confidence:1}))
-    // skinRaw.dE = |render - photo| = alpha 4, beta 3
-    for(const [key,L] of [['alpha',64],['beta',63]])
-      writeFileSync(join(runDir,key+'.json'),JSON.stringify({image:{key,expect:{region:'face'}},found:{face:{}},photo:{points:p,skinRaw:[60,10,15]},render:{points:p,skin:[L,10,15]}}))
-    writeFileSync(ref,JSON.stringify(reference))
-    const cli=(...a)=>spawnSync(process.execPath,['scripts/qa/match-eval/gate.mjs',runDir,'--gate',ref,'--tol','0.5',...a],{encoding:'utf8'})
-    assert.equal(cli('--update').status,2)
-    const r=cli('--update','--sha','abcdef1234')
-    assert.equal(r.status,1)
-    assert.equal(r.stdout,'FAIL alpha 2 → 4 (ref aaa1111, +2.00 > tol 0.5)\nFAIL: 1/2 faces within tol 0.5 of their bar\nlowered beta 5 → 3 (sha abcdef1)\n')
-    assert.deepEqual(JSON.parse(readFileSync(ref,'utf8')).faces,
-      {alpha:{bar:2,sha:'aaa1111',best:2,bestSha:'aaa1111'},beta:{bar:3,sha:'abcdef1',best:3,bestSha:'ccc3333'}})
-    assert.equal(cli().status,1,'without --update the file is only read')
+    writeFileSync(join(dir,'report.md'),'# Photo match evaluation · r4-989c745\n\nErrors: ...\n')
+    const old=await runInfo(dir)
+    assert.deepEqual(old,{label:'r4-989c745',sha:null,dirty:null,overrides:null,meta:false})
+    assert.equal(shaMatches(old,'989c745'),true)
+    assert.equal(shaMatches(old,'989c745abcdef'),true)
+    assert.equal(shaMatches(old,'6834546'),false)
+    assert.deepEqual(warnings(old),['WARNING run has no meta.json (made before run.mjs recorded it): overrides and dirty tree unknown'])
+    writeFileSync(join(dir,'meta.json'),JSON.stringify({label:'sweep-x',sha:'160c53c',dirty:['src/app/x.js'],overrides:[{file:'/src/a.js',from:'A=1',to:'A=2'}]}))
+    const meta=await runInfo(dir)
+    assert.equal(meta.label,'sweep-x')
+    assert.equal(shaMatches(meta,'160c53c'),true)
+    assert.equal(shaMatches(meta,'989c745'),false,'meta sha wins over a sha-looking label')
+    assert.deepEqual(warnings(meta),["WARNING run used --overrides (a sweep, not the committed code): /src/a.js 'A=1'→'A=2'",
+      'WARNING run was made on a dirty tree: src/app/x.js'])
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
 
+// The CLI on a synthetic run dir (skinRaw.dE = |render L - photo L|).
+function cliFixture(meta,values){
+  const dir=tmp(),runDir=join(dir,'run'),ref=join(dir,'best.json')
+  mkdirSync(runDir)
+  const p=Array.from({length:478},()=>({x:0,y:0,confidence:1}))
+  for(const [key,dE] of Object.entries(values))
+    writeFileSync(join(runDir,key+'.json'),JSON.stringify({image:{key,expect:{region:'face'}},found:{face:{}},photo:{points:p,skinRaw:[60,10,15]},render:{points:p,skin:[60+dE,10,15]}}))
+  writeFileSync(join(runDir,'meta.json'),JSON.stringify(meta))
+  writeFileSync(ref,JSON.stringify({...reference,scoring:scoringVersion()}))
+  const cli=(...a)=>spawnSync(process.execPath,['scripts/qa/match-eval/gate.mjs',runDir,'--gate',ref,'--tol','0.5',...a],{encoding:'utf8'})
+  return {dir,ref,cli,faces:()=>JSON.parse(readFileSync(ref,'utf8')).faces}
+}
+const clean={label:'abcdef1',sha:'abcdef1',dirty:[],overrides:[]}
+
+test('cli: --update lowers bars only on a passing run at the run sha', ()=>{
+  const f=cliFixture(clean,{alpha:2,beta:3})
+  try{
+    const r=f.cli('--update','--sha','abcdef1234')
+    assert.equal(r.status,0)
+    assert.equal(r.stdout,'run: abcdef1\npass: 2/2 faces within tol 0.5 of their bar\nlowered beta 5 → 3 (sha abcdef1)\n')
+    assert.deepEqual(f.faces(),{alpha:{bar:2,sha:'aaa1111',best:2,bestSha:'aaa1111'},beta:{bar:3,sha:'abcdef1',best:3,bestSha:'ccc3333'}})
+  }finally{rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('cli: a failing run lowers nothing; exit 1', ()=>{
+  const f=cliFixture(clean,{alpha:4,beta:3})
+  try{
+    const r=f.cli('--update','--sha','abcdef1')
+    assert.equal(r.status,1)
+    assert.equal(r.stdout,'run: abcdef1\nFAIL alpha 2 → 4 (ref aaa1111, +2.00 > tol 0.5)\nFAIL: 1/2 faces within tol 0.5 of their bar\n--update: the gate failed, no bar lowered\n')
+    assert.deepEqual(f.faces(),reference.faces)
+  }finally{rmSync(f.dir,{recursive:true,force:true})}
+})
+
+test('cli: --update refuses a wrong sha, a sweep, a missing --sha; the gate refuses another scoring version', ()=>{
+  const f=cliFixture(clean,{alpha:2,beta:3})
+  try{
+    const r=f.cli('--update','--sha','1234567')
+    assert.equal(r.status,2)
+    assert.match(r.stderr,/^--update refused: --sha 1234567 is not the run's sha \(run: abcdef1\)/)
+    assert.equal(f.cli('--update').status,2)
+    assert.deepEqual(f.faces(),reference.faces)
+    writeFileSync(f.ref,JSON.stringify({...reference,scoring:'000000000000'}))
+    const s=f.cli()
+    assert.equal(s.status,2)
+    assert.match(s.stderr,/^scoring changed: .* measured with scoring 000000000000, this code is [0-9a-f]{12}\./)
+  }finally{rmSync(f.dir,{recursive:true,force:true})}
+  const g=cliFixture({...clean,overrides:[{file:'/src/a.js',from:'A=1',to:'A=2'}]},{alpha:2,beta:3})
+  try{
+    const r=g.cli('--update','--sha','abcdef1')
+    assert.equal(r.status,2)
+    assert.match(r.stdout,/^WARNING run used --overrides/m)
+    assert.match(r.stderr,/^--update refused: the run used --overrides or a dirty tree/)
+    assert.deepEqual(g.faces(),reference.faces)
+  }finally{rmSync(g.dir,{recursive:true,force:true})}
+})
+
 // The committed bar file and record: public manifest rows only, sha format,
-// every raised bar explained, nothing stale.
+// every raised bar explained, nothing stale, and the scoring version current.
+const fixture=n=>JSON.parse(readFileSync(new URL('./fixtures/'+n,import.meta.url),'utf8'))
 test('committed bar file and accepted record are consistent', ()=>{
-  const fixture=n=>JSON.parse(readFileSync(new URL('./fixtures/'+n,import.meta.url),'utf8'))
   const manifest=fixture('match-eval-manifest.json'),ref=fixture('match-eval-skin-best.json'),acc=fixture('match-eval-skin-accepted.json')
   const pub=new Set(manifest.images.filter(i=>!i.private).map(i=>i.key))
   assert.ok(Object.keys(ref.faces).length>0)
@@ -107,4 +194,26 @@ test('committed bar file and accepted record are consistent', ()=>{
   for(const [k,f] of Object.entries(ref.faces))
     assert.ok(Number.isFinite(f.bar)&&Number.isFinite(f.best)&&/^[0-9a-f]{7}$/.test(f.sha)&&/^[0-9a-f]{7}$/.test(f.bestSha),k)
   assert.deepEqual(audit(ref,acc.accepted),[])
+  assert.equal(ref.scoring,scoringVersion(),'scoring code changed: re-measure the bars on main')
+})
+
+// The committed files against the base this branch will merge into.
+// MATCH_EVAL_BASE_REF names it; else the merge-base with fork/main or origin/main.
+test('committed bar file against its base: nothing removed, no best raised, raises recorded', t=>{
+  const root=fileURLToPath(new URL('../..',import.meta.url)),git=(...a)=>spawnSync('git',['-C',root,...a],{encoding:'utf8'})
+  let base=process.env.MATCH_EVAL_BASE_REF
+  if(!base){
+    const remote=['fork/main','origin/main'].find(r=>git('rev-parse','--verify','--quiet',r+'^{commit}').status===0)
+    const mb=remote&&git('merge-base','HEAD',remote)
+    if(!mb||mb.status){
+      const why=`SKIPPED (not a pass): no base for the bar-file diff (${remote?'no merge-base with '+remote:'neither fork/main nor origin/main exists'}); set MATCH_EVAL_BASE_REF`
+      console.error(why);t.skip(why);return
+    }
+    base=mb.stdout.trim()
+  }
+  assert.equal(git('rev-parse','--verify','--quiet',base+'^{commit}').status,0,`MATCH_EVAL_BASE_REF ${base} is not a commit`)
+  const show=p=>{const r=git('show',`${base}:tests/app/fixtures/${p}`);return r.status?null:JSON.parse(r.stdout)}
+  const before=show('match-eval-skin-best.json')
+  if(!before){const why=`SKIPPED: match-eval-skin-best.json is not at base ${base.slice(0,7)} (this change adds it)`;console.error(why);t.skip(why);return}
+  assert.deepEqual(auditChange(before,fixture('match-eval-skin-best.json'),show('match-eval-skin-accepted.json')?.accepted??[],fixture('match-eval-skin-accepted.json').accepted),[])
 })

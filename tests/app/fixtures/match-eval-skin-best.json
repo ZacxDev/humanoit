@@ -1,6 +1,7 @@
 {
- "about": "Per-face skinRaw.dE bar for scripts/qa/match-eval/gate.mjs (see its README.md). bar/sha = the current bar and the main sha it was measured at. best/bestSha = the lowest value main has measured. gate.mjs --update lowers bars (and best) when a run beats them; a bar above best is a recorded trade-off in match-eval-skin-accepted.json. Seeded from full match-eval runs of the first-parent merges bb60c26, cf16d91, efc1feb, ee1a90f, 042a409 and 6834546 (the 6834546 run was made on a58da4c, tree-identical); the derivation rows were first run at efc1feb. Public manifest rows only.",
+ "about": "Per-face skinRaw.dE bar for scripts/qa/match-eval/gate.mjs (see its README.md). bar/sha = the current bar and the main sha it was measured at. best/bestSha = the lowest value main has measured. gate.mjs --update lowers bars (and best) when a run beats them; a bar above best is a recorded trade-off in match-eval-skin-accepted.json. Seeded from full match-eval runs of the first-parent merges bb60c26, cf16d91, efc1feb, ee1a90f, 042a409 and 6834546 (the 6834546 run was made on a58da4c, tree-identical); the derivation rows were first run at efc1feb. Public manifest rows only. scoring = gate.mjs scoringVersion() of the scoring code that measured the bars; the gate refuses a mismatch.",
  "measure": "skinRaw.dE",
+ "scoring": "7aa73a719ada",
  "faces": {
   "andykim": {
    "bar": 3.16,
