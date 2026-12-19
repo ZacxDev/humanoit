@@ -19,10 +19,12 @@ from data import ShardSamples, warp_batch, load_vertices, decode_labels, sample_
 from model import LandmarkNet
 from measures import measure_points, nose_measures, gate_stats
 
+DEVICE = {'dev': 'cuda'}
 RAYLEIGH_MEDIAN = float(np.sqrt(2 * np.log(2)))  # median |d| / sigma for an isotropic 2-D Gaussian
 
 
-def load_model(path, dev='cuda'):
+def load_model(path, dev=None):
+    dev = dev or DEVICE['dev']
     ck = torch.load(path, map_location=dev, weights_only=False)
     a = ck['args']
     V = load_vertices()
@@ -32,13 +34,15 @@ def load_model(path, dev='cuda'):
 
 
 @torch.no_grad()
-def predict(model, imgs_u8, M, size, dev='cuda'):
+def predict(model, imgs_u8, M, size, dev=None):
     """imgs_u8: uint8 [B,3,H,W] tensor; M: [B,3,3] source->network matrices.
     Returns source-pixel xy [B,K,2], sigma (source px) [B,K], vis probs [B,K,3]."""
+    dev = dev or DEVICE['dev']
     B, _, H, W = imgs_u8.shape
     theta = torch.from_numpy(np.stack([grid_theta(m, W, H, size) for m in M]))
     x = warp_batch(imgs_u8.to(dev).float().div_(255), theta.to(dev), size)
-    with torch.autocast('cuda', dtype=torch.bfloat16):
+    # bf16 autocast on the GPU (as in training); plain float32 on the CPU.
+    with torch.autocast('cuda', dtype=torch.bfloat16, enabled=dev == 'cuda'):
         xy, logvar, vlog = model(x.contiguous(memory_format=torch.channels_last))
     xy, logvar, vp = xy.float().cpu().numpy(), logvar.float().cpu().numpy(), torch.softmax(vlog.float(), -1).cpu().numpy()
     out = np.empty_like(xy)
@@ -82,10 +86,20 @@ class Pipeline:
         self.replace[list(P['en'])] = True
         self.named, self.mirror = V['named'], V['mirror']
 
+    # Post-hoc option (added after the first P2b gate read, see Results):
+    # average stage 2 over several framings (centre offsets in sides along the
+    # de-rolled axes, and mirrored), to average out framing-phase variance.
+    framings = [dict()]
+
     def __call__(self, imgs_u8, M):
         xy, sig, vp = predict(self.m1, imgs_u8, M, self.size1)
         M2 = np.stack([nose_matrix(xy[b], self.named, self.mirror, self.size2) for b in range(len(xy))])
-        xy2, sig2, vp2 = predict(self.m2, imgs_u8, M2, self.size2)
+        acc = []
+        for f in self.framings:
+            Mf = np.stack([nose_matrix(xy[b], self.named, self.mirror, self.size2, **f) for b in range(len(xy))])
+            o = predict(self.m2, imgs_u8, Mf, self.size2)
+            acc.append([a[:, self.mirror] for a in o] if f.get('flip') else list(o))
+        xy2, sig2, vp2 = [np.mean([a[k] for a in acc], 0) for k in range(3)]
         for b in range(len(xy)):
             q = (M2[b] @ np.concatenate([xy2[b].T, np.ones((1, xy2.shape[1]))]))[:2].T
             inside = (q >= 0).all(-1) & (q < self.size2).all(-1)
@@ -285,14 +299,24 @@ def main():
     ap.add_argument('--control-stage2', help='early stage-2 checkpoint, in the pipeline with --ckpt, as a negative control')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--tta-flip', action='store_true', help='post-hoc: average with the mirrored prediction')
+    ap.add_argument('--s2-framings', type=int, default=1, help='post-hoc: 1 = single framing; 10 = 5 offsets x mirror')
+    ap.add_argument('--device', default='cuda', help='cuda or cpu (cpu: when the shared GPU has no room)')
     a = ap.parse_args()
+    DEVICE['dev'] = a.device
+    if a.device == 'cpu':
+        torch.set_num_threads(6)
     TTA['flip'] = a.tta_flip
+    if a.s2_framings == 10:
+        Pipeline.framings = [dict(dx=dx, dy=dy, flip=fl) for dx, dy in ((0, 0), (.03, 0), (-.03, 0), (0, .03), (0, -.03))
+                             for fl in (False, True)]
+    elif a.s2_framings != 1:
+        raise SystemExit('--s2-framings must be 1 or 10')
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     V = load_vertices()
     P = measure_points(V)
     model, size, ck = load_model(a.ckpt)
-    res = {'ckpt': a.ckpt, 'epoch': ck['epoch'], 'step': ck['step'], 'tta_flip': a.tta_flip}
+    res = {'ckpt': a.ckpt, 'epoch': ck['epoch'], 'step': ck['step'], 'tta_flip': a.tta_flip, 's2_framings': a.s2_framings}
     for c in (a.ckpt, a.stage2):
         if c and (Path(c).parent / 'log.jsonl').exists():
             curves(Path(c).parent / 'log.jsonl', out / f'curves-{Path(c).parent.name}.png')

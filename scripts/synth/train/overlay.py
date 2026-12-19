@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw
 from torchvision.io import decode_image, ImageReadMode
 
 from data import load_vertices, crop_matrix, grid_theta, warp_batch, nose_matrix
+import evaluate
 from evaluate import load_model, predict, Pipeline
 from measures import measure_points
 
@@ -112,7 +113,11 @@ def main():
     ap.add_argument('--img', required=True)
     ap.add_argument('--keys', required=True)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--device', default='cuda', help='cuda or cpu')
     a = ap.parse_args()
+    evaluate.DEVICE['dev'] = a.device
+    if a.device == 'cpu':
+        torch.set_num_threads(6)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     model, size, _ = load_model(a.ckpt)
