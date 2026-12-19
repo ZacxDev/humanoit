@@ -106,6 +106,20 @@ export function sampleRealism(seed,{envs,gestures,handRate=.1,block=8}){
   return {env,light,ev,camera,hand}
 }
 
+// P2e expression pairs: the expression of pair member 0 (neutral) or 1
+// (smiling) for seed's sampled expression. Both keep the seed's gaze
+// (lookX/lookY) and drop its preset; member 1 adds the smile preset scaled by
+// c ~ U[0.5, 1.1] (own stream of the seed), each value capped at 1.
+export function pairExpression(seed,member,expression,smile){
+  const gaze={}
+  for(const k of ['lookX','lookY'])if(expression[k]!==undefined)gaze[k]=expression[k]
+  if(!member)return gaze
+  const c=uniform(rng(mix32(seed^0x51ed2701)),.5,1.1)
+  const out={}
+  for(const [k,v] of Object.entries(smile))out[k]=+Math.min(1,v*c).toFixed(3)
+  return {...out,...gaze}
+}
+
 // Arm offsets (degrees per joint, the state.angles shape) for a gesture:
 // keys [[joint stem, axis], ...] on the gesture's side, base angles x, plus
 // jitter, clamped to the limits the gestures were solved within.

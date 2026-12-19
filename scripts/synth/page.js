@@ -19,7 +19,7 @@ import {evaluatePortrait} from '../../src/app/auto-align/portrait-sampler.js'
 import {sliders} from '../../src/precision/solve/parameters.js'
 import {allExpressionPresets} from '../../src/head/catalog.js'
 import {projectVertices,multiply,visibility,depthResidual} from './project.js'
-import {sampleSpec,sampleRealism,handAngles,applySliders,skinHex,rng} from './sample.js'
+import {sampleSpec,sampleRealism,handAngles,applySliders,skinHex,rng,pairExpression} from './sample.js'
 import {meterExposure,luminance,srgbDecode,lightness,tonePixel,toneImage,vignette,gaussianBlur,sensorNoise,skinStats,halfTable} from './tone.js'
 
 const FULL_W=3000,FULL_H=2000 // full-frame sensor units (3:2), for setViewOffset
@@ -172,7 +172,10 @@ function lookFor(spec,realism){
 // ones, {camera, look} are merged into them, and realismSeed draws the
 // lighting/camera-degradation stream from another seed so paired renders
 // (same face, other expression or distance) can share their lighting.
-export async function render(seed,{overlay=false,check=false,labelShift=0,augment=true,override=null,noseView=null}={}){
+// pair (P2e, 0 or 1): render the seed's sample with its expression replaced by
+// sample.js pairExpression (0 neutral, 1 smiling); everything else, realism
+// included, is the seed's; only the sensor-noise stream differs (noiseSeed).
+export async function render(seed,{overlay=false,check=false,labelShift=0,augment=true,override=null,noseView=null,pair=null,noiseSeed=null}={}){
   const t0=performance.now()
   const {ctx,renderer,scene,light,figure,color,depth,size,camera}=S
   const spec=sampleSpec(seed,{params:S.params,presets:allExpressionPresets})
@@ -181,6 +184,11 @@ export async function render(seed,{overlay=false,check=false,labelShift=0,augmen
     if(override.expression)spec.expression={...override.expression}
     if(override.camera)spec.camera={...spec.camera,...override.camera}
     if(override.look)spec.look={...spec.look,...override.look}
+  }
+  if(pair!==null){
+    if(!allExpressionPresets.smile)throw Error('No smile preset in the catalog')
+    spec.expression=pairExpression(seed,pair,spec.expression,allExpressionPresets.smile.values)
+    spec.pair=pair
   }
   const realism=sampleRealism(override?.realismSeed??seed,{envs:S.envs.length,gestures:S.gestures?.gestures.length??0})
   const head={...applySliders(S.neutral,S.params,spec.sliders),expression:spec.expression}
@@ -269,7 +277,7 @@ export async function render(seed,{overlay=false,check=false,labelShift=0,augmen
   // Write-time camera degradation; none of it moves a pixel.
   let jpeg=.92
   if(augment){
-    const r=rng(seed^0x2545f491)
+    const r=rng((noiseSeed??seed)^0x2545f491)
     vignette(lin,size,size,cam.vignette)
     gaussianBlur(lin,size,size,cam.blur)
     sensorNoise(lin,size,size,{exposure,...cam.noise},r)
