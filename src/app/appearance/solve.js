@@ -9,7 +9,7 @@ import {detect} from '../auto-align/detect.js'
 import {checkedMakeup} from '../../portrait/makeup.js'
 import {prepareMakeup} from '../../portrait/makeup-material.js'
 import {lashSettings} from '../../portrait/head-properties.js'
-import {paintEye} from '../../portrait/eye-settings.js'
+import {matchedEyes} from './eye-look.js'
 import {clamp,confidence,location,middle,measure,patch,readAtlas,sample,transfer} from './transfer.js'
 import {applyAppearance,appearanceModes} from './apply.js'
 import {PHOTO_SUN,hex,baseTone,seedSkin,litTexels,litTone,hueFloor,fitOutcome,skinPasses,SKIN_PASSES} from './skin-tone.js'
@@ -52,11 +52,7 @@ function estimate(look,atlas,goal,data,toPixel){
     creatorLashes:lashSettings({...look.creatorLashes,bEnableGrooms:true,Melanin:.35+.56*line,
       UpperLength:.52+.42*line,LowerLength:.58+.42*line,Curl:.54+.37*line,Fan:.54+.31*line,FibreWidth:.56+.44*line})}
   const iris=eyeColor(data,toPixel)
-  if(iris){
-    result.eyeSource='studio'
-    for(const [k,v] of Object.entries({eyeColor:iris,eyeRing:69,eyeWetness:70,eyeIrisDepth:60,eyeFibres:74}))
-      paintEye(result,'both',k,v)
-  }
+  if(iris)matchedEyes(result,iris)
   const make=checkedMakeup(look.creatorMakeup)
   make.Eyes={...make.Eyes,Type:line>.55?'SoftSmokey':line>.3?'ThinLiner':'None',
     PrimaryColor:[...new Color(hex(eyes.map(c=>c*.63))).toArray(),1],
