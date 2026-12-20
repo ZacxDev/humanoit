@@ -289,9 +289,9 @@ export async function matchImage(ctx,file,deps=defaults){
             if(stopped())return {cancelled:true}
             if(pick?.name){
               const baseline={expression:{...state.head.expression??{}},raw:{...state.head.rawExpression??{}}}
-              done(step,{name:pick.name,expression:pick.expression,raw:pick.raw,baseline,before:pick.before,after:pick.after,tried:pick.tried})
+              done(step,{name:pick.name,expression:pick.expression,raw:pick.raw,baseline,before:pick.before,after:pick.after,tried:pick.tried,target})
               mouthPick={target,step,applied:steps.at(-1).applied}
-            }else if(pick)steps.push({step,skipped:'as detected',info:pick})
+            }else if(pick)steps.push({step,skipped:'as detected',info:{...pick,target}})
             continue
           }
           if(step.region==='mouth'){

@@ -64,3 +64,68 @@ test('mouth width: no change when the fit keeps the start, when the mouth is not
     assert.doesNotMatch(log.toasts[0],/Mouth width/)
   }
 })
+
+// The mouth-state step (mouth-state.js): between the appearance step and the
+// width step, on the matched look, with the face camera and the photo's own
+// mouth pixels; the width step then re-checks the choice.
+const photoPixels={data:new Uint8ClampedArray(64*64*4).fill(200),width:64,height:64}
+// A plausible mouth on the photo: corners at x ±.1, lips from y -.06 to -.15.
+function withPhoto(){
+  const f=smiling(),points=f.points.map(p=>({...p}))
+  const outer=[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146]
+  outer.forEach((k,i)=>{const x=i<=10?-.1+.02*i:.1-.02*(i-10),h=1-(x/.1)**2;points[k]={x,y:-.1+(i<=10?.04:-.05)*h,confidence:1}})
+  for(const [k,y] of [[13,-.09],[82,-.09],[312,-.09],[81,-.09],[311,-.09],[14,-.11],[87,-.11],[317,-.11],[178,-.11],[402,-.11]])points[k]={x:points[k].x*0,y,confidence:1}
+  return {...f,points,photo:photoPixels}
+}
+const bite={name:'bite',expression:{smile:.9,upperLip:.5},raw:{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1},before:.3,after:.1,tried:[]}
+function stateDeps({pick=bite,recheck={keep:true,chosen:.1,baseline:.3}}={}){
+  const {deps:d,order}=deps(async(c,state,target)=>({state,result:{value:16,start:4,before:.7,after:.75,target}}),{pose:null,face:withPhoto()})
+  const seen=[]
+  d.mouthState=async(c,state,target,cam)=>{order.push('mouthState');seen.push({lip:state.look.lipCorners,target,cam});return pick}
+  d.mouthRecheck=async(c,state,target,cam,chosen,baseline)=>{order.push('recheck');seen.push({width:state.head.values.mouthWidth,chosen:chosen.name,baseline});return recheck}
+  return {d,order,seen}
+}
+
+test('mouth state runs after the appearance step and before the width step, and commits the chosen state',async()=>{
+  const {ctx,log}=editor()
+  ctx.s.head.expression={frown:.3};ctx.s.head.rawExpression={jawFwd:.2}
+  const {d,order,seen}=stateDeps()
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.deepEqual(order,['face','appearance','mouthState','mouth','recheck'])
+  assert.equal(seen[0].lip,.7)
+  assert.deepEqual(seen[0].cam,camera)
+  assert.ok(seen[0].target?.teeth?.length===12,'target is the photo pixels\' mouth appearance')
+  // The re-check runs on the new width, against the expression the blendshapes
+  // gave (the expression step replaced the editor's and cleared raw overrides).
+  assert.deepEqual(seen[1],{width:16,chosen:'bite',baseline:{expression:{smile:.9},raw:{}}})
+  assert.deepEqual(ctx.s.head.expression,{smile:.9,upperLip:.5})
+  assert.deepEqual(ctx.s.head.rawExpression,{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1})
+  assert.equal(log.edits,1)
+  assert.match(log.toasts[0],/ · Mouth · bite · Mouth width \+12 · /)
+})
+
+test('mouth state: the detected expression comes back when the re-check at the new width prefers it',async()=>{
+  const {ctx,log}=editor()
+  ctx.s.head.expression={frown:.3};ctx.s.head.rawExpression={jawFwd:.2}
+  const {d}=stateDeps({recheck:{keep:false,chosen:.3,baseline:.2}})
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.deepEqual(ctx.s.head.expression,{smile:.9})
+  assert.deepEqual(ctx.s.head.rawExpression,{})
+  assert.match(log.toasts[0],/Mouth state kept as detected \(width changed\)/)
+})
+
+test('mouth state: kept as detected, or not probed without a photo or a registration',async()=>{
+  for(const variant of ['baseline','nophoto','noplacement']){
+    const {ctx,log}=editor()
+    ctx.s.head.expression={frown:.3};ctx.s.head.rawExpression={jawFwd:.2}
+    const {d,order}=stateDeps({pick:{kept:'baseline',before:.2,tried:[]}})
+    if(variant==='nophoto')d.detect=async()=>({pose:null,face:smiling()})
+    if(variant==='noplacement'){const compute=d.compute;d.compute=async(...a)=>{const r=await compute(...a);return {...r,outcome:{...r.outcome,placements:[]}}}}
+    await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    assert.deepEqual(ctx.s.head.expression,{smile:.9},variant)
+    assert.deepEqual(ctx.s.head.rawExpression,{},variant)
+    assert.equal(order.includes('recheck'),false,variant)
+    assert.equal(order.includes('mouthState'),variant==='baseline',variant)
+    assert.doesNotMatch(log.toasts[0],/Mouth · /,variant)
+  }
+})
