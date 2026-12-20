@@ -110,6 +110,9 @@ MUTANTS = [
     ('../sample.js', "  if(!(measure.faceY>0))return 'no face luminance'", "  if(measure.faceY<0)return 'no face luminance'", 'test_blank_reason'),
     ('../sample.js', "noise:{shot,read:.002,luma:.55}}}}", "noise:{shot}}}}", 'test_pair_lighting_draw'),
     ('../sample.js', 'return {realismSeed,handSeed:seed,look,', 'return {realismSeed,handSeed:seed+1,look,', 'test_pair_lighting_draw'),
+    ('run_recovery.py', "**({'stage2': Path(a.stage2)} if getattr(a, 'stage2', None) else {}),", "", 'test_ckpts_of_overrides'),
+    ('recovery_specs.py', "'judged_d': dict(seed=17, n_identities=12, first_seed=3_400_001, realism_base=3_860_001",
+     "'judged_d': dict(seed=17, n_identities=12, first_seed=3_400_001, realism_base=3_850_001", 'test_p3d_sets'),
 ]
 
 
