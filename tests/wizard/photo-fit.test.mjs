@@ -23,7 +23,7 @@ const mocks={
     return {state:{...state,head:{shape:2}},info:{mode:'face',changed:1},
       placements:views.map(view=>[view.key,{x:999}])}
   }`,
-  'fit-iris':'export const fitIris=async()=>null',
+  'fit-iris':'export const fitIris=async()=>null,fitSmileScale=async()=>null',
   'iris-height':'export const neutralEyes=()=>true,irisPositions=()=>({height:1})'
 }
 const bundle=await build({
