@@ -20,9 +20,10 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fitter import SLIDERS, Reader, fit, decode, TRAVEL  # noqa: E402
+from fitter import SLIDERS, MAX_ITERS, Reader, fit, decode, TRAVEL  # noqa: E402
 from client import RenderServer  # noqa: E402
-from run_recovery import CANONICAL_LIGHT, CANONICAL_REALISM  # noqa: E402
+from run_recovery import CANONICAL_LIGHT, CANONICAL_REALISM, renders_for, group_mean, fitted_camera, check_rendered  # noqa: E402
+from camera import fit_camera, camera_mask  # noqa: E402
 
 CAMERA = {'distance': 1.0, 'focal': 50, 'yaw': 0, 'pitch': 0, 'roll': 0, 'aimX': 0, 'aimY': 0, 'fill': .7,
           'jitterX': 0, 'jitterY': 0}
@@ -51,6 +52,11 @@ def main():
     ap.add_argument('--img', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--gpu', default='vulkan')
+    ap.add_argument('--mode', default='canonical', choices=('canonical', 'avg4'))
+    ap.add_argument('--camera', default='assumed', choices=('assumed', 'fitted'),
+                    help='assumed: P3 (1.0 m frontal + the product head turn); fitted: P3b camera from the dense points')
+    ap.add_argument('--travel', type=float, default=TRAVEL)
+    ap.add_argument('--iters', type=int, default=MAX_ITERS)
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -81,30 +87,48 @@ def main():
                 print(key, 'skipped', prod['skipped'], flush=True)
                 continue
             base = prod['sliders']
-            expr, angles = prod.get('expression') or {}, {'head': prod.get('angles', {}).get('head', [0, 0, 0])}
+            expr = prod.get('expression') or {}
             x0 = np.array([base.get(k, 0) for k in SLIDERS], float)
+            row = {'override': {'expression': expr, 'camera': CAMERA, 'look': LOOK, 'realismSeed': CANONICAL_REALISM},
+                   'tag': {'identity_sliders': {k: v for k, v in base.items() if k not in SLIDERS}}}
+            if a.camera == 'fitted':
+                # The head turn moves to the camera: head angles stay at rest, the orbit camera is fitted.
+                angles = {}
+                w = rs.call('world', override={**renders_for(row, x0, 'canonical')[0][0], 'angles': angles})
+                m = camera_mask(V, vp_p)
+                cam, ccost = fit_camera(np.array(w['points'])[m], w['pivot'], xy_p[m])
+                row['override']['camera'] = fitted_camera(None, cam)
+                rec['fitted_camera'] = {'yaw': cam[0], 'pitch': cam[1], 'distance': cam[2], 'cost': ccost, 'points': int(m.sum())}
+            else:
+                angles = {'head': prod.get('angles', {}).get('head', [0, 0, 0])}
 
-            def override(x):
-                return {'sliders': {**base, **{k: int(v) for k, v in zip(SLIDERS, x)}}, 'expression': expr,
-                        'camera': CAMERA, 'look': LOOK, 'realismSeed': CANONICAL_REALISM, 'angles': angles}
+            def overrides(x):
+                return [({**o, 'angles': angles}, aug, ns) for o, aug, ns in renders_for(row, x, a.mode)]
             cache = {}
 
-            def scene(x):
-                v = rs.views(override(x))
+            def scene(o, aug=False, ns=None):
+                v = rs.views(o, augment=aug, noise_seed=ns)
+                for k in ('normal', 'nose', 'chin'):
+                    check_rendered(v[k]['jpeg'], k)
                 return {k: (v[k]['jpeg'], v[k]['camera']) for k in ('normal', 'nose', 'chin')} | {'normal_labels': v['normal']['labels']}
 
             def evaluate(xs):
                 todo = [tuple(int(v) for v in x) for x in xs]
                 new = [x for x in dict.fromkeys(todo) if x not in cache]
                 if new:
-                    sc = [scene(x) for x in new]
-                    for x, r in zip(new, R.read(sc)[1]):
+                    plans = [overrides(x) for x in new]
+                    sc = [scene(*p) for pl in plans for p in pl]
+                    for x, r in zip(new, group_mean(R.read(sc)[1], [len(pl) for pl in plans])):
                         cache[x] = r
                 return [cache[x] for x in todo]
+
+            def override(x):
+                return overrides(x)[0][0]
             rs.call('guard', id=key, sliders=override(x0)['sliders'], expression=expr, angles=angles)
             valid = lambda x: rs.call('check', id=key, sliders=override(x)['sliders'])['ok']
-            x, log = fit(evaluate, valid, read_p, x0)
-            sc = scene(x)
+            x, log = fit(evaluate, valid, read_p, x0, max_iters=a.iters, travel=a.travel)
+            # The final render shown and read for sigma/visibility: the clean canonical-light render of x.
+            sc = scene({**renders_for(row, x, 'canonical')[0][0], 'angles': angles})
             xy_r, read_r, sig_r, vp_r = (z[0] for z in R.read([sc], full=True))
             truth_r = __import__('fitter').truth_reading([sc], R.P)[0]
             nimg = decode(sc['normal'][0])
@@ -114,7 +138,9 @@ def main():
                     'render_truth_measures': truth_r.tolist(), 'residual': (read_p - read_r).tolist(),
                     'start_residual': log['start_cost'], 'final_residual': log['final_cost'], 'stop': log['stop'],
                     'evaluations': log['evaluations'],
-                    'at_bound': [bool(abs(v) >= 100 or abs(v - s) >= TRAVEL) for v, s in zip(x, x0)],
+                    'final_reading_mode': a.mode, 'final_mode_reading': evaluate([x])[0].tolist(),
+                    'at_bound': [bool(abs(v) >= 100) for v in x], 'at_travel': [bool(abs(v - s) >= a.travel) for v, s in zip(x, x0)],
+                    'mode': a.mode, 'camera': a.camera, 'travel': a.travel, 'iters': a.iters,
                     'photo': {'median_sigma_net_px': float(np.median(sig_p) * M[0, 0]),
                               'hidden_share': float((vp_p.argmax(-1) == 0).mean())},
                     'render': {'median_sigma_net_px': float(np.median(sig_r) * Mr[0, 0]),
