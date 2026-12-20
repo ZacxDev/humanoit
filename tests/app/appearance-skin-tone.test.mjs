@@ -312,3 +312,25 @@ test('a pin found after the best pass rescores that pass: the returned error is 
   assert.equal(+best.scale.skin.toFixed(5),.93939)
   assert.equal(+best.error.toFixed(5),1.38384)
 })
+
+// Under-eye redness. CIELAB a* of the zone colours, from a separate scratch
+// conversion (numpy, not src/math/cielab.js): photo under [150,104,84] 15.88947,
+// render under [176,124,112] 18.63196, [132,110,84] 4.66866, [230,90,90] 54.31954.
+test('under-eye redness closes on the under-eye zone a*: a redder render lowers it, a less red one raises it',()=>{
+  assert.equal(tone.EYE_RED_PER_A,11)
+  // 11 x (15.88947 - 18.63196) = -30.17; a look without the field starts at 0.
+  assert.equal(refineSkin(look,goal,render(),1).skinEyeRed,-30)
+  // Later passes step at .55: -16.59 -> -17; from -20 at full gain: -50.17 -> -50.
+  assert.equal(refineSkin(look,goal,render(),.55).skinEyeRed,-17)
+  assert.equal(refineSkin({...look,skinEyeRed:-20},goal,render(),1).skinEyeRed,-50)
+  // A render less red than the photo: 11 x .55 x 11.22081 = 67.88 -> 68.
+  assert.equal(refineSkin(look,goal,render({under:[132,110,84]}),.55).skinEyeRed,68)
+  // Matched: the value is kept, not reset.
+  assert.equal(refineSkin({...look,skinEyeRed:37},goal,render({under:goal.under}),1).skinEyeRed,37)
+})
+
+test('under-eye redness stays within -100..100',()=>{
+  // 11 x 11.22081 = +123.4 and 11 x (15.88947 - 54.31954) = -422.7.
+  assert.equal(refineSkin(look,goal,render({under:[132,110,84]}),1).skinEyeRed,100)
+  assert.equal(refineSkin(look,goal,render({under:[230,90,90]}),1).skinEyeRed,-100)
+})

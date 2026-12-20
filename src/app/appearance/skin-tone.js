@@ -160,11 +160,21 @@ export function skinLoss(goal,m,keepLips,scale={skin:1}){
   return error/total
 }
 
+// Under-eye redness (skinEyeRed, -100..100) closes on the CIELAB a* of the
+// under-eye zone, photo against render. The base tone and the cheek flush
+// carry their redness onto the skin below the eyes and along the lower lid,
+// which in most photos is less red than the cheek: on 30 of 33 eval rows the
+// render's lid rim was redder than the photo's (median +6.3 a*), and neither
+// skinEye nor skinFlush moves it by more than ~2. EYE_RED_PER_A is the control
+// step per a* unit: 1 / the median slope (.091 a* per unit) measured on the
+// 10 derivation rows of the match eval (numbers in the commit).
+export const EYE_RED_PER_A=11
 export function refineSkin(look,goal,m,gain,scale,cover=true){
   const set=(v,delta)=>Math.round(clamp(v+gain*delta,0,100))
   return {...look,skin:adjusted(look.skin,...tonePair(goal,m),.96*gain,scale?.skin),
     skinFlush:set(look.skinFlush,((m.cheek[1]-m.cheek[0])-(goal.cheek[1]-goal.cheek[0]))*1.35),
     skinEye:set(look.skinEye,((m.under[1]-m.cheek[1])-(goal.under[1]-goal.cheek[1]))*2),
+    skinEyeRed:Math.round(clamp((look.skinEyeRed??0)+gain*EYE_RED_PER_A*(toLab(goal.under)[1]-toLab(m.under)[1]),-100,100)),
     ...(look.lipMap?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain),
       ...(cover&&lipPinnedLow(look.lipColor,goal.lip,m.lip)?{lipTint:LIP_FULL_COVER}:{})})}
 }

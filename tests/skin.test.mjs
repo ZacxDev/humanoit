@@ -10,7 +10,8 @@ import {join} from 'node:path'
 import {skinControls,skinDefaults,readSkin,applyFinish,tones} from '../src/skin/parameters.js'
 import {spectralGain} from '../src/skin/spectrum.js'
 import {diffusionMap} from '../src/skin/diffusion.js'
-import {skinMaterial} from '../src/skin/material.js'
+import {skinMaterial,skinGLSL} from '../src/skin/material.js'
+import {skinValues,readSkinFile} from '../src/skin/file.js'
 import {complexionUniforms} from '../src/portrait/complexion.js'
 import {project} from '../src/app/models.js'
 import {bundle,readProject} from '../src/app/storage.js'
@@ -108,4 +109,26 @@ test('Natural uses reproducible pore relief without any source textures',()=>{
     const asset='public/studio/micro-normal.bin'
     assert.ok(readFileSync(join(cwd,asset)).equals(readFileSync(new URL('../'+asset,import.meta.url))))
   }finally{rmSync(cwd,{recursive:true,force:true})}
+})
+
+// Under-eye redness (skinEyeRed) is new: every saved look, skin file and face
+// recipe made before it has no such field and must render as before.
+test('under-eye redness: a look without it reads 0 and sets a zero shader term; old skin files still import',()=>{
+  assert.equal(readSkin({}).skinEyeRed,0)
+  assert.equal(readSkin({skinEyeRed:-50}).skinEyeRed,-50)
+  const a=complexionUniforms(),b=skinMaterial(a)
+  b.update({skin:'#c8a08c'})
+  assert.equal(b.uniforms.skinSpecks.value.w,0)
+  b.update({skin:'#c8a08c',skinEyeRed:-50})
+  assert.equal(b.uniforms.skinSpecks.value.w,-.5)
+  b.dispose();a.dispose()
+  // The term multiplies the skin by exp(patch x skinSpecks.w x K): 1 at 0.
+  assert.ok(skinGLSL.includes('varied*=exp(eyes*skinSpecks.w*vec3(.3,-.09,0.));'))
+  const file=look=>({format:'humanoit-skin-1',skin:skinValues(look)})
+  const old=file({skin:'#c8a08c',skinEye:40})
+  delete old.skin.skinEyeRed
+  assert.equal(readSkinFile(old).skinEyeRed,0)
+  assert.equal(readSkinFile(file({skin:'#c8a08c',skinEyeRed:-50})).skinEyeRed,-50)
+  const bad=file({skin:'#c8a08c'});bad.skin.skinEyeRed='red'
+  assert.throws(()=>readSkinFile(bad),/Invalid skin file/)
 })

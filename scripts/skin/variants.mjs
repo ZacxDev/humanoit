@@ -60,7 +60,7 @@ try{
    const view=cameraTools(v,document.querySelector('#view'))
    for(const c of controls){
       if(c.id==='skinJoint'||c.id==='skinBodySpots')view.focus('full','front',false)
-      else if(['skinEye','skinSpots'].includes(c.id))view.focus('head','front',false)
+      else if(['skinEye','skinEyeRed','skinSpots'].includes(c.id))view.focus('head','front',false)
       const common={...v.look,skinFreckles:80,skinOil:55,skinSweat:24}
       const a=sample({...common,[c.id]:c.min}),b=sample({...common,[c.id]:c.max})
       let count=0

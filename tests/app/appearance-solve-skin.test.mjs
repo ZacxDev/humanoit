@@ -57,7 +57,11 @@ test('the loop starts from the seed skin, and a fit that beats the unmatched ren
   // first to reach the lowest error.
   assert.equal(r.info.changed,1)
   assert.notEqual(r.state,state)
-  assert.deepEqual(r.state,{look:{...estimate,skin:'#b78771',skinFlush:43,skinEye:49},other:'kept'})
+  // Under-eye redness by hand (CIELAB a* from a separate scratch conversion):
+  // photo under 12.51147; pass 1 render under .75 x #b28872 = [134,102,86],
+  // a* 10.48551 -> 11 x 2.02596 = 22.3 -> 22; pass 2 .75 x #b68771 =
+  // [137,101,85], a* 12.22192 -> 22 + 11 x .28955 = 25.2 -> 25.
+  assert.deepEqual(r.state,{look:{...estimate,skin:'#b78771',skinFlush:43,skinEye:49,skinEyeRed:25},other:'kept'})
   // Unmatched render by hand: weighted |photo - render| over lit 3, cheek 3,
   // chin 1.8, jaw 1, under 1, bridge .5 = 1655.8 / 30.9.
   assert.equal(r.info.start,1655.8/30.9)

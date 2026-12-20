@@ -32,6 +32,7 @@ const groups={
     ['skinFlush','Cheeks & nose',32,'Local flush on the face and ears.'],
     ['skinJoint','Joint redness',35,'Warmth at knees and ankles.'],
     ['skinEye','Under eyes',24,'Cooler, darker skin below the eyes.'],
+    ['skinEyeRed','Under-eye redness',0,'Redder or less red skin along the lower lids and below the eyes, at the same lightness.',-100],
     ['skinMottle','Mottling',36,'Broad, uneven color and fine perfusion.'],
     ['skinSun','Sun exposure',0,'Extra pigment around the forehead, cheekbones and shoulders.']
   ],
