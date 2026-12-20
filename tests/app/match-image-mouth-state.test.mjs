@@ -38,6 +38,19 @@ test('appearance: a closed mouth shows no teeth and no cavity rows',()=>{
   const a=mouthAppearance(pixels,points)
   assert.deepEqual(rows(a.teeth),[0,0,0,0,0,0,0,0,0,0,0,0])
   assert.deepEqual(rows(a.cavity),[0,0,0,0,0,0,0,0,0,0,0,0])
+  // The contour is a polygon through 20 points: skin between it and the
+  // curved lip edge must not be sampled (it is lighter and paler than the lips).
+  assert.equal(Math.max(...a.teeth),0)
+})
+
+test('appearance: each lip is read against its own colour, and a saturated highlight is not teeth',()=>{
+  // A darker upper lip (L ~10 below the lower) over a closed seam at y 100.
+  const dark=scene([[80,100,[140,58,70]],[100,124,[196,100,110]]],{inner:[100,100]})
+  assert.deepEqual(rows(mouthAppearance(dark.pixels,dark.points).cavity),[0,0,0,0,0,0,0,0,0,0,0,0])
+  // A light but saturated band on the lower lip (gloss over red lips), 20 L
+  // above the lip and as chromatic (C 39 vs 41): at most a trace of teeth.
+  const gloss=scene([[102,108,[236,140,150]]],{inner:[100,100]})
+  assert.ok(Math.max(...mouthAppearance(gloss.pixels,gloss.points).teeth)<.15)
 })
 
 test('appearance: one row of upper teeth differs from two rows by where the teeth are',()=>{
