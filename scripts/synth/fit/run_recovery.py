@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fitter import SLIDERS, MAX_ITERS, TRAVEL, Reader, fit, truth_reading  # noqa: E402
 from client import RenderServer  # noqa: E402
 from camera import fit_camera, camera_mask  # noqa: E402
+import estimator as EST  # noqa: E402
 
 CANONICAL_REALISM = 3_900_014
 CANONICAL_LIGHT = {'light': 'softbox', 'lightAngle': 0, 'keyElevation': 25, 'exposure': 1.0}
@@ -51,9 +52,19 @@ def candidate(t, x, camera=None):
             'look': {**o['look'], **CANONICAL_LIGHT}, 'realismSeed': CANONICAL_REALISM}
 
 
-def renders_for(t, x, mode, camera=None):
-    """(override, augment, noise seed) of each render whose reading is averaged for one candidate."""
+def est_override(base, entry, deg):
+    """A candidate override under one bank lighting entry and one degradation (estimator.degradation dict)."""
+    return {**base, 'look': {**base['look'], **entry['look']}, 'realismSeed': entry['realismSeed'], 'realism': deg}
+
+
+def renders_for(t, x, mode, camera=None, est=None):
+    """(override, augment, noise seed) of each render whose reading is averaged for one candidate.
+    est (P3c modes est1 / est3 / estmid): the target's estimate {'top': [bank indices], 'deg': [blur, jpeg, shot]}."""
     base = candidate(t, x, camera)
+    if mode in ('est1', 'est3', 'estmid'):
+        B = EST.bank()
+        deg = EST.degradation(**EST.MID) if mode == 'estmid' else EST.degradation(*est['deg'])
+        return [(est_override(base, B[i], deg), True, EST.EST_NOISE) for i in est['top'][:3 if mode == 'est3' else 1]]
     if mode == 'canonical':
         return [(base, False, None)]
     if mode == 'avg4':
@@ -85,6 +96,74 @@ def group_mean(reading, sizes):
     if k != len(reading):
         raise ValueError(f'{len(reading)} readings for groups totalling {k}')
     return out
+
+
+def estimate_from(R, target_jpeg, pts_t, vp_t, render, base):
+    """P3c estimator (estimator.py) for one target image. R: Reader; pts_t/vp_t: the network's points/visibility on it;
+    render(override, augment, noise_seed) -> (jpeg, labels) of a normal-view candidate; base: the candidate override
+    (start nose, its camera). Returns the bank ranking, the chosen degradation and the scores."""
+    from data import sample_matrix, grid_theta, warp_batch
+    import torch
+    from fitter import decode
+
+    def crop_of(jpeg):
+        img = decode(jpeg)
+        H, W = img.shape[-2:]
+        M = sample_matrix(W, H, R.size1)
+        x = warp_batch(img[None].float() / 255, torch.from_numpy(grid_theta(M, W, H, R.size1))[None], R.size1)[0]
+        return img.float().numpy() / 255, x.numpy(), M
+
+    def to_crop(M, p):
+        return (M @ np.concatenate([p.T, np.ones((1, len(p)))]))[:2].T
+
+    img_t, crop_t, M_t = crop_of(target_jpeg)
+    mask = EST.skin_mask(R.V['region'], np.asarray(vp_t).argmax(-1))
+    col_t = EST.sample_colors(crop_t, to_crop(M_t, pts_t[mask]))
+    feat_t = EST.features(img_t, crop_t, to_crop(M_t, pts_t[mask]), pts_t[mask])
+    B = EST.bank()
+    scores = []
+    mid = EST.degradation(**EST.MID)
+    for entry in B:
+        jpg, labels = render(est_override(base, entry, mid), True, EST.EST_NOISE)
+        _, crop_c, M_c = crop_of(jpg)
+        lab = np.array([l[:2] for l in labels], float)
+        scores.append(EST.color_distance(col_t, EST.sample_colors(crop_c, to_crop(M_c, lab[mask]))))
+    order = EST.rank(scores)
+    deg_scores = []
+    for b, j, sh in EST.grid():
+        jpg, labels = render(est_override(base, B[order[0]], EST.degradation(b, j, sh)), True, EST.EST_NOISE)
+        img_c, crop_c, M_c = crop_of(jpg)
+        lab = np.array([l[:2] for l in labels], float)
+        deg_scores.append(EST.feature_distance(feat_t, EST.features(img_c, crop_c, to_crop(M_c, lab[mask]), lab[mask])))
+    best = EST.grid()[EST.rank(deg_scores)[0]]
+    jpg, labels = render({**base}, False, None)  # canonical lighting, for the report
+    _, crop_c, M_c = crop_of(jpg)
+    lab = np.array([l[:2] for l in labels], float)
+    canon = EST.color_distance(col_t, EST.sample_colors(crop_c, to_crop(M_c, lab[mask])))
+    return {'top': order[:3], 'scores': [scores[i] for i in order[:3]], 'deg': list(best), 'deg_score': min(deg_scores),
+            'canonical_deltaE': canon, 'points': int(mask.sum()), 'feat_target': feat_t.tolist()}
+
+
+def oracle_delta_e(H, t, x0):
+    """Skin Delta E between the target and the start-state candidate rendered with the target's own realism."""
+    from data import sample_matrix, grid_theta, warp_batch
+    import torch
+    from fitter import decode
+    R = H.get_reader()
+    pts_t, vp_t = H.target_points(t)
+    mask = EST.skin_mask(R.V['region'], np.asarray(vp_t).argmax(-1))
+
+    def colors(jpeg, p):
+        img = decode(jpeg)
+        h, w = img.shape[-2:]
+        M = sample_matrix(w, h, R.size1)
+        x = warp_batch(img[None].float() / 255, torch.from_numpy(grid_theta(M, w, h, R.size1))[None], R.size1)[0].numpy()
+        return EST.sample_colors(x, (M @ np.concatenate([p.T, np.ones((1, len(p)))]))[:2].T)
+    tj = (Path(H.a.renders) / 'normal' / 'img' / f"{t['seed']}.jpg").read_bytes()
+    (o, aug, ns), = renders_for(t, x0, 'oracle')
+    jpg, labels = H.render_normal(o, aug, ns)
+    lab = np.array([l[:2] for l in labels], float)
+    return {'oracle_deltaE': EST.color_distance(colors(tj, pts_t[mask]), colors(jpg, lab[mask]))}
 
 
 def fitted_camera(t, cam):
@@ -134,12 +213,49 @@ class Harness:
             check_rendered(v[k]['jpeg'], k)
         return {k: (v[k]['jpeg'], v[k]['camera']) for k in ('normal', 'nose', 'chin')} | {'normal_labels': v['normal']['labels']}
 
+    def target_points(self, t):
+        """The network's points and visibility on the target (cached per seed)."""
+        self._tp = getattr(self, '_tp', {})
+        if t['seed'] not in self._tp:
+            pts, _, _, vp = self.get_reader().read([self.target_scene(t)], full=True)
+            self._tp[t['seed']] = (pts[0], vp[0])
+        return self._tp[t['seed']]
+
+    def estimate(self, t, camera=None):
+        """P3c estimate of the target's lighting and degradation (cached in <out>/estimates.json)."""
+        path = Path(self.a.out) / 'estimates.json'
+        self.ests = getattr(self, 'ests', None) or (json.loads(path.read_text()) if path.exists() else {})
+        key = str(t['seed'])
+        if key in self.ests:
+            return self.ests[key]
+        from data import sample_matrix
+        R = self.get_reader()
+        pts_t, vp_t = self.target_points(t)
+        jpg = (Path(self.a.renders) / 'normal' / 'img' / f"{t['seed']}.jpg").read_bytes()
+        rec = estimate_from(R, jpg, pts_t, vp_t, lambda o, aug, ns: self.render_normal(o, aug, ns),
+                            candidate(t, [t['tag']['start'][k] for k in SLIDERS], camera and camera(t)))
+        truth = self.views['normal'][t['seed']]
+        rec['truth_realism'] = {'blur': truth['realism']['camera']['blur'], 'jpeg': truth['realism']['camera']['jpeg'],
+                        'shot': truth['realism']['camera']['noise']['shot'], 'ev': truth['realism']['ev'],
+                        'mode': truth['realism']['light']['mode'], 'mood': truth['spec']['look']['light']}
+        self.ests[key] = rec
+        path.write_text(json.dumps(self.ests))
+        return rec
+
+    def render_normal(self, override, augment, noise_seed):
+        v = self.server().call('views', override=override, kinds=['normal'], augment=augment, noiseSeed=noise_seed)['normal']
+        self.renders += 1
+        jpeg = base64.b64decode(v['image'])
+        check_rendered(jpeg, 'normal')
+        return jpeg, v['labels']
+
     def camera_of(self, t):
         """The target's camera fitted from the network's points (cached in <out>/cameras.json)."""
         key = str(t['seed'])
         if key not in self.cams:
             R = self.get_reader()
-            pts, _, _, vp = R.read([self.target_scene(t)], full=True)
+            pts, vp = self.target_points(t)
+            pts, vp = pts[None], vp[None]
             x0 = [t['tag']['start'][k] for k in SLIDERS]
             w = self.server().call('world', override=candidate(t, x0))
             m = camera_mask(R.V, vp[0])
@@ -150,7 +266,7 @@ class Harness:
             self.cams_path.write_text(json.dumps(self.cams))
         return fitted_camera(t, self.cams[key]['fitted'])
 
-    def evaluator(self, rows, truth=False, camera=None, mode='canonical'):
+    def evaluator(self, rows, truth=False, camera=None, mode='canonical', est=None):
         """evaluate(xs) for a fit over target rows (one row = single photo; several = multi-photo, stacked)."""
         cache = {}
 
@@ -158,7 +274,7 @@ class Harness:
             todo = [tuple(int(v) for v in x) for x in xs]
             new = [x for x in dict.fromkeys(todo) if x not in cache]
             if new:
-                plan = [(x, i, renders_for(t, x, mode, camera and camera(t))) for x in new for i, t in enumerate(rows)]
+                plan = [(x, i, renders_for(t, x, mode, camera and camera(t), est and est(t))) for x in new for i, t in enumerate(rows)]
                 scenes = [self.render_scene(o, aug, ns) for _, _, rr in plan for o, aug, ns in rr]
                 reading = truth_reading(scenes, self.P()) if truth else self.read(scenes)
                 means = group_mean(reading, [len(rr) for _, _, rr in plan])
@@ -204,7 +320,7 @@ def main():
     ap.add_argument('--renders', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--what', required=True)
-    ap.add_argument('--mode', default='canonical', choices=('canonical', 'avg4', 'oracle'))
+    ap.add_argument('--mode', default='canonical', choices=('canonical', 'avg4', 'oracle', 'est1', 'est3', 'estmid'))
     ap.add_argument('--camera', default='true', choices=('true', 'fitted'))
     ap.add_argument('--travel', type=float, default=TRAVEL)
     ap.add_argument('--iters', type=int, default=MAX_ITERS)
@@ -215,7 +331,7 @@ def main():
     a = ap.parse_args()
     if a.mode == 'oracle' and a.server_split != 'heldout':
         raise SystemExit('oracle mode needs --server-split heldout (the targets use held-out HDRIs)')
-    if a.mode != 'oracle' and a.server_split != 'train':
+    if a.mode != 'oracle' and a.server_split != 'train' and a.what != 'oracle_de':
         raise SystemExit('canonical/avg4 candidates use the train split')
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -228,7 +344,7 @@ def main():
             path = out / f'{what}.jsonl'
             done = {json.loads(l)['key'] for l in open(path)} if path.exists() else set()
             neutral = [t for t in targets if t['tag']['expression'] == 'neutral']
-            if what in ('single', 'positive', 'baseline', 'cameras'):
+            if what in ('single', 'positive', 'baseline', 'cameras', 'estimates', 'oracle_de'):
                 jobs = [(str(t['seed']), [t]) for t in targets]
             elif what in ('negative', 'camera'):
                 jobs = [(str(t['seed']), [t]) for t in neutral]
@@ -252,6 +368,15 @@ def main():
                     H.camera_of(rows[0])
                     rec |= H.cams[key]
                     rec['x_hat'] = x0.tolist()
+                elif what == 'oracle_de':
+                    # Report: skin Delta E of the start-state candidate under the target's TRUE realism (held-out split).
+                    if a.server_split != 'heldout':
+                        raise SystemExit('oracle_de needs --server-split heldout')
+                    rec |= oracle_delta_e(H, rows[0], x0)
+                    rec['x_hat'] = x0.tolist()
+                elif what == 'estimates':
+                    rec |= H.estimate(rows[0], camfn)
+                    rec['x_hat'] = x0.tolist()
                 elif what == 'baseline':
                     t = rows[0]
                     jpeg = base64.b64encode((Path(a.renders) / 'photo' / 'img' / f"{t['seed']}.jpg").read_bytes()).decode()
@@ -269,7 +394,8 @@ def main():
                         cam = lambda t: {**t['override']['camera'], 'distance': t['override']['camera']['distance'] * 1.15,
                                          'yaw': t['override']['camera']['yaw'] + 3}
                     mode = 'canonical' if truth else a.mode
-                    evaluate = H.evaluator(rows, truth=truth, camera=cam if not truth else None, mode=mode)
+                    estfn = (lambda t: H.estimate(t, camfn)) if mode.startswith('est') else None
+                    evaluate = H.evaluator(rows, truth=truth, camera=cam if not truth else None, mode=mode, est=estfn)
                     if what == 'negative':
                         target = np.concatenate(evaluate([x0]))
                     else:

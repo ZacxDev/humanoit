@@ -47,7 +47,10 @@ SETS = {'p3': dict(seed=11, n_identities=12, first_seed=FIRST_SEED, realism_base
         'tuning': dict(seed=12, n_identities=4, first_seed=3_100_001, realism_base=3_600_001, offset=40),
         'travel': dict(seed=12, n_identities=4, first_seed=3_100_101, realism_base=3_600_101, offset=70,
                        expressions=('neutral',)),
-        'judged': dict(seed=13, n_identities=12, first_seed=3_200_001, realism_base=3_700_001, offset=40)}
+        'judged': dict(seed=13, n_identities=12, first_seed=3_200_001, realism_base=3_700_001, offset=40),
+        # P3c (p2-criteria.md "P3c plan" 2)
+        'tuning_c': dict(seed=14, n_identities=4, first_seed=3_250_001, realism_base=3_750_001, offset=40),
+        'judged_c': dict(seed=15, n_identities=12, first_seed=3_300_001, realism_base=3_800_001, offset=40)}
 
 
 def build(params, seed=11, n_identities=N_IDENTITIES, first_seed=FIRST_SEED, realism_base=REALISM_BASE,

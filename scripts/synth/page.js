@@ -195,7 +195,13 @@ function prepare(seed,override,pair){
     spec.expression=pairExpression(seed,pair,spec.expression,allExpressionPresets.smile.values)
     spec.pair=pair
   }
-  const realism=sampleRealism(override?.realismSeed??seed,{envs:S.envs.length,gestures:S.gestures?.gestures.length??0})
+  let realism=sampleRealism(override?.realismSeed??seed,{envs:S.envs.length,gestures:S.gestures?.gestures.length??0})
+  // override.realism (P3c estimator): explicit lighting/degradation values merged onto the drawn ones.
+  if(override?.realism){
+    const o=override.realism
+    realism={...realism,...o,env:{...realism.env,...o.env},light:{...realism.light,...o.light},
+      camera:{...realism.camera,...o.camera,noise:{...realism.camera.noise,...o.camera?.noise}}}
+  }
   const head={...applySliders(S.neutral,S.params,spec.sliders),expression:spec.expression}
   const look=lookFor(spec,realism)
   const hand=realism.hand?S.gestures.gestures[realism.hand.gesture]:null

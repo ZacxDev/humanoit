@@ -12,6 +12,8 @@ from recovery_specs import start_of, build  # noqa: E402
 from run_recovery import candidate, CANONICAL_REALISM, renders_for, fitted_camera, group_mean, check_rendered  # noqa: E402
 import camera as C  # noqa: E402
 from recovery_specs import SETS  # noqa: E402
+import estimator as EST  # noqa: E402
+from run_recovery import est_override  # noqa: E402
 
 
 def approx(expected, abs=1e-9):
@@ -321,6 +323,89 @@ def test_p3b_sets():
     assert all(abs(r['tag']['start'][k] - r['tag']['truth'][k]) == 70 for r in trav for k in F.SLIDERS)
     assert [r['tag']['truth'] for r in trav] == [r['tag']['truth'] for r in tun if r['tag']['expression'] == 'neutral']
     assert (len(jud), jud[0]['seed'], jud[-1]['seed'], jud[-1]['override']['realismSeed']) == (72, 3200001, 3200072, 3700072)
+
+
+# ---- P3c estimator ---------------------------------------------------------------------------------------------------
+
+def test_bank_and_grid_shape():
+    b = EST.bank()
+    assert [e['realismSeed'] for e in b] == list(range(3950001, 3950049))
+    assert all(e['look']['light'] in ('nocturne', 'daylight', 'sand', 'graphite', 'softbox') for e in b)
+    assert all(-70 <= e['look']['lightAngle'] <= 70 and -5 <= e['look']['keyElevation'] <= 60 for e in b)
+    assert EST.bank() == b  # deterministic
+    g = EST.grid()
+    assert len(g) == 18 and g[0] == (0.0, 55, 3e-4) and g[-1] == (1.0, 92, 2e-3)
+
+
+def test_degradation_override_literal():
+    assert EST.degradation(0.5, 75, 1e-3) == {'camera': {'blur': 0.5, 'jpeg': 75, 'vignette': 0.0, 'saturation': 1.0,
+                                                         'noise': {'shot': 0.001, 'read': 0.002, 'luma': 0.55}}}
+
+
+def test_skin_mask_excludes_nose_and_hidden():
+    regions = ['nose', 'cheek_L', 'jaw', 'mouth', 'forhead_R', 'chin']
+    assert EST.skin_mask(regions).tolist() == [False, True, True, False, True, True]
+    assert EST.skin_mask(regions, [2, 2, 1, 2, 0, 2]).tolist() == [False, True, False, False, False, True]
+
+
+def test_srgb_to_lab_reference_values():
+    lab = EST.srgb_to_lab([[1, 1, 1], [0, 0, 0], [1, 0, 0], [0.5, 0.5, 0.5]])
+    assert lab.tolist() == approx([[100, 0, 0], [0, 0, 0], [53.24, 80.09, 67.20], [53.39, 0, 0]], abs=0.02)
+
+
+def test_sample_colors_window_mean():
+    crop = np.zeros((3, 8, 8))
+    crop[0, 2:5, 2:5] = 0.9  # a 3x3 red block centred at (3, 3)
+    crop[1, 3, 3] = 0.9
+    got = EST.sample_colors(crop, [[3, 3], [0, 0]])
+    # (0,0) clamps to the window centred at (1,1): rows/cols 0..2 overlap the red block in one pixel -> 0.9 / 9
+    assert got.tolist() == approx([[0.9, 0.1, 0.0], [0.1, 0.0, 0.0]], abs=1e-12)
+
+
+def test_color_distance_literal():
+    a = np.array([[1.0, 1, 1], [0.5, 0.5, 0.5]])
+    assert EST.color_distance(a, a) == 0.0
+    assert EST.color_distance(a[:1], a[1:]) == approx(46.61, abs=0.02)
+    # white vs red: sqrt(46.76^2 + 80.09^2 + 67.20^2) (an L1 sum would give ~194.05)
+    assert EST.color_distance(np.array([[1.0, 1, 1]]), np.array([[1.0, 0, 0]])) == approx(114.53, abs=0.05)
+
+
+def test_texture_stats_checkerboard_and_flat():
+    yy, xx = np.mgrid[0:16, 0:16]
+    cb = np.repeat(((xx + yy) % 2).astype(float)[None], 3, 0)
+    lap, res = EST.texture_stats(cb, [[8, 8]])
+    assert (lap, res) == (approx(4.0), approx(4 / 9))
+    assert EST.texture_stats(np.full((3, 16, 16), .3), [[8, 8]]) == (approx(0.0), approx(0.0))
+
+
+def test_blockiness_literal():
+    x = np.arange(16)[None, :].repeat(16, 0)
+    g = 0.01 * x + 0.1 * (x // 8)
+    assert EST.blockiness(np.repeat(g[None], 3, 0), (0, 0, 16, 16)) == approx(11.0)
+
+
+def test_feature_distance_and_rank():
+    assert EST.feature_distance(np.array([1, 2, 4.0]), np.array([2, 2, 1.0])) == approx(np.log(2) + np.log(4))
+    assert EST.rank([3, 1, 2, 1]) == [1, 3, 2, 0]
+
+
+def test_est_modes_in_renders_for():
+    t = {'override': {'expression': {}, 'camera': {'distance': .4}, 'look': {'skinTone': .5, 'light': 'sand', 'lightAngle': 9},
+                      'realismSeed': 3800005}, 'tag': {'identity_sliders': {}}}
+    est = {'top': [5, 9, 2], 'deg': [1.0, 55, 2e-3]}
+    B = EST.bank()
+    one = renders_for(t, [0, 0, 0, 0], 'est1', est=est)
+    assert len(one) == 1 and one[0][1:] == (True, 11)
+    o = one[0][0]
+    assert o['realismSeed'] == B[5]['realismSeed'] and o['realism'] == EST.degradation(1.0, 55, 2e-3)
+    assert o['look'] == {'skinTone': .5, 'light': B[5]['look']['light'], 'lightAngle': B[5]['look']['lightAngle'],
+                         'keyElevation': B[5]['look']['keyElevation'], 'exposure': 1.0}
+    three = renders_for(t, [0, 0, 0, 0], 'est3', est=est)
+    assert [r[0]['realismSeed'] for r in three] == [B[5]['realismSeed'], B[9]['realismSeed'], B[2]['realismSeed']]
+    mid = renders_for(t, [0, 0, 0, 0], 'estmid', est=est)
+    assert mid[0][0]['realism'] == EST.degradation(0.5, 75, 1e-3) and mid[0][0]['realismSeed'] == B[5]['realismSeed']
+    assert est_override({'look': {'a': 1}, 'realismSeed': 1}, {'realismSeed': 7, 'look': {'light': 'x'}}, {'d': 1}) == \
+        {'look': {'a': 1, 'light': 'x'}, 'realismSeed': 7, 'realism': {'d': 1}}
 
 
 def load_tests(loader, tests, pattern):
