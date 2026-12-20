@@ -178,9 +178,14 @@ export const EYE_RED_PER_A=11
 // reads the photo's rim as less red than the eval's rim band does (median
 // zone gap minus eval gap -1.14 a* on the derivation rows), so the gap is
 // raised by that much (numbers in the commit).
-export const LID_RED_PER_A=13,LID_RIM_OFFSET=1.14
+// LID_STEP_MAX caps one pass's step. The zone moves .08-.13 a* per unit on
+// the derivation rows, faster than the eval band the step was calibrated on
+// (.077), so an uncapped first step overshot the zone (a gap of -8.75 went to
+// +7.58) and rows with a large zone gap reached -100 in one pass. The cap
+// was chosen on the derivation rows' pass traces (numbers in the commit).
+export const LID_RED_PER_A=13,LID_RIM_OFFSET=1.14,LID_STEP_MAX=25
 const lidRed=(look,goal,m,gain)=>!goal.rim||!m.rim?{}:{skinLidRed:Math.round(clamp((look.skinLidRed??0)+
-  gain*LID_RED_PER_A*(toLab(goal.rim)[1]-toLab(m.rim)[1]+LID_RIM_OFFSET),-100,100))}
+  clamp(gain*LID_RED_PER_A*(toLab(goal.rim)[1]-toLab(m.rim)[1]+LID_RIM_OFFSET),-LID_STEP_MAX,LID_STEP_MAX),-100,100))}
 export function refineSkin(look,goal,m,gain,scale,cover=true){
   const set=(v,delta)=>Math.round(clamp(v+gain*delta,0,100))
   return {...look,skin:adjusted(look.skin,...tonePair(goal,m),.96*gain,scale?.skin),
