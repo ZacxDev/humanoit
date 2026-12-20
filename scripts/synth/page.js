@@ -169,7 +169,7 @@ function lookFor(spec,realism){
 // Render one sample. Returns the JPEG (base64), the labels, the sample
 // record (spec, realism draws, camera, measurements) and timings.
 // override (evaluation sweeps): {sliders, expression} replace the sampled
-// ones, {camera, look} are merged into them, and realismSeed draws the
+// ones, {camera, look} are merged into them, angles (joint angles) are added, and realismSeed draws the
 // lighting/camera-degradation stream from another seed so paired renders
 // (same face, other expression or distance) can share their lighting.
 // pair (P2e, 0 or 1): render the seed's sample with its expression replaced by
@@ -194,7 +194,8 @@ export async function render(seed,{overlay=false,check=false,labelShift=0,augmen
   const head={...applySliders(S.neutral,S.params,spec.sliders),expression:spec.expression}
   const look=lookFor(spec,realism)
   const hand=realism.hand?S.gestures.gestures[realism.hand.gesture]:null
-  const angles=hand?handAngles(hand,S.gestures.keys,S.gestures.limits,realism.hand.jitter):{}
+  // override.angles (P3 real-photo fits): joint angles, e.g. a fitted head turn, over the hand's.
+  const angles={...hand?handAngles(hand,S.gestures.keys,S.gestures.limits,realism.hand.jitter):{},...override?.angles}
   const state={...ctx.s,head,look,pose:'relaxed',angles}
   const model=evaluatePortrait(ctx,state)
   const env=S.envs.length?await useEnv(realism.env.index):null

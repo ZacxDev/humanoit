@@ -1,0 +1,93 @@
+"""Mutation proof for test_fit.py: each mutant must make the NAMED test fail; files are restored and checked by
+sha256 after every mutant. Run without bytecode caches (a same-size edit within one second would otherwise run the
+original bytecode):  PYTHONDONTWRITEBYTECODE=1 py scripts/synth/fit/mutation.py [--out FILE]
+Mutant 0 is a positive control (the fitter returns its start): it must be caught, or the sweep itself is broken.
+"""
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MUTANTS = [
+    ('fitter.py', '    log[\'final_cost\'] = cost\n    return x, log', '    log[\'final_cost\'] = cost\n    return x0, log',
+     'test_fit_recovers_linear_truth'),  # positive control
+    ('fitter.py', 'MAX_DX, TRAVEL, HALVINGS, MIN_DX = 25, 0.02, 4, 40, 55', 'MAX_DX, TRAVEL, HALVINGS, MIN_DX = 25, 0.02, 4, 400, 55',
+     'test_bound_step_limits'),
+    ('fitter.py', 'MAX_DX, TRAVEL, HALVINGS, MIN_DX = 25, 0.02, 4, 40, 55', 'MAX_DX, TRAVEL, HALVINGS, MIN_DX = 25, 0.02, 4, 40, 555',
+     'test_bound_step_limits'),
+    ('fitter.py', 'np.where(x + h <= hi, h, -h)', 'np.where(x + h <= HI, h, -h)', 'test_probe_deltas_turn_inward_at_bounds'),
+    ('fitter.py', 'J.T @ J + mu * np.eye', 'J.T @ J + 0 * np.eye', 'test_solve_step_ridge'),
+    ('fitter.py', 'np.trunc(np.asarray(dx, float) / 2)', 'np.floor(np.asarray(dx, float) / 2)', 'test_halve_toward_zero'),
+    ('fitter.py', '            if cn < cost:', '            if True:', 'test_fit_rejects_steps_that_raise_cost'),
+    ('fitter.py', '            if not valid(x + dx):', '            if False:', 'test_fit_rejected_by_protections_stays_at_start'),
+    ('fitter.py', 'if np.max(np.abs(dx)) < MIN_DX:', 'if np.max(np.abs(dx)) < 0:', 'test_fit_recovers_linear_truth'),
+    ('fitter.py', '/ (d[j] / UNIT) for j', '/ d[j] for j', 'test_fit_recovers_linear_truth'),
+    ('fitter.py', "lab = np.array([[l[:2] for l", "lab = np.array([[l[1:3] for l", 'test_truth_reading_steps'),
+    ('fitter.py', '0.1263, 0.0084, 0.0542', '0.1263, 0.0085, 0.0542', 'test_steps_are_the_p2_constants'),
+    ('recovery_specs.py', '        if not -100 <= v <= 100:\n', '        if False:\n', 'test_start_of_offsets_and_flips'),
+    ('run_recovery.py', "'look': {**o['look'], **CANONICAL_LIGHT}", "'look': {**o['look']}",
+     'test_candidate_matches_camera_expression_with_canonical_light'),
+    ('run_recovery.py', "'realismSeed': CANONICAL_REALISM}", "'realismSeed': o['realismSeed']}",
+     'test_candidate_matches_camera_expression_with_canonical_light'),
+    ('recovery_stats.py', 'ok_hi = hi < bar if strict else hi <= bar', 'ok_hi = hi <= bar', 'test_verdict_three_way'),
+    ('recovery_stats.py', 'np.median(a[:, :4], 0) / np.median(a[:, 4:], 0)', 'np.median(a[:, 4:], 0) / np.median(a[:, :4], 0)',
+     'test_baseline_bars_literal'),
+    ('recovery_stats.py', "point = np.median(np.concatenate(cl), 0)", "point = np.mean(np.concatenate(cl), 0)",
+     'test_agreement_and_multi_baseline'),
+    ('recovery_stats.py', "'x_hat': np.median(np.array(xs, float), 0)", "'x_hat': np.mean(np.array(xs, float), 0)",
+     'test_agreement_and_multi_baseline'),
+    ('recovery_stats.py', "lambda a: np.percentile(a, 90, 0)", "lambda a: np.percentile(a, 80, 0)", 'test_accuracy_bars_literal'),
+]
+
+
+def sha(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def run_tests():
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+    r = subprocess.run([sys.executable, str(HERE / 'test_fit.py')], capture_output=True, text=True, env=env, cwd=HERE)
+    # FunctionTestCase failures read 'FAIL: unittest.case.FunctionTestCase (test_name)'.
+    failed = sorted({l.rsplit('(', 1)[-1].rstrip(')') for l in r.stderr.splitlines() if l.startswith(('FAIL:', 'ERROR:'))})
+    return r.returncode, failed
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out')
+    a = ap.parse_args()
+    files = sorted({m[0] for m in MUTANTS})
+    before = {f: sha(HERE / f) for f in files}
+    rc, failed = run_tests()
+    assert rc == 0 and not failed, f'suite not green before mutating: {failed}'
+    rows = []
+    for i, (f, old, new, test) in enumerate(MUTANTS):
+        p = HERE / f
+        src = p.read_text()
+        n = src.count(old)
+        if n != 1:
+            rows.append({'i': i, 'file': f, 'error': f'pattern matched {n} times'})
+            continue
+        try:
+            p.write_text(src.replace(old, new))
+            rc, failed = run_tests()
+        finally:
+            p.write_text(src)
+        assert sha(p) == before[f], f'{f} not restored'
+        rows.append({'i': i, 'file': f, 'expect': test, 'failed': failed, 'killed': test in failed})
+        print(i, f, 'KILLED' if test in failed else 'SURVIVED', test, failed, flush=True)
+    assert all(sha(HERE / f) == before[f] for f in files)
+    rc, failed = run_tests()
+    summary = {'mutants': len(rows), 'killed': sum(r.get('killed', False) for r in rows), 'positive_control_killed': rows[0].get('killed'),
+               'restored_sha256': before, 'green_after': rc == 0, 'rows': rows}
+    print(json.dumps({k: v for k, v in summary.items() if k != 'rows'}))
+    if a.out:
+        Path(a.out).write_text(json.dumps(summary, indent=1))
+
+
+if __name__ == '__main__':
+    main()
