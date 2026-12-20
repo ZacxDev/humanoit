@@ -188,7 +188,7 @@ function summary(run){
       if(applied.browsHidden)parts.push('Brows skipped · '+Math.round(100*applied.browsHidden)+'% hidden by hair')
       const f=applied.freckles
       if(f)parts.push(f.values?'Freckles · '+f.count+(f.count===1?' spot':' spots'):'Freckles skipped · '+f.reason)
-    }else if(step.region==='mouthState')parts.push(applied.reverted?'Mouth state kept as detected (width changed)':'Mouth · '+applied.name)
+    }else if(step.region==='mouthState')parts.push(applied.reverted?'Mouth state kept as detected (width changed)':'Mouth · '+applied.name.replace(/[+-]$/,''))
     else if(step.region==='mouth')parts.push('Mouth width '+(applied.value>applied.start?'+':'')+(applied.value-applied.start))
     else if(step.region==='hair'){
       const {color,style,measure,why,colorWhy}=applied

@@ -1,8 +1,9 @@
 // Mouth appearance read from pixels, not from blendshapes. MediaPipe reads a
 // lower-lip bite (upper teeth resting on the lower lip) as mouthStretch plus
-// mouthUpperUp with mouthRollLower 0, which the rig renders as an open mouth
-// with both rows of teeth; and it reads some closed-lip smiles with the inner
-// lips apart. Neither shows in the blendshapes, but both show in the pixels.
+// mouthUpperUp with mouthRollLower 0; the rig renders those channels as both
+// rows of teeth edge to edge, never as a bite. It also reads some closed-lip
+// smiles with the inner lips apart, which renders a sliver of teeth. Neither
+// shows in the blendshapes; both show in the pixels.
 //
 // The mouth is sampled on a grid in its own frame: u along the corner line
 // (MediaPipe 61 -> 291, in corner spans about the midpoint), t down from the
