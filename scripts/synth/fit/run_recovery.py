@@ -98,7 +98,7 @@ def group_mean(reading, sizes):
     return out
 
 
-def estimate_from(R, target_jpeg, pts_t, vp_t, render, base):
+def estimate_from(R, target_jpeg, pts_t, vp_t, render, base, M_target=None):
     """P3c estimator (estimator.py) for one target image. R: Reader; pts_t/vp_t: the network's points/visibility on it;
     render(override, augment, noise_seed) -> (jpeg, labels) of a normal-view candidate; base: the candidate override
     (start nose, its camera). Returns the bank ranking, the chosen degradation and the scores."""
@@ -106,17 +106,18 @@ def estimate_from(R, target_jpeg, pts_t, vp_t, render, base):
     import torch
     from fitter import decode
 
-    def crop_of(jpeg):
+    def crop_of(jpeg, M=None):
         img = decode(jpeg)
         H, W = img.shape[-2:]
-        M = sample_matrix(W, H, R.size1)
+        M = sample_matrix(W, H, R.size1) if M is None else M
         x = warp_batch(img[None].float() / 255, torch.from_numpy(grid_theta(M, W, H, R.size1))[None], R.size1)[0]
         return img.float().numpy() / 255, x.numpy(), M
 
     def to_crop(M, p):
         return (M @ np.concatenate([p.T, np.ones((1, len(p)))]))[:2].T
 
-    img_t, crop_t, M_t = crop_of(target_jpeg)
+    # The target is framed by its own stage-1 crop: the whole frame for renders, overlay.py's crop for photos.
+    img_t, crop_t, M_t = crop_of(target_jpeg, M_target)
     mask = EST.skin_mask(R.V['region'], np.asarray(vp_t).argmax(-1))
     col_t = EST.sample_colors(crop_t, to_crop(M_t, pts_t[mask]))
     feat_t = EST.features(img_t, crop_t, to_crop(M_t, pts_t[mask]), pts_t[mask])

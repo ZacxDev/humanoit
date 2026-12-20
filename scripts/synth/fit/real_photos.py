@@ -22,7 +22,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fitter import SLIDERS, MAX_ITERS, Reader, fit, decode, TRAVEL  # noqa: E402
 from client import RenderServer  # noqa: E402
-from run_recovery import CANONICAL_LIGHT, CANONICAL_REALISM, renders_for, group_mean, fitted_camera, check_rendered  # noqa: E402
+from run_recovery import CANONICAL_LIGHT, CANONICAL_REALISM, renders_for, group_mean, fitted_camera, check_rendered, estimate_from  # noqa: E402
 from camera import fit_camera, camera_mask  # noqa: E402
 
 CAMERA = {'distance': 1.0, 'focal': 50, 'yaw': 0, 'pitch': 0, 'roll': 0, 'aimX': 0, 'aimY': 0, 'fill': .7,
@@ -38,9 +38,12 @@ def photo_tensor(path, crop):
         W, H = im.size
         x, y, w, h = crop
         im = im.crop((int(x * W), int(y * H), int((x + w) * W), int((y + h) * H)))
-    buf = io.BytesIO()
-    im.save(buf, 'JPEG', quality=95)
     t = torch.from_numpy(np.asarray(im).copy()).permute(2, 0, 1).contiguous()
+    if not crop and Path(path).suffix.lower() in ('.jpg', '.jpeg'):
+        # The original bytes: a re-encode would add its own 8x8 grid (the estimator reads JPEG blockiness).
+        return t, Path(path).read_bytes()
+    buf = io.BytesIO()
+    im.save(buf, 'JPEG', quality=95)  # a manifest crop has to be re-encoded (quality 95; stated in the report)
     return t, buf.getvalue()
 
 
@@ -52,7 +55,7 @@ def main():
     ap.add_argument('--img', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--gpu', default='vulkan')
-    ap.add_argument('--mode', default='canonical', choices=('canonical', 'avg4'))
+    ap.add_argument('--mode', default='canonical', choices=('canonical', 'avg4', 'est1', 'est3', 'estmid'))
     ap.add_argument('--camera', default='assumed', choices=('assumed', 'fitted'),
                     help='assumed: P3 (1.0 m frontal + the product head turn); fitted: P3b camera from the dense points')
     ap.add_argument('--travel', type=float, default=TRAVEL)
@@ -102,8 +105,19 @@ def main():
             else:
                 angles = {'head': prod.get('angles', {}).get('head', [0, 0, 0])}
 
+            est = None
+            if a.mode.startswith('est'):
+                # P3c: the photo's lighting and degradation estimated from the photo alone (estimator.py).
+                def render_normal(o, aug, ns):
+                    v = rs.call('views', override={**o, 'angles': angles}, kinds=['normal'], augment=aug, noiseSeed=ns)['normal']
+                    j = base64.b64decode(v['image'])
+                    check_rendered(j, 'normal')
+                    return j, v['labels']
+                est = estimate_from(R, jpeg, xy_p, vp_p, render_normal, renders_for(row, x0, 'canonical')[0][0], M_target=M)
+                rec['estimate'] = est
+
             def overrides(x):
-                return [({**o, 'angles': angles}, aug, ns) for o, aug, ns in renders_for(row, x, a.mode)]
+                return [({**o, 'angles': angles}, aug, ns) for o, aug, ns in renders_for(row, x, a.mode, est=est)]
             cache = {}
 
             def scene(o, aug=False, ns=None):
