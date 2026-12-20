@@ -449,6 +449,22 @@ def test_pair_lighting_covers_the_grid():
     assert len(r) == 18 and min(r.values()) > 60  # 2,000 seeds over 18 cells: every cell drawn, none starved
 
 
+def test_ckpts_of_overrides():
+    from run_recovery import ckpts_of
+    from types import SimpleNamespace
+    base = ckpts_of(SimpleNamespace())
+    assert base == F.CKPTS
+    got = ckpts_of(SimpleNamespace(stage2='/x/2L.pt', stage3=None))
+    assert got['stage2'] == Path('/x/2L.pt') and got['stage3'] == F.CKPTS['stage3'] and got['stage1'] == F.CKPTS['stage1']
+
+
+def test_p3d_sets():
+    params = [{'key': 'jawWidth', 'side': None, 'region': 'Jaw', 'lo': -100, 'hi': 100}]
+    t, j = build(params, **SETS['tuning_d']), build(params, **SETS['judged_d'])
+    assert (len(t), t[0]['seed'], t[0]['override']['realismSeed']) == (24, 3350001, 3850001)
+    assert (len(j), j[0]['seed'], j[-1]['seed'], j[-1]['override']['realismSeed']) == (72, 3400001, 3400072, 3860072)
+
+
 def test_blank_reason():
     r = _node("import {blankReason} from './sample.js';console.log(JSON.stringify(["
               "blankReason({visibility:[10,5,300],faceY:.12}),blankReason({visibility:[600,7,0],faceY:.1}),"

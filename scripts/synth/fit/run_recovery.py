@@ -34,6 +34,13 @@ ORACLE_NOISE = 7
 FITTED_FOCAL = 50  # focal is not identified (the crop is framed by fill); a fixed non-true value
 
 
+def ckpts_of(a):
+    """The reader's checkpoints: fitter.CKPTS with --stage2 / --stage3 overrides (P3d's new net)."""
+    from fitter import CKPTS
+    return {**CKPTS, **({'stage2': Path(a.stage2)} if getattr(a, 'stage2', None) else {}),
+            **({'stage3': Path(a.stage3)} if getattr(a, 'stage3', None) else {})}
+
+
 def load_targets(path):
     return [json.loads(l) for l in open(path)]
 
@@ -191,7 +198,7 @@ class Harness:
 
     def get_reader(self):
         if self.reader is None:
-            self.reader = Reader(threads=self.a.threads)
+            self.reader = Reader(threads=self.a.threads, ckpts=ckpts_of(self.a))
         return self.reader
 
     def read(self, scenes):
@@ -328,6 +335,8 @@ def main():
     ap.add_argument('--server-split', default='train')
     ap.add_argument('--gpu', default='vulkan')
     ap.add_argument('--threads', type=int, default=4)
+    ap.add_argument('--stage2', help='P3d: nose-stage checkpoint (default: fitter.CKPTS, P2e stage 2e)')
+    ap.add_argument('--stage3', help='P3d: chin-stage checkpoint (default: fitter.CKPTS, P2e stage 3e)')
     ap.add_argument('--limit', type=int, default=0, help='first N fits of each kind (smoke)')
     a = ap.parse_args()
     if a.mode == 'oracle' and a.server_split != 'heldout':

@@ -22,7 +22,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fitter import SLIDERS, MAX_ITERS, Reader, fit, decode, TRAVEL  # noqa: E402
 from client import RenderServer  # noqa: E402
-from run_recovery import CANONICAL_LIGHT, CANONICAL_REALISM, renders_for, group_mean, fitted_camera, check_rendered, estimate_from  # noqa: E402
+from run_recovery import CANONICAL_LIGHT, CANONICAL_REALISM, renders_for, group_mean, fitted_camera, check_rendered, estimate_from, ckpts_of  # noqa: E402
 from camera import fit_camera, camera_mask  # noqa: E402
 
 CAMERA = {'distance': 1.0, 'focal': 50, 'yaw': 0, 'pitch': 0, 'roll': 0, 'aimX': 0, 'aimY': 0, 'fill': .7,
@@ -60,6 +60,8 @@ def main():
                     help='assumed: P3 (1.0 m frontal + the product head turn); fitted: P3b camera from the dense points')
     ap.add_argument('--travel', type=float, default=TRAVEL)
     ap.add_argument('--iters', type=int, default=MAX_ITERS)
+    ap.add_argument('--stage2', help='P3d: nose-stage checkpoint (default: P2e stage 2e)')
+    ap.add_argument('--stage3', help='P3d: chin-stage checkpoint (default: P2e stage 3e)')
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -67,7 +69,7 @@ def main():
     by = {x['key']: x for x in json.load(open(a.manifest))['images']}
     import overlay
     from data import sample_matrix, nose_matrix
-    R = Reader()
+    R = Reader(ckpts=ckpts_of(a))
     V = R.V
     keypoints = [i for v in R.P.values() for i in (v if isinstance(v, tuple) else (v,))]
     rs = RenderServer(gpu=a.gpu, log=open(out / 'server.log', 'a'))
