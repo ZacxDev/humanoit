@@ -3,7 +3,7 @@
 // the detected expression unless a state's render looks more like the photo.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mouthAppearance,mouthCandidates,chooseMouthState,mouthGeometry,stateScore,refinements} from '../../src/app/match-image/mouth-state.js'
+import {mouthAppearance,mouthCandidates,chooseMouthState,mouthGeometry,stateScore,refinements,mouthDistance} from '../../src/app/match-image/mouth-state.js'
 
 // A synthetic 200x200 mouth: corners (50,100) and (150,100), outer lip from
 // y 80 (point 0) to y 124 (point 17). Bands of colour by pixel row; a stand-in
@@ -95,6 +95,14 @@ test('appearance: inside the inner contour, brightness against the parser anchor
   // Row 2 (y 84.4..88.8) is mostly outside the inner contour, which curves
   // down toward the corners: there the missed teeth stay lips.
   assert.deepEqual(rows(a.teeth),[0,0,0,1,1,1,0,0,0,0,0,0])
+  // Teeth only 15 luma brighter than the lips (under LIGHT 20), which the parser
+  // marks in the middle columns only: the rest are brighter than halfway to
+  // that teeth anchor, so they are teeth too.
+  const FAINT=[190,98,106]
+  const faint=scene([[86,100,FAINT]],{inner:[86,100]})
+  const middle=(rgba,size)=>{const c=parse(rgba,size);for(let j=0;j<size;j++)for(let i=0;i<size;i++){const k=j*size+i;if(c[k]!==1&&Math.abs(i-size/2)<4&&rgba[4*k]===190)c[k]=7}return c}
+  const f=mouthAppearance(faint.pixels,faint.points,middle,128)
+  assert.deepEqual(rows(f.teeth),[0,0,0,1,1,1,0,0,0,0,0,0])
   // Dark lips the parser misses altogether (all background), apart at the
   // inner contour with nothing but more lip inside: lips, not cavity.
   const darkLip=[70,48,46]
@@ -152,6 +160,22 @@ test('chooser: the baseline stays when no state beats it',async()=>{
   assert.equal(r.kept,'baseline')
   assert.equal(r.name,undefined)
   assert.equal(r.before,.0833)
+})
+
+test('distance: teeth rows, plus lip rows (weight 1) and cavity rows (weight .5)',()=>{
+  const row=(...on)=>Array.from({length:12},(_,i)=>on.includes(i)?1:0)
+  const a={teeth:row(3),lips:row(6,7),cavity:row()},b={teeth:row(),lips:row(),cavity:row(4,5)}
+  // (1 teeth + 2 lips + .5 x 2 cavity) / 12 rows.
+  assert.equal(mouthDistance(a,b),.3333)
+  assert.equal(mouthDistance(a,b,{lip:0,cavity:0}),.0833)
+})
+
+test('chooser: a state nearer than the baseline by less than KEEP_MARGIN (.025) is not taken',async()=>{
+  // upper reads .8 of a row where the baseline reads 1: nearer by .2/12 = .0167.
+  const photo=prof([2,3,4]),reads={baseline:prof([2,3,4,5]),closed:prof(),upper:prof([2,3,4]),bite:prof([5,6,7]),open:prof([2,3,4,5,6,7])}
+  reads.upper.teeth[5]=.8
+  const r=await chooseMouthState(photo,{smile:.4,upperLip:.2},async c=>({appearance:reads[c.name],geometry}))
+  assert.equal(r.kept,'baseline')
 })
 
 test('chooser: a state that moves the smile curvature or the eyes pays for it; the corner span does not',async()=>{
