@@ -157,13 +157,13 @@ test('chooser: the baseline stays when no state beats it',async()=>{
 test('chooser: a state that moves the smile curvature or the eyes pays for it; the corner span does not',async()=>{
   const photo=prof()
   const reads={baseline:prof([3,4]),closed:prof(),upper:prof([3,4,5]),bite:prof([2,3,4]),open:prof([3,4,5])}
-  // The closed render matches the photo, but opens the eyes by 20 %: 0 + 2 x .2 > 2/12.
+  // The closed render matches the photo, but opens the eyes by 60 %: 0 + .25 x .6 > 2/12 - .025.
   const eyes=await chooseMouthState(photo,{smile:.4,jawOpen:.2},async c=>({appearance:reads[c.name],
-    geometry:c.name==='closed'?{...geometry,eye:.36}:geometry}))
+    geometry:c.name==='closed'?{...geometry,eye:.48}:geometry}))
   assert.equal(eyes.kept,'baseline')
-  assert.equal(stateScore(photo,{appearance:reads.closed,geometry:{...geometry,eye:.36}},{geometry}),.4)
-  // Curvature: .05 -> .15 costs 2 x .1.
-  assert.equal(stateScore(photo,{appearance:reads.closed,geometry:{...geometry,curve:.15}},{geometry}),.2)
+  assert.equal(stateScore(photo,{appearance:reads.closed,geometry:{...geometry,eye:.48}},{geometry}),.15)
+  // Curvature: .05 -> .25 costs .25 x .2.
+  assert.equal(stateScore(photo,{appearance:reads.closed,geometry:{...geometry,curve:.25}},{geometry}),.05)
   // The same render narrowing the corner span by 20 % instead is chosen: the width step refits the span.
   const span=await chooseMouthState(photo,{smile:.4,jawOpen:.2},async c=>({appearance:reads[c.name],
     geometry:c.name==='closed'?{...geometry,span:.56}:geometry}))

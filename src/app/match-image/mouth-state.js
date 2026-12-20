@@ -130,7 +130,7 @@ export function summary(teeth,lips,cavity){
 // Distance between two appearances: mean absolute row difference of the
 // teeth profile, plus LIP_WEIGHT times that of the lips and CAVITY_WEIGHT
 // times that of the cavity.
-export const LIP_WEIGHT=1,CAVITY_WEIGHT=1
+export const LIP_WEIGHT=1,CAVITY_WEIGHT=.5
 export function mouthDistance(a,b,{lip=LIP_WEIGHT,cavity=CAVITY_WEIGHT}={}){
   if(!a||!b)return null
   let s=0
@@ -187,14 +187,12 @@ export function refinements(c){
 // GEOMETRY_WEIGHT times the change in detector geometry from the baseline
 // render (smile curvature in corner spans, eye opening relative). The corner
 // span is not scored here: the width step that follows refits it to the
-// photo's (mouth.js), and the choice is re-checked at the new width. The bite
-// state narrows the span by ~5 % before that refit.
-// Chosen on the derivation rows of the match eval (10 public + 10 Commons,
-// replaying every logged candidate read over a weight grid; criteria and
-// numbers in the commit): CAVITY_WEIGHT 0 (the dark-cavity profile did not
-// separate the states: render gum and corner shading read as cavity),
-// GEOMETRY_WEIGHT 2, KEEP_MARGIN 0.
-export const GEOMETRY_WEIGHT=2,KEEP_MARGIN=0
+// photo's (mouth.js), and the choice is re-checked at the new width.
+// LIP_WEIGHT 1, CAVITY_WEIGHT .5, GEOMETRY_WEIGHT .25, KEEP_MARGIN .025:
+// chosen on the derivation rows of the match eval (replaying every logged
+// candidate read of 25 rows over a weight grid; 20 of 25 end in their
+// labelled mouth state; numbers in the commit).
+export const GEOMETRY_WEIGHT=.25,KEEP_MARGIN=.025
 export function stateScore(target,read,base,weights={}){
   const {geometry=GEOMETRY_WEIGHT}=weights
   const d=mouthDistance(target,read.appearance,weights)
