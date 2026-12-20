@@ -59,7 +59,7 @@ export function skinMaterial(complexion){
     uniforms.skinRelief.value.set(s.skinPoreScale*.01,s.skinLines*.01,s.skinDry*.01,s.skinCavity*.01)
     uniforms.skinPattern.value.set(s.skinMottle*.01,s.skinFreckleSize*.01,s.skinFreckleDark*.01,s.skinSpots*.01)
     uniforms.skinRegion.value.set(s.skinEye*.01,s.skinJoint*.01,s.skinSun*.01,s.skinIndirectAO*.01)
-    uniforms.skinSpecks.value.set(s.skinBodySpots*.01,s.skinNormal*.01,s.skinCrevice*.01,0)
+    uniforms.skinSpecks.value.set(s.skinBodySpots*.01,s.skinNormal*.01,s.skinCrevice*.01,s.skinEyeRed*.01)
     complexion.uniforms.skinFinish.value.set(s.skinTexture*.01,s.skinRoughness*.01,s.skinFlush*.01,s.skinFreckles*.01)
     return s
   }
@@ -155,6 +155,10 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   vec3 varied=tone*exp(vec3(.12,-.34,-.23)*flush-vec3(.87,1.37,1.63)*pigment
                 -vec3(.39,.53,.27)*eyes*skinRegion.x-vec3(.29,.47,.68)*sun*skinRegion.z);
   varied*=exp(red*vec3(.27,-.32,-.48));
+  // Under-eye redness (skinEyeRed, -1..1, 0 = off): red against green at
+  // about equal luminance (.2126*.3 = .7152*.09), over the same patch as the
+  // under-eye shading, which reaches from the lower lid rim to below the eye.
+  varied*=exp(eyes*skinSpecks.w*vec3(.3,-.09,0.));
   varied*=1.+front*skinSurface.w*((fine.r-.5)*.34+(fine.a-.5)*.17+(spots.g-.5)*.18);
   varied*=1.+.136*dry-.19*lines-.081*sweat;
   varied*=exp(-skinSpecks.z*(1.+pores)*relief.cavity*vec3(.30,.39,.45));

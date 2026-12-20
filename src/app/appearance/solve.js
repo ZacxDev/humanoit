@@ -41,7 +41,7 @@ function estimate(look,atlas,goal,data,toPixel){
   const pct=n=>Math.round(100*clamp(n))
   const result={...look,shade:'studio',skinSource:'studio',
     skinMelanin:0,skinWarmth:0,skinOlive:0,skinPheo:18,skinSaturation:100,
-    skinFlush:pct(.23+.24*redness),skinEye:pct(.21+under),skinSun:PHOTO_SUN,
+    skinFlush:pct(.23+.24*redness),skinEye:pct(.21+under),skinEyeRed:0,skinSun:PHOTO_SUN,
     skinFreckles:4,skinSpots:2,skinMottle:32,skinClusters:pct(texture*.24),
     faceMap,skinMapDepth:102,skinMapRed:72,skinMapSheen:74,skinMapWarm:67,skinMapNose:123,skinMapCheek:115,skinMapOuter:70,
     skinGrain:pct(.34+texture*.79),skinTexture:pct(.56+.4*texture),skinCrevice:pct(.5+.36*texture),skinNormal:pct(.55+.37*texture),
