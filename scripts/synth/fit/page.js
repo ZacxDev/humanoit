@@ -80,7 +80,7 @@ export function slidersOf(head){
   return out
 }
 
-export async function product({jpeg,sliders,expression={},detectOnly=false}){
+export async function product({jpeg,sliders,expression={},detectOnly=false,readExpression=false}){
   const {ctx}=F
   const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0))],{type:'image/jpeg'}))
   const image=new Image()
@@ -98,6 +98,9 @@ export async function product({jpeg,sliders,expression={},detectOnly=false}){
     if(detectOnly)return {detected}
     if(!face)return {skipped:'no face step: '+plan.notes.join('; '),detected}
     let state={...ctx.snapshot(),...stateOf(sliders,expression,{})}
+    // readExpression (real photos): the expression step as matchImage applies it, read from the photo.
+    const exprStep=plan.steps.find(s=>s.region==='expression')
+    if(readExpression&&exprStep)state={...state,head:{...state.head,expression:{...exprStep.values},rawExpression:{}}}
     // The head step as matchImage applies it: turn and tilt, keep the pitch.
     if(head)state={...state,angles:{...state.angles,head:[head.angles.yaw,head.angles.roll,state.angles.head?.[2]??0]}}
     const pair=headlessPair(image,face.angle,true,{height:defaults.bodyHeight(ctx)})

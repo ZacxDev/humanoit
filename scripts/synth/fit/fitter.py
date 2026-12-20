@@ -152,11 +152,12 @@ class Reader:
         self.size1 = m1[1]
         self.pipe = E.Pipeline((m1[0], m1[1]), (m2[0], m2[1]), self.V, self.nose, (m3[0], m3[1], self.chin))
 
-    def read(self, scenes, batch=16):
+    def read(self, scenes, batch=16, full=False):
+        """full: also return per-point sigma (normal-view px) and visibility probabilities."""
         from data import sample_matrix
         from measures import nose_measures
         import torch
-        pts = []
+        pts, sigs, vps = [], [], []
         for s in range(0, len(scenes), batch):
             chunk = scenes[s:s + batch]
             imgs, Ms = [], []
@@ -170,10 +171,26 @@ class Reader:
                     njpg, ncam = sc[kind]
                     nimg = decode(njpg)
                     src.items[i] = (nimg, self.E.view_map((ncam['faceCrop'], W), (ncam['crop'], nimg.shape[-1])))
-            xy, _, _ = self.pipe(torch.stack(imgs), np.stack(Ms), list(range(len(chunk))))
+            xy, sg, vp = self.pipe(torch.stack(imgs), np.stack(Ms), list(range(len(chunk))))
             pts.append(xy)
+            sigs.append(sg)
+            vps.append(vp)
         pts = np.concatenate(pts)
+        if full:
+            return pts, nose_measures(pts, self.P) / STEPS, np.concatenate(sigs), np.concatenate(vps)
         return pts, nose_measures(pts, self.P) / STEPS
+
+    def read_photo(self, img):
+        """A real photo (uint8 [3,H,W]): stage-1 crop by overlay.py's finder (no detector), stages 2/3 crop the
+        full-resolution photo. Returns the stage-1 crop matrix, points, readings (steps), sigma and visibility."""
+        import overlay
+        from measures import nose_measures
+        m1, m2, m3 = self.pipe.m1, self.pipe.m2, self.pipe.chin[0]
+        M = overlay.find_crop(m1, self.size1, img)
+        M, _, _, _ = overlay.refine(m1, self.size1, img, M)
+        photo = self.E.Pipeline((m1, self.size1), (m2, self.pipe.size2), self.V, None, (m3, self.pipe.chin[1], None))
+        xy, sg, vp = photo(img[None], M[None])
+        return M, xy[0], nose_measures(xy[0], self.P) / STEPS, sg[0], vp[0]
 
 
 def truth_reading(scenes, P):
