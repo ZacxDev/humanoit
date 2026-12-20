@@ -14,7 +14,7 @@
 // upper-teeth smile) differs from two (an open smile) where a single
 // brightness number would not. Pure.
 
-export const GRID={cols:9,rows:12,u:.3,t0:0,t1:1},EDGE=.15
+export const GRID={cols:9,rows:12,u:.3,t0:0,t1:1},EDGE=.25
 // Outer lip contour: samples outside it (skin above or below the lips) are
 // not scored, nor those in its outer EDGE share toward the corner line: the
 // contour is a polygon through 20 points, so a sample at its border can be
@@ -52,7 +52,7 @@ const UPPER_PAIRS=[[0,13],[37,82],[267,312],[39,81],[269,311]],LOWER_PAIRS=[[17,
 // with at most CHROMA_KEEP of their chroma scores 1 as teeth; DARK_SPAN darker
 // scores 1 as cavity. See mouth-state constants in the commit for how they
 // were chosen.
-export const LIGHT_SPAN=18,CHROMA_KEEP=.6,DARK_SPAN=22
+export const LIGHT_SPAN=12,CHROMA_KEEP=.4,DARK_SPAN=30
 
 export function mouthAppearance(pixels,points){
   if(!pixels?.data||![...OUTER,13,14].every(i=>points?.[i]))return null
