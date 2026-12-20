@@ -63,6 +63,11 @@ MUTANTS = [
      'test_group_mean_averages_each_candidate'),
     ('run_recovery.py', 'FITTED_FOCAL = 50', 'FITTED_FOCAL = 35', 'test_fitted_camera_override'),
     ('recovery_specs.py', "realism_base=3_600_101, offset=70,", "realism_base=3_600_101, offset=55,", 'test_p3b_sets'),
+    ('recovery_stats.py', "x_after(r['log'], iters) if iters is not None else r['x_hat']", "r['x_hat']",
+     'test_tuning_score_and_choice'),
+    ('recovery_stats.py', 'return score_new <= score_old - margin', 'return score_new < score_old',
+     'test_tuning_score_and_choice'),
+    ('run_recovery.py', '    if std < BLANK_STD:', '    if std < 0:', 'test_check_rendered_rejects_blank'),
 ]
 
 

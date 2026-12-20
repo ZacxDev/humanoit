@@ -63,6 +63,18 @@ def renders_for(t, x, mode, camera=None):
     raise ValueError(mode)
 
 
+BLANK_STD = 4.0  # 8-bit grey levels
+
+
+def check_rendered(jpeg, kind=''):
+    """Raise on a blank (near-uniform) render: a degraded GPU context still returns valid labels."""
+    from fitter import decode
+    std = float(decode(jpeg).float().std())
+    if std < BLANK_STD:
+        raise RuntimeError(f'blank {kind} render (pixel std {std:.2f})')
+    return std
+
+
 def group_mean(reading, sizes):
     """Consecutive groups of `sizes` rows of reading [N, 4] -> each group's mean row (one candidate photo's
     reading averaged over its renders)."""
@@ -118,6 +130,8 @@ class Harness:
     def render_scene(self, override, augment=False, noise_seed=None):
         v = self.server().views(override, augment=augment, noise_seed=noise_seed)
         self.renders += 3
+        for k in ('normal', 'nose', 'chin'):
+            check_rendered(v[k]['jpeg'], k)
         return {k: (v[k]['jpeg'], v[k]['camera']) for k in ('normal', 'nose', 'chin')} | {'normal_labels': v['normal']['labels']}
 
     def camera_of(self, t):

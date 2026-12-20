@@ -113,14 +113,29 @@ def multi_baseline(single_base, multi_rows):
     return out
 
 
+def tuning_score(rows, iters=None):
+    """P3b plan 2-4 choice score: mean over sliders of the median error; with iters, the state after that many
+    iterations read from each fit's log."""
+    from fitter import x_after
+    xs = [x_after(r['log'], iters) if iters is not None else r['x_hat'] for r in rows]
+    e = np.abs(np.array(xs, float) - np.array([r['truth'] for r in rows], float))
+    return float(np.median(e, 0).mean())
+
+
+def choose(score_new, score_old, margin=1.0):
+    """The plan's rule: the new option is adopted only if its score is lower by at least `margin` units."""
+    return score_new <= score_old - margin
+
+
 def load(path):
     p = Path(path)
     return [json.loads(l) for l in open(p)] if p.exists() else []
 
 
-def summarize(fits, n=N_BOOT):
+def summarize(fits, n=N_BOOT, baseline=None):
     fits = Path(fits)
-    single, multi, base = load(fits / 'single.jsonl'), load(fits / 'multi.jsonl'), load(fits / 'baseline.jsonl')
+    single, multi = load(fits / 'single.jsonl'), load(fits / 'multi.jsonl')
+    base = load(baseline or fits / 'baseline.jsonl')
     res = {}
     if single:
         res['single'] = accuracy_bars(single, BARS['single'], n)
@@ -154,8 +169,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--fits', required=True)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--baseline', help='baseline.jsonl of the product fits (default: <fits>/baseline.jsonl)')
     a = ap.parse_args()
-    res = summarize(a.fits)
+    res = summarize(a.fits, baseline=a.baseline)
     Path(a.out).write_text(json.dumps(res, indent=1))
     print(json.dumps({k: v for k, v in res.items()}, indent=1)[:6000])
 

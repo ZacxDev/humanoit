@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fitter as F  # noqa: E402
 import recovery_stats as RS  # noqa: E402
 from recovery_specs import start_of, build  # noqa: E402
-from run_recovery import candidate, CANONICAL_REALISM, renders_for, fitted_camera, group_mean  # noqa: E402
+from run_recovery import candidate, CANONICAL_REALISM, renders_for, fitted_camera, group_mean, check_rendered  # noqa: E402
 import camera as C  # noqa: E402
 from recovery_specs import SETS  # noqa: E402
 
@@ -274,6 +274,37 @@ def test_group_mean_averages_each_candidate():
         raise AssertionError('no error on a size mismatch')
     except ValueError:
         pass
+
+
+def test_tuning_score_and_choice():
+    rows = [{'truth': [0, 0, 0, 0], 'x_hat': [4, 8, 0, 2], 'log': {'iterations': [{'x': [40, 40, 40, 40]}, {'x': [10, 6, 2, 2]}],
+                                                                       'final_x': [4, 8, 0, 2]}},
+            {'truth': [10, 10, 10, 10], 'x_hat': [10, 0, 30, 10], 'log': {'iterations': [{'x': [50, 50, 50, 50]}],
+                                                                           'final_x': [10, 0, 30, 10]}}]
+    # medians: |[4,8,0,2]| and |[0,10,20,0]| -> [2, 9, 10, 1] -> mean 5.5
+    assert RS.tuning_score(rows) == 5.5
+    # after 1 iteration: [10,6,2,2] and final [0,10,20,0] -> medians [5, 8, 11, 1] -> 6.25
+    assert RS.tuning_score(rows, iters=1) == 6.25
+    assert RS.choose(4.0, 5.0) and not RS.choose(4.5, 5.0) and not RS.choose(6.0, 5.0)
+
+
+def _jpeg(arr):
+    import io
+    from PIL import Image
+    b = io.BytesIO()
+    Image.fromarray(arr.astype(np.uint8)).save(b, 'JPEG', quality=95)
+    return b.getvalue()
+
+
+def test_check_rendered_rejects_blank():
+    flat = np.full((64, 64, 3), 37)
+    try:
+        check_rendered(_jpeg(flat), 'normal')
+        raise AssertionError('blank render accepted')
+    except RuntimeError as e:
+        assert 'blank normal render' in str(e)
+    ramp = np.tile(np.arange(64)[None, :, None] * 4, (64, 1, 3))  # std ~74
+    assert check_rendered(_jpeg(ramp)) > 60
 
 
 def test_fitted_camera_override():

@@ -40,9 +40,12 @@ export function init({named,mirror,ids}){
 // augment/noiseSeed (P3b avg4 and oracle modes): write-time degradation on, sensor noise from noiseSeed.
 export async function views({override,kinds=['normal','nose','chin'],augment=false,noiseSeed=null}){
   if(!override?.sliders||!override.camera)throw Error('views: override with sliders and camera required')
-  const out={}
+  const out={},gl=F.ctx.stage.renderer.getContext()
   for(const k of kinds){
+    // A lost or degraded GPU context renders blank frames with valid labels: fail loudly instead.
+    if(gl.isContextLost())throw Error('WebGL context lost')
     const r=await render(0,{override,noseView:F.kinds[k],augment,noiseSeed})
+    if(gl.isContextLost())throw Error('WebGL context lost')
     out[k]={image:r.image,camera:r.camera,labels:r.labels}
   }
   return out
