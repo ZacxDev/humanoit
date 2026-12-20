@@ -147,8 +147,12 @@ export function tonePair(goal,m){
 // Error of a measured render against the photo, the photo's skin zones
 // scaled by the loop's reach (scale.skin; see reachScale), the lip unscaled.
 // lit: the face-wide lit skin (litTone), weighted as the heaviest zone;
-// skipped when either side has no reading.
-export const LOSS_WEIGHTS={cheek:3,chin:1.8,jaw:1,lip:2,under:1,bridge:.5,lit:3}
+// skipped when either side has no reading. rim: the lower-lid rim zone
+// (transfer.js rimZone), so the best-pass choice and fitOutcome see a rim
+// that got worse; 2 is the largest of .5/1/2/3 that leaves the best pass
+// unchanged on the derivation rows whose rim already matched (numbers in the
+// commit).
+export const LOSS_WEIGHTS={cheek:3,chin:1.8,jaw:1,lip:2,under:1,bridge:.5,lit:3,rim:2}
 export function skinLoss(goal,m,keepLips,scale={skin:1}){
   let error=0,total=0
   for(const [k,w] of Object.entries(LOSS_WEIGHTS)){

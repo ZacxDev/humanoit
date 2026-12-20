@@ -415,3 +415,17 @@ test('the GLSL lowerMargin evaluates to the JS lowerMargin at every x the lid us
   assert.equal(+glsl(25,smoothstep).toFixed(5),3.65641)
   assert.equal(glsl(34,smoothstep),2.39)
 })
+
+// The loss scores the lid rim (weight 2), so the best-pass choice and
+// fitOutcome see a rim that got worse; no rim reading on either side: skipped.
+test('the skin loss scores the lid-rim zone at weight 2, and skips it without a reading',()=>{
+  assert.equal(tone.LOSS_WEIGHTS.rim,2)
+  const g={cheek:[100,100,100],rim:[150,104,84]}
+  // Only the rim differs, by 10 in red: 2 x 10 / (3 x 3 + 3 x 2) = 20 / 15.
+  assert.equal(tone.skinLoss(g,{cheek:[100,100,100],rim:[160,104,84]},false),20/15)
+  // A render without a rim reading, or a photo without one: the rim is left out.
+  assert.equal(tone.skinLoss(g,{cheek:[100,100,100]},false),0)
+  assert.equal(tone.skinLoss({cheek:[100,100,100]},{cheek:[100,100,100],rim:[160,104,84]},false),0)
+  // The reach scales the rim like the other skin zones: 2 x |150 x .9 - 135| ... = 0 when the render is the scaled photo.
+  assert.equal(tone.skinLoss({cheek:[100,100,100],rim:[150,110,90]},{cheek:[90,90,90],rim:[135,99,81]},false,{skin:.9}),0)
+})
