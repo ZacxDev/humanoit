@@ -334,3 +334,46 @@ test('under-eye redness stays within -100..100',()=>{
   assert.equal(refineSkin(look,goal,render({under:[132,110,84]}),1).skinEyeRed,100)
   assert.equal(refineSkin(look,goal,render({under:[230,90,90]}),1).skinEyeRed,-100)
 })
+
+// Lower-lid redness: the same CIELAB a* values as above, on the lid-rim zone.
+test('lower-lid redness closes on the lid-rim zone a*, and is left alone when either side has no rim reading',()=>{
+  assert.equal(tone.LID_RED_PER_A,13)
+  const rim={rim:[176,124,112]},g={...goal,rim:[150,104,84]}
+  // 13 x (15.88947 - 18.63196) = -35.65 -> -36; at .55: -19.61 -> -20.
+  assert.equal(refineSkin(look,g,render(rim),1).skinLidRed,-36)
+  assert.equal(refineSkin(look,g,render(rim),.55).skinLidRed,-20)
+  // From 30: 30 - 35.65 = -5.65 -> -6. The under-eye term reads the under zone, not the rim.
+  const next=refineSkin({...look,skinLidRed:30},g,render(rim),1)
+  assert.deepEqual([next.skinLidRed,next.skinEyeRed],[-6,-30])
+  // 13 x (15.88947 - 54.31954) = -499.6 -> clamped.
+  assert.equal(refineSkin(look,g,render({rim:[230,90,90]}),1).skinLidRed,-100)
+  // No rim reading on the render, or on the photo: the user's value stays.
+  assert.equal(refineSkin({...look,skinLidRed:30},g,render(),1).skinLidRed,30)
+  assert.equal(refineSkin({...look,skinLidRed:30},goal,render(rim),1).skinLidRed,30)
+  assert.equal('skinLidRed' in refineSkin(look,goal,render(),1),false)
+})
+
+test('the lid-rim zone: every texel of the band below the lower lid line, both sides; none under 24 texels',async()=>{
+  const {measure,location,rimZone}=await import('../../src/app/appearance/transfer.js')
+  const {lowerMargin,LID_RIM}=await import('../../src/portrait/periocular.js')
+  const {mapSize:N}=await import('../../src/skin/face-map.js')
+  assert.deepEqual(LID_RIM,{below:.5,width:1.6,from:25,to:42})
+  // The lid line by hand: 2.39 at x 34; at 25, 2.39 + 81 x .019 - .34 x (1 - .19825) = 3.65641.
+  assert.equal(lowerMargin(34),2.39)
+  assert.equal(+lowerMargin(25).toFixed(5),3.65641)
+  // The band (|x| 25..42, y within lid line - .5 +/- 1.6) [200,120,110]; the
+  // lid above it and the skin below it [150,110,90] (lid line ± 5 mm), the
+  // rest unpainted skin [140,100,80]. A zone wider, lower or higher than the
+  // band takes in the other colours.
+  const band=(x,y)=>Math.abs(x)>=25&&Math.abs(x)<=42&&Math.abs(lowerMargin(Math.abs(x))-y-.5)<=1.6
+  const near=(x,y)=>Math.abs(x)>=20&&Math.abs(x)<=47&&Math.abs(lowerMargin(Math.abs(x))-y)<=5
+  const atlas=Array.from({length:N*N},(_,i)=>{const [x,y]=location(i);return band(x,y)?[200,120,110]:near(x,y)?[150,110,90]:[140,100,80]})
+  assert.deepEqual(rimZone(atlas),[200,120,110])
+  assert.deepEqual(measure(atlas).rim,[200,120,110])
+  // Only a sliver of the band in the atlas: no reading, and no key.
+  const sliver=atlas.map((c,i)=>{const [x,y]=location(i);return x>25&&x<26&&y<5&&y>-1||!(Math.abs(x)>=24&&Math.abs(x)<=43&&y>-3&&y<8)?c:undefined})
+  const n=sliver.filter((c,i)=>{if(!c)return false;const [x,y]=location(i);return Math.abs(x)>=25&&Math.abs(x)<=42&&Math.abs(lowerMargin(Math.abs(x))-y-.5)<=1.6}).length
+  assert.ok(n>0&&n<24,'fixture: 1-23 band texels, got '+n)
+  assert.equal(rimZone(sliver),null)
+  assert.equal('rim' in measure(sliver),false)
+})

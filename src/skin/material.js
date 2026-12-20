@@ -25,7 +25,7 @@ export function skinMaterial(complexion){
   const map=complexion.uniforms.dermis.value
   let stamp,patchesLoaded=false
   const uniforms={skinDiffusion:{value:lut}}
-  for(const key of ['Photo','Coverage','Surface','Gain','Spread','Back','Oil','Light','Relief','Pattern','Region','Specks','Patches']){
+  for(const key of ['Photo','Coverage','Surface','Gain','Spread','Back','Oil','Light','Relief','Pattern','Region','Specks','Patches','Lid']){
     uniforms['skin'+key]={value:new T.Vector4()}
   }
   function update(look){
@@ -60,6 +60,7 @@ export function skinMaterial(complexion){
     uniforms.skinPattern.value.set(s.skinMottle*.01,s.skinFreckleSize*.01,s.skinFreckleDark*.01,s.skinSpots*.01)
     uniforms.skinRegion.value.set(s.skinEye*.01,s.skinJoint*.01,s.skinSun*.01,s.skinIndirectAO*.01)
     uniforms.skinSpecks.value.set(s.skinBodySpots*.01,s.skinNormal*.01,s.skinCrevice*.01,s.skinEyeRed*.01)
+    uniforms.skinLid.value.set(s.skinLidRed*.01,0,0,0)
     complexion.uniforms.skinFinish.value.set(s.skinTexture*.01,s.skinRoughness*.01,s.skinFlush*.01,s.skinFreckles*.01)
     return s
   }
@@ -71,7 +72,7 @@ export function skinMaterial(complexion){
 export const skinGLSL=microGLSL+libraryGLSL+bodyPatchGLSL+`
 
 uniform vec4 skinPhoto,skinCoverage,skinSurface;
-uniform vec4 skinGain,skinOil,skinRelief,skinPattern,skinRegion,skinSpecks;
+uniform vec4 skinGain,skinOil,skinRelief,skinPattern,skinRegion,skinSpecks,skinLid;
 centroid varying vec2 vOptics;
 float skinMask(){
   return (1.-vFeatures.x)*(1.-vFeatures.y)*(1.-smoothstep(.09,.8,vFeatures.w));
@@ -159,6 +160,9 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   // about equal luminance (.2126*.3 = .7152*.09), over the same patch as the
   // under-eye shading, which reaches from the lower lid rim to below the eye.
   varied*=exp(eyes*skinSpecks.w*vec3(.3,-.09,0.));
+  // Lower-lid redness (skinLidRed, -1..1, 0 = off): the same colour shift on
+  // the narrow band just below the lower lid line (periocular.js lidRim).
+  varied*=exp(lidRim(p)*skinLid.x*vec3(.3,-.09,0.));
   varied*=1.+front*skinSurface.w*((fine.r-.5)*.34+(fine.a-.5)*.17+(spots.g-.5)*.18);
   varied*=1.+.136*dry-.19*lines-.081*sweat;
   varied*=exp(-skinSpecks.z*(1.+pores)*relief.cavity*vec3(.30,.39,.45));
