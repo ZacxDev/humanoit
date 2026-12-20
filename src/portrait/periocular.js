@@ -57,6 +57,25 @@ export function periocular(data,finish){
   return {tint,update}
 }
 
+// The lower lid line on the neutral template: height in mm above the 1.6 m
+// plane at lateral distance x mm. LOWER_MARGIN is the one coefficient set:
+// lowerMargin() below and the shader's lowerMargin (lidGLSL, used by lidRim,
+// wetMargin and lidColour) are both built from it, and a test evaluates the
+// generated GLSL against this function.
+export const LOWER_MARGIN={centre:34,height:2.39,curve:.019,outerCurve:.002,outerFrom:35,outerTo:43,
+  inner:.34,innerFrom:23,innerTo:30}
+export function lowerMargin(x){
+  const m=LOWER_MARGIN,dx=x-m.centre
+  return m.height+dx*dx*(m.curve+m.outerCurve*smooth(m.outerFrom,m.outerTo,x))-m.inner*(1-smooth(m.innerFrom,m.innerTo,x))
+}
+// The band of skin just below that line that skinLidRed tints: centred
+// LID_RIM.below mm under it, half-width LID_RIM.width (lidBand), across
+// LID_RIM.from..to mm laterally. Placed on the default character so the
+// eval's rim band moves and its under-eye band does not (numbers in the
+// commit).
+export const LID_RIM={below:.5,width:1.6,from:25,to:42}
+const glsl=n=>Number.isInteger(n)?n+'.':String(n)
+
 // Fine bands live on the neutral skin, so the same tissue stays glossy
 // as the lower lid lifts. Widths and distances here are millimetres.
 export const lidGLSL=`
@@ -66,8 +85,15 @@ float lidBand(float distanceToRim,float width){
   return exp(-q*q);
 }
 float lowerMargin(float x){
-  float dx=x-34.;
-  return 2.39+dx*dx*(.019+.002*smoothstep(35.,43.,x))-.34*(1.-smoothstep(23.,30.,x));
+  float dx=x-${glsl(LOWER_MARGIN.centre)};
+  return ${glsl(LOWER_MARGIN.height)}+dx*dx*(${glsl(LOWER_MARGIN.curve)}+${glsl(LOWER_MARGIN.outerCurve)}*smoothstep(${glsl(LOWER_MARGIN.outerFrom)},${glsl(LOWER_MARGIN.outerTo)},x))
+    -${glsl(LOWER_MARGIN.inner)}*(1.-smoothstep(${glsl(LOWER_MARGIN.innerFrom)},${glsl(LOWER_MARGIN.innerTo)},x));
+}
+float lidRim(vec3 p){
+  float x=abs(p.x)*1000.,y=p.y*1000.-1600.;
+  if(p.z<.086)return 0.;
+  return smoothstep(18.,${glsl(LID_RIM.from)},x)*(1.-smoothstep(${glsl(LID_RIM.to)},49.,x))
+    *lidBand(lowerMargin(x)-y-${glsl(LID_RIM.below)},${glsl(LID_RIM.width)});
 }
 float wetMargin(vec3 p){
   float x=abs(p.x)*1000.,y=p.y*1000.-1600.;

@@ -1,4 +1,5 @@
 import {mapSize as N,packFaceMap} from '../../skin/face-map.js'
+import {lowerMargin,LID_RIM} from '../../portrait/periocular.js'
 
 export const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
 export const median=a=>quantile(a,.5)
@@ -82,7 +83,23 @@ export function measure(atlas){
   }).concat(Object.entries(optional).flatMap(([key,zone])=>{
     const samples=patch(atlas,zone)
     return samples.length<24?[]:[[key,middle(samples)]]
-  })))
+  }),(r=>r?[['rim',r]]:[])(rimZone(atlas))))
+}
+// The lower-lid rim: the band of skin just below the lid line that the
+// shader's lidRim tints (portrait/periocular.js), on both sides. Per-channel
+// median of every texel in it. Dropping the darkest third or half (lower
+// lashes) read the rim worse on the 10 derivation rows of the match eval, so
+// nothing is dropped (numbers in the commit). Absent (no reading) under 24
+// texels.
+export function rimZone(atlas){
+  const samples=[]
+  for(let i=0;i<atlas.length;i++){
+    if(!atlas[i])continue
+    const [x,y]=location(i),ax=Math.abs(x)
+    if(ax<LID_RIM.from||ax>LID_RIM.to||Math.abs(lowerMargin(ax)-y-LID_RIM.below)>LID_RIM.width)continue
+    samples.push(atlas[i])
+  }
+  return samples.length<24?null:middle(samples)
 }
 function ramp(a,b,x){const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
 // Keep eyelashes, brows, occluded nostrils, lip edges and hair off the skin.

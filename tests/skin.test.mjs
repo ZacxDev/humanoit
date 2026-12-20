@@ -132,3 +132,25 @@ test('under-eye redness: a look without it reads 0 and sets a zero shader term; 
   const bad=file({skin:'#c8a08c'});bad.skin.skinEyeRed='red'
   assert.throws(()=>readSkinFile(bad),/Invalid skin file/)
 })
+
+test('lower-lid redness: a look without it reads 0 and sets a zero shader term; old skin files still import',()=>{
+  assert.equal(readSkin({}).skinLidRed,0)
+  const a=complexionUniforms(),b=skinMaterial(a)
+  b.update({skin:'#c8a08c'})
+  assert.equal(b.uniforms.skinLid.value.x,0)
+  b.update({skin:'#c8a08c',skinLidRed:-50})
+  assert.equal(b.uniforms.skinLid.value.x,-.5)
+  b.dispose();a.dispose()
+  assert.ok(skinGLSL.includes('varied*=exp(lidRim(p)*skinLid.x*vec3(.3,-.09,0.));'))
+  const file=look=>({format:'humanoit-skin-1',skin:skinValues(look)})
+  const old=file({skin:'#c8a08c'})
+  delete old.skin.skinLidRed
+  assert.equal(readSkinFile(old).skinLidRed,0)
+  assert.equal(readSkinFile(file({skin:'#c8a08c',skinLidRed:-50})).skinLidRed,-50)
+})
+
+test('the lid-rim band the shader tints is the one the fit reads (periocular.js LID_RIM)',async()=>{
+  const {lidGLSL}=await import('../src/portrait/periocular.js')
+  const body=lidGLSL.slice(lidGLSL.indexOf('float lidRim'),lidGLSL.indexOf('float wetMargin'))
+  assert.equal(body.replace(/\s+/g,' ').trim(),'float lidRim(vec3 p){ float x=abs(p.x)*1000.,y=p.y*1000.-1600.; if(p.z<.086)return 0.; return smoothstep(18.,25.,x)*(1.-smoothstep(42.,49.,x)) *lidBand(lowerMargin(x)-y-0.5,1.6); }')
+})
