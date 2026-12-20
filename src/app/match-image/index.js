@@ -20,6 +20,7 @@ export function faceTargets(face){
 import {freckleScore,freckleLook} from './freckles.js'
 import {hairColor,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 import {measureViewHair,viewHairColor} from './views.js'
+import {scanHair,draftDesign,draftHair} from './hair-draft.js'
 
 const TOAST_MS=8000
 
@@ -72,6 +73,11 @@ export const defaults={
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),
   groomFor,
+  // Upstream 1.2's portrait hair draft (hair-draft.js). Off when the user
+  // hides research-only hair: drafted strands carry that restriction
+  // (hair-studio/export-terms.js researchHair).
+  draftHair,
+  researchHidden:async()=>(await import('../preferences.js')).preference('hideResearchHair'),
   // The studio renders a custom cut from its attached wig; ctx.edit does
   // not load attachments, so attach it before the edit draws.
   attachGroom:async(ctx,item)=>{
@@ -259,13 +265,33 @@ export async function matchImage(ctx,file,deps=defaults){
             const color=tone?.color??null
             const colorWhy=color?null:mask?tone.reason:found.hair?.error?'hair model unavailable':'no hair mask'
             const measure=found.hair?.data?measureHair(found.hair,found.face.points,found.pose?.points):null
-            const pick=measure?.confident?pickHairStyle(measure,await deps.hairStyles()):null
-            const style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
+            // A hairstyle drafted from this photo (upstream's portrait draft),
+            // else the closest library style that puts no fringe over a
+            // forehead the photo shows bare. `path` records which one ran.
+            let style=null,path=null,draftError=null,pick=null
+            if(measure?.confident&&deps.draftHair){
+              try{
+                if(await deps.researchHidden?.())throw Error('research-only hair is hidden')
+                const scan=(deps.scanHair??scanHair)(found.hair,found.face.points,deps.pixels(photo.image))
+                const design=draftDesign(scan.spec,{fringe:measure.fringe>=FRINGE})
+                const drafted=await deps.draftHair(design)
+                const traits=groomAttributes(drafted.fibers)??{}
+                style={source:'draft',id:'',name:drafted.name,groom:drafted.groom,item:drafted.item,
+                  length:traits.length??null,fringe:traits.fringe??null,belowChin:traits.belowChin,exact:true,family:design.family}
+                path='draft'
+              }catch(e){draftError=e?.message||String(e)}
+            }
+            if(!style&&measure?.confident){
+              const photoBangs=measure.fringe>=FRINGE
+              pick=pickHairStyle(measure,(await deps.hairStyles()).filter(s=>photoBangs||s.fringe!==true))
+              style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
+              if(style)path='library'
+            }
             if(stopped())return {cancelled:true}
             const why=found.hair?.error?'hairstyle: hair model unavailable':!found.hair?'hairstyle: no hair mask':
               !measure?.confident?'hairstyle: too little hair in view':!style?'hairstyle: no installed style'+
               (pick?.download?' · '+pick.download.name+' matches · download it in Settings → Packages':''):null
-            if(color||style)done(step,{color,style,measure,why,colorWhy})
+            if(color||style)done(step,{color,style,measure,why,colorWhy,path,draftError})
             // Without a mask the hairstyle reason only repeats the colour's.
             else steps.push({step,skipped:colorWhy+(why&&mask?' · '+why:'')})
             continue
