@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
+import {PerspectiveCamera,OrthographicCamera} from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {cameraTools} from '../../src/studio/view.js'
 
 const hooks=registerHooks({load(url,ctx,next){
   if(url.endsWith('/hair-studio/reference.css'))return {format:'module',source:'',shortCircuit:true}
   return next(url,ctx)
 }})
-const {alignPhoto}=await import('../../src/hair-studio/reference.js')
+const {alignPhoto,saveReferenceView,restoreReferenceView}=await import('../../src/hair-studio/reference.js')
 hooks.deregister()
 
 function screen({size,x,y,angle},u,v){
@@ -27,6 +30,45 @@ test('degenerate or extreme landmark pairs cannot replace an existing registrati
   const v={size:100,x:0,y:0,angle:0},a={x:0,y:0},b={x:1,y:1},far={x:20,y:25}
   for(const marks of [[a,a,a,b],[a,b,a,a],[a,b,a,far],[a,b,a,{x:NaN,y:0}]])
     assert.equal(alignPhoto(v,marks),undefined)
+})
+
+test('saved cameras restore projection, lens, target and orbit zoom without refitting',t=>{
+  const cancel=globalThis.cancelAnimationFrame
+  globalThis.cancelAnimationFrame=()=>{}
+  t.after(()=>{if(cancel)globalThis.cancelAnimationFrame=cancel;else delete globalThis.cancelAnimationFrame})
+  const camera=new PerspectiveCamera(21),orbit=new OrbitControls(camera)
+  const stage={camera,orbit,render(){},
+    setCropDepth(depth,gate){this.cropDepth=depth;this.cropGate=gate},
+    setOptics({fov}){this.camera.fov=fov},
+    setProjection(ortho){
+      const next=ortho?new OrthographicCamera():new PerspectiveCamera()
+      next.fov=this.camera.fov
+      this.camera=orbit.object=next
+    }}
+  const ctx={s:{camera:{fov:21,ortho:false}},stage,view:cameraTools(stage,{}),
+    inspector:{refresh(){}},updateView(){},crop:'head',side:'both'}
+  orbit.target.set(.012,1.55,.02)
+  stage.camera.position.set(.012,1.55,.85)
+  orbit.update()
+  const front=saveReferenceView(ctx)
+  stage.setProjection(true)
+  ctx.s.camera={ortho:true,fov:36,speed:2}
+  stage.setOptics(ctx.s.camera)
+  stage.setCropDepth(.1,1.25)
+  orbit.target.set(.04,1.6,-.01)
+  stage.camera.position.set(1.1,1.6,-.01)
+  orbit.update()
+  const profile=saveReferenceView(ctx)
+  for(const shot of [front,profile,front]){
+    assert.equal(restoreReferenceView(ctx,shot),1)
+    assert.equal(!!stage.camera.isOrthographicCamera,shot.ortho)
+    assert.equal(ctx.s.camera.speed,2)
+    assert.equal(stage.camera.fov,shot.fov)
+    assert.deepEqual(orbit.target.toArray(),shot.point.target)
+    assert.ok(stage.camera.position.toArray().every((n,i)=>Math.abs(n-shot.point.position[i])<1e-9))
+    assert.equal(stage.cropDepth,shot.point.depth??0)
+    assert.equal(stage.cropGate,shot.point.gate)
+  }
 })
 
 // HAIR_BROWSER=1 node --test tests/hair-studio/reference.test.mjs
@@ -63,7 +105,10 @@ if(process.env.HAIR_BROWSER==='1')test('session photo overlay is separate from t
     paint.fillStyle='red';paint.fillRect(0,0,400,400)
     paint.fillStyle='blue';paint.fillRect(400,0,400,400)
     window.data=Array.from(new Uint8Array(await (await new Promise(ok=>sample.toBlob(ok))).arrayBuffer()))
-    window.ctx={s:{hairHistoryId:'a'},stage:{renderer:{domElement:canvas}},open:new Map(),error(e){throw e}}
+    window.first={}
+    window.ctx={origin:first,s:{hairHistoryId:'a'},stage:{renderer:{domElement:canvas},camera:{fov:20}},
+      view:{angle:0,stop(){},save(){return {angle:this.angle}},restore(p){this.angle=p.angle}},
+      updateView(){},open:new Map(),error(e){throw e}}
     window.mount=()=>{
       window.dispose?.()
       area.replaceChildren()
@@ -104,8 +149,33 @@ if(process.env.HAIR_BROWSER==='1')test('session photo overlay is separate from t
   assert.ok(await plane.isVisible())
   assert.ok(await page.evaluate(()=>before===ctx.stage.renderer.domElement.toDataURL()))
   assert.deepEqual(await page.evaluate(()=>ctx.s),{hairHistoryId:'a'})
-  await page.evaluate(()=>{ctx.s={hairHistoryId:'b'};mount()})
+  await click('Save front')
+  await click('Left half')
+  await page.evaluate(()=>ctx.view.angle=90)
+  await click('Save profile')
+  await click('Front')
+  assert.equal(await page.evaluate(()=>ctx.view.angle),0)
+  assert.equal((await crop.boundingBox()).x,110)
+  await click('Profile')
+  assert.equal(await page.evaluate(()=>ctx.view.angle),90)
+  assert.equal((await crop.boundingBox()).x,100)
+  const replacement=page.waitForEvent('filechooser')
+  await click('Replace photo')
+  await (await replacement).setFiles({name:'other.png',mimeType:'image/png',buffer:Buffer.from(await page.evaluate(()=>data))})
+  await page.waitForFunction(()=>document.querySelector('.hair-reference-crop').dataset.part==='whole')
+  await click('Update profile view')
+  await page.evaluate(()=>{ctx.origin={};ctx.s={hairHistoryId:'a'};mount()})
   assert.equal(await plane.count(),0)
+  assert.ok(await page.getByRole('button',{name:'Save front'}).isVisible())
+  await page.evaluate(()=>{ctx.origin=first;ctx.s={hairHistoryId:'a'};mount()})
+  assert.equal((await crop.boundingBox()).width,600)
+  await click('Front')
+  assert.equal((await crop.boundingBox()).x,110)
+  await click('Profile')
+  assert.equal((await crop.boundingBox()).width,600)
+  await click('Clear profile view')
+  assert.ok(await page.getByRole('button',{name:'Save profile'}).isVisible())
+  assert.deepEqual(await page.evaluate(()=>ctx.s),{hairHistoryId:'a'})
   assert.deepEqual(requests,[])
   assert.deepEqual(errors,[])
 })

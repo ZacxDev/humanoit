@@ -20,6 +20,21 @@ function describe({id,mesh}){
     regions:mesh.material.map(m=>m.name),count:g.attributes.position.count}
 }
 
+// The standing capture samples every source key. Keep only contacting
+// vertices so paused skin highlights follow the same pad as live editing
+// without copying a full-body pressure texture into every cache record.
+function captureFeet(frame){
+  const pressure=frame.footPressure
+  let count=0
+  for(let i=0;i<pressure.length;i++)if(pressure[i])count++
+  const contact=new Float32Array(2*count)
+  for(let i=0,j=0;i<pressure.length;i++)if(pressure[i]){
+    contact[j++]=i
+    contact[j++]=pressure[i]
+  }
+  return {contact,digits:frame.digits}
+}
+
 // The short standing loop fits in memory at full precision. Copy only
 // changing channels. Everything else is shared for a given mesh layout.
 export function encodePreview(){
@@ -53,7 +68,7 @@ export function encodePreview(){
         for(const id of waleIndices)knit[offset++]=a.waleStrain.array[id]
       }
     }
-    return {layout,positions:positions.map(a=>a.slice()),strain,knit,motion,pupil:frame.pupil,
+    return {layout,...(frame.footsie?{feet:captureFeet(frame)}:{}),positions:positions.map(a=>a.slice()),strain,knit,motion,pupil:frame.pupil,
       joints:frame.joints.slice(),rotations:frame.rotations.slice(),raw:head.raw.slice(),loads:frame.dynamics.loads.slice()}
   }
 }

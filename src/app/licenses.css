@@ -25,3 +25,13 @@ body:has(.pack-message){background:#1c1a18;color:#eee3da}
 .pack-message button,.pack-message a{font:inherit}
 .pack-message button{background:#ffb492;border:none;color:#271d18;padding:.55rem 1.2rem;border-radius:.5rem;cursor:pointer;margin-right:1rem}
 .pack-message a{color:#ffb492}
+
+.asset-terms{font-size:12px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.asset-terms summary{cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--sub);padding:9px 7px}
+.asset-terms summary::-webkit-details-marker{display:none}
+.asset-terms summary:hover,.asset-terms[open] summary,.asset-credits,.terms-rows a{color:var(--strong)}
+.asset-terms summary svg:last-child{margin-left:auto}
+.asset-terms[open] summary svg:last-child{transform:rotate(180deg)}
+.terms-rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 15px;color:var(--sub);padding:2px 8px 13px;line-height:1.45}
+.terms-rows strong{color:var(--strong);font-weight:500}
+.asset-credits,.terms-rows a{text-underline-offset:2px}

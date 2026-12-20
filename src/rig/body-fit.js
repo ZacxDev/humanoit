@@ -38,7 +38,7 @@ export async function bodyMotionBasis(b,m,state,progress,load=loadClip){
     }
     await progress?.(basis.length/count)
   }
-  const convert=createRetargeter(b,m.rest),sample=idle.sampler()
+  const convert=createRetargeter(b,m.rest),sample=idle.sampler({rig:b})
   const channels=new Float64Array(9*b.jointNames.length)
   for(let i=0;i<idleSamples;i++){
     const keys=sample(idle.length*(i+.23)/idleSamples)

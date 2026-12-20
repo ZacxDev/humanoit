@@ -78,3 +78,21 @@ test('a tip wrapped to the front cannot drag a nape lock across the chest',()=>{
   settle(styled,fibers,field)
   for(const a of [styled.out,fibers.out])assert.ok(a[16*3+2]<-.075)
 })
+
+test('a curled guide retains lateral bends after shoulder contact, with clearance',()=>{
+  const field=contactField([box(.11,1.36,0,.18,.18,.15)],new Matrix4())
+  const src=lock(.022)
+  for(let i=12;i<N;i++)src[i*3]+=.012*Math.sin(i*1.24)
+  function fit(curls){
+    const styled={out:src.slice(),holds:new Float32Array(1)},fibers={out:src.slice(),ids:Uint16Array.of(0)}
+    const stats=settle(styled,fibers,field,null,curls)
+    assert.equal(stats.touched,1)
+    let drift=0
+    for(let i=12*3;i<stride;i+=3){
+      assert.ok(field.gap(...styled.out.slice(i,i+3))>0)
+      drift+=Math.abs(styled.out[i]-src[i])
+    }
+    return drift
+  }
+  assert.ok(fit([0])<fit([]))
+})

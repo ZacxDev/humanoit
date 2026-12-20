@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {join,relative,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {zipSync} from 'fflate'
+import pkg from '../package.json' with {type:'json'}
 import {stageShared} from './build.mjs'
 import {maxCompanionBytes} from '../src/platform/web/install-command.js'
 
@@ -46,6 +47,6 @@ export async function buildCli(emit,origin){
     const file='humanoit-companion-cli-'+sha256.slice(0,16)+'.zip'
     const item={platform:'cli',arch:'any',label:'Node.js',file,size:source.length,sha256,installerSha256}
     emit({type:'asset',fileName:'companion/'+file,source})
-    emit({type:'asset',fileName:'companion/manifest.json',source:JSON.stringify({protocol:1,downloads:[item]})})
+    emit({type:'asset',fileName:'companion/manifest.json',source:JSON.stringify({protocol:1,version:pkg.version,downloads:[item]})})
   }finally{await rm(temp,{recursive:true,force:true})}
 }

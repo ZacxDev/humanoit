@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {zipSync,strToU8,unzipSync,strFromU8} from 'fflate'
-import {stride,N,validateGroom,accentMask} from './curves.js'
+import {stride,N,validateGroom,retiredCut,accentMask} from './curves.js'
 import {pigmentSampler} from './root-pigment.js'
 import {guideWidth} from './guide-width.js'
 import {bakeMotion} from './dynamics.js'
@@ -129,6 +129,7 @@ async function fittedCards(studio,look){
 
 export async function bake(ctx,type,{onProgress,signal,target='mobile',animation='auto'}={}){
   const studio=ctx.stage.figure.studio,look=ctx.s.look,s=look.groom
+  if(retiredCut(s.cut))throw Error('Choose an available hairstyle before exporting.')
   const cut=s.cut,asset=studio.asset
   const current=()=>!signal?.aborted&&ctx.s.look.groom===s&&s.cut===cut&&studio.asset===asset
   if(signal?.aborted||!await confirmHairExport(s,asset,studio.assetId)||!current())return

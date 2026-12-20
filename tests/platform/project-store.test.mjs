@@ -155,3 +155,15 @@ test('blocked storage allows explicit folder access in this tab and never replac
   assert.deepEqual(dir.files.get('New.humanoit'),next)
   assert.equal((await env.open()).projectsName,null)
 })
+
+test('mesh preview reads only single OBJ and GLB names in the authorized folder',async()=>{
+  const dir=directory(),store=await fixture(dir).open()
+  dir.files.set('Test mesh.obj',strToU8('v 1 2 3'))
+  const mesh=await store.readMesh('Test mesh.obj',store.id)
+  assert.equal(await mesh.text(),'v 1 2 3')
+  for(const invalid of [file,'/Target.obj','../Target.glb','archive.zip'])
+    await assert.rejects(store.readMesh(invalid,store.id),{status:400})
+  await assert.rejects(store.readMesh('Test mesh.obj','previous'),{status:409})
+  await store.forget()
+  await assert.rejects(store.readMesh('Test mesh.obj',store.id),{status:409})
+})

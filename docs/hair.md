@@ -2,16 +2,35 @@
 
 Open **Hair → Hairstyle → Library** and choose a style. **Edit hairstyle** opens the strand controls. If the hair covers the screen while you work, hold <kbd>Alt</kbd> and drag to orbit.
 
+## Reconstruct guide curves from reference views
+
+The [reference guide workflow](../skills/humanoit-hair/references/photo.md#reconstruct-a-reference-hairstyle) uses the source checkout and a separately built local GroomLab core. It produces an editable .hair file. Import it under **Hair → Hairstyle → Library**. The browser and Companion can use the resulting design without the native solver.
+
+For a layered style, trace the fringe, side sweeps and ends separately in both views. Inspect the fitted shape against the actual head and clothing. A shoulder can push a curl away from its original path. Ask an assistant with project access to check the affected locks with `humanoit_measure_hair_guides`.
+
 ## Match a front and side photo
 
 1. In **Edit**, choose **Strands** and open **Photo overlay**. Use **Open photo** to choose a JPEG, PNG or WebP. If two views share a picture, choose **Left half** or **Right half**. Each half remembers its own alignment.
 2. Set the camera first. Choose **Align points**. Click two recognizable points in the photo and the corresponding two points on the model, in the same order. For a front view, try the outside corners of the eyes. Use points far enough apart to make the alignment stable.
 3. Set opacity near 50%. Hide and show the photo to check the hairline. Check where each crest sits relative to the eyes, then the angle at which the hair turns toward the temple. A matching outline can still hide a different comb direction.
-4. Return to the other camera and repeat. The photo stays in the current editor session. It does not enter the project, thumbnail, export or generation service.
+4. Choose **Save front**. Turn to the other view, align its photo and choose **Save profile**. Click **Front** or **Profile** to recall that camera and overlay. The refresh icon updates a slot and × clears it. The photo stays in the current editor session. It does not enter the project, thumbnail, export or generation service.
 
 When generating from a portrait, **Use portrait colors** appears during review if the solver has enough color information. It starts off. Toggle it to compare the suggested hair and root colors before applying. Some results also include an accent. Strong colored lighting can resemble a dye or root transition. Review the result under your character’s lights. See [Companion setup](companion.md#optional-models-and-solvers) for the local solver.
 
 To reuse an existing look, apply a library hairstyle with **Detailed strands** before opening **Generate**. In the new portrait’s review, enable **Use current finish**. This copies global strand thickness, gloss, shading, tip fullness, hairline softness and colors. Combine it with **Use portrait colors** to prefer the new photo’s pigment and root pattern. The new cut keeps its own curves, trim and motion. Hand-painted locks and group selections belong to the original curves.
+
+## Match the size of a cut
+
+1. Pause motion. In **Edit**, use **Section → All** and **Lock group → All guides**. With a strand-only style you can take a **Blend saves → Snapshot** before editing.
+2. Face forward and leave a margin around the crown, sides and tips. In **Hair silhouette**, choose **Show mask** to see the visible strand paths without lighting. **Save mask PNG** produces a white-on-black image at viewport size. It excludes the photo, brush overlays and strand thickness.
+3. Hide the mask and show the aligned photo. Choose **Fit silhouette → Match front box**. Drag a rectangle around the target hair from the top left to the bottom right. Release to adjust width, crown height and hanging ends together. Press Esc to cancel. Undo reverses the entire adjustment. The box estimates overall size and leaves individual waves for you to shape.
+4. Recall **Profile** and adjust **Back depth** and **Forehead clearance**. Use **Lower width**, **Extend ends** and **Ends forward** to position waves over the shoulders. Drag to preview. On release the editor fits the strands against the character and returns the slider to zero. Each move adjusts the current shape.
+
+Use Section and Lock group to restrict changes. [Fit files](../skills/humanoit-hair/references/workflow.md#resize-a-saved-cut) apply several adjustments at once. To create a new cut, open an [original lock recipe](../skills/humanoit-hair/references/author.md) with **Library → Import**, inspect the preview and choose **Apply hairstyle**.
+
+## Combine two versions
+
+For strand-only hair, use **Blend saves → Snapshot** before editing or **Open .hair** to load another version with the same source strands and terms. Select a lock group or section. **Protect** keeps a second group unchanged, even when selections overlap. Set **Blend amount** toward the source and choose **Apply blend**. The default moves guide paths. **Include local finish** also blends local thickness, root offsets and tint strength. The current palette, pins and trim remain. Recheck the result in both views. Snapshots last for the session and Undo reverses a blend.
 
 ## Isolate a lock
 

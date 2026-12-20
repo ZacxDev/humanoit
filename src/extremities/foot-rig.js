@@ -3,9 +3,13 @@
 import {Quaternion,Vector3} from 'three'
 import {smooth,clamp} from '../math/mesh.js'
 import {toes,controlsFor} from './controls.js'
+import {gapFactor} from './foot-shape-controls.js'
 import {createNailMask} from './nails.js'
 import {createToeSurfaceContact,webLimit} from './toe-contact.js'
 import {createFootContact} from './foot-contact.js'
+import {manualSprings} from './relax.js'
+import {hasSpring} from '../dynamics/toe-spring.js'
+import {motionPadInputs} from '../dynamics/plantar.js'
 
 const rad=Math.PI/180
 const bell=x=>Math.exp(-x*x)
@@ -108,18 +112,22 @@ function separation(p,leg,across,gather,turned){
   const edges=turned?'shaft':'edges'
   // Increase the safety margin towards the web clearance only when
   // turning two adjacent tips towards each other loads the chain.
-  const shell=turned?.00046+.00039*leg.convergence:.00046
+  const turnMargin=turned?.00039*leg.convergence:0
   const gaps=[],offsets=[0,0,0,0,0]
   const {x,y,z}=across
   for(let d=0;d<4;d++){
     const a=rays[d],b=rays[d+1]
+    // A fixed separation margin would undo the artist's spacing edits on
+    // close-set feet. Keep the extra protection for convergent tips.
+    const margin=.00046*Math.max(.5,gapFactor(leg.shape,d))
+    const shell=margin+turnMargin
     let gap=-.01,nearest=-.014
     for(const i of a[edges][1])for(const j of b[edges][0]){
       const dx=p[j]-p[i],dy=p[j+1]-p[i+1],dz=p[j+2]-p[i+2]
       const along=x*dx+y*dy+z*dz
       if(along>=(gather?.01446:.01045))continue
       const offset=dx*dx+dy*dy+dz*dz-along*along
-      const clearance=.00046-along-110*offset
+      const clearance=margin-along-110*offset
       if(offset<.005**2)gap=Math.max(gap,shell-along-110*offset)
       // Avoid a sudden tug as a curling tip passes the contact radius.
       if(gather)nearest=Math.max(nearest,clearance)
@@ -222,19 +230,31 @@ function fillWebs(p,rays,across,amount){
 export function createFootRig(data){
   const feet=[prepare(data,'left',1),prepare(data,'right',-1)]
   const contact=createFootContact(data)
-  let nailMask
-  function deform(out,values,{rest,ground=true}={}){
+  let nailMask,springs
+  function deform(out,values,{rest,ground=true,footContact,springs:allowSprings=true}={}){
+    if(ground&&allowSprings&&(hasSpring(values,'left')||hasSpring(values,'right'))){
+      springs??=manualSprings(data)
+      out=springs(out,rest,values)
+    }
     const p=out.positions
     let changed=false
     const load={left:0,right:0}
+    const pads=ground?motionPadInputs(values):undefined
     for(const leg of feet){
       const {side,sign,foot,ball,rays,sole,baseline}=leg
       leg.compliance=0
+      if(pads?.[side].padResponse){
+        load[side]=(values[side]?.padCompression??values.padCompression??50)*.01
+        changed=true
+      }
       const c=controlsFor(values,side,'pose')
       const shape=controlsFor(values,side,'shape')
+      leg.shape=shape
       const tips=shape&&rays.map(({id})=>shape[id+'TipHeading'])
       const turn=tips?smooth(0,.5,Math.max(...tips.map(Math.abs))):0
-      if(!c&&!turn)continue
+      const activeBend=out.springPose?.[side]
+      const spring=activeBend?smooth(0,3,Math.max(0,...rays.map(({id})=>activeBend[id+'Ip']??0))):0
+      if(!c&&!turn&&!spring)continue
       if(turn){
         let convergence=0
         for(let i=1;i<tips.length;i++)convergence=Math.max(convergence,tips[i-1]-tips[i])
@@ -250,8 +270,8 @@ export function createFootRig(data){
       const advanced=c&&(c.archFlex||c.metatarsalFan||c.plantarFolds||c.toeSideFill||
         c.toeGather||c.padCompression||rays.some(({id})=>c[id+'Dip']))
       if(!advanced){
-        if(turn){
-          separate(p,leg,axis(quat(out.rotations,ball),2,-sign),0,0,turn)
+        if(turn||spring){
+          separate(p,leg,axis(quat(out.rotations,ball),2,-sign),spring,0,turn)
           // A rotated transverse axis can push a loaded tip below the
           // floor. Keep the rest of the character fixed for a tip edit.
           if(ground)for(const {surface} of rays)for(const {k} of surface)p[k+1]=Math.max(0,p[k+1])
@@ -260,7 +280,7 @@ export function createFootRig(data){
       }
       const arch=c.archFlex,fan=c.metatarsalFan,folds=c.plantarFolds*.01
       changed=true
-      load[side]=c.padCompression*.01
+      if(!pads?.[side].padResponse)load[side]=c.padCompression*.01
       const frame=quat(out.rotations,foot).multiply(rest?quat(rest.rotations,foot).invert():baseline)
       const up=axis(frame,1),width=axis(frame,0,sign)
       const across=axis(quat(out.rotations,ball),2,-sign)
@@ -299,7 +319,7 @@ export function createFootRig(data){
         move(p,k,up,archHeight*a.arch+.00125*bend*a.ballFold-.0011*shin*a.instep)
         move(p,k,width,fanWidth*a.fan)
       }
-      const strength=smooth(0,2,Math.max(Math.abs(arch),Math.abs(fan)*4,folds*20,load[side]*20,c.toeGather,
+      const strength=smooth(0,2,Math.max(Math.abs(arch),Math.abs(fan)*4,folds*20,load[side]*20,c.toeGather,2*spring,
         ...rays.map(({id})=>Math.abs(c[id+'Dip']||0))))
       separate(p,leg,across,strength,c.toeGather*.01,turn)
       if(c.toeSideFill)fillWebs(p,rays,across,c.toeSideFill*.01)
@@ -309,6 +329,7 @@ export function createFootRig(data){
       }
     }
     if(out.footPressure)delete out.footPressure
+    if(out.plantarRest)delete out.plantarRest
     if(changed&&ground){
       let min=Infinity
       for(let k=1;k<p.length;k+=3)min=Math.min(min,p[k])
@@ -317,12 +338,21 @@ export function createFootRig(data){
         for(let k=1;k<out.joints.length;k+=3)out.joints[k]-=min
       }
       if(load.left||load.right){
-        contact.apply(p,load)
+        if(pads)out.plantarRest=contact.rest(p,pads)
+        contact.apply(p,{...load,digits:pads,manual:values,previousLoad:footContact?.previousLoad})
         // Pressure belongs to this pose. The next call reuses the scratch map.
         out.footPressure=contact.pressure.slice()
       }
     }
     for(const leg of feet)if(leg.compliance)leg.contact(p,leg.compliance,ground)
+    if(!ground&&footContact){
+      // Reapply contact after the fold solve, in the same order as capture.
+      // The preserved world height already includes the pressure displacement.
+      const pads=motionPadInputs(values)
+      if(pads)out.plantarRest=contact.rest(p,pads)
+      contact.apply(p,{...footContact,...load,digits:pads})
+      out.footPressure=contact.pressure.slice()
+    }
     return out
   }
   return deform

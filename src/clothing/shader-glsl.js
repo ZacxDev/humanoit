@@ -114,6 +114,9 @@ uniform sampler2D g_twill;
 #ifdef CLOTH_WOOL
 uniform sampler2D g_woolLoops;
 #endif
+#ifdef CLOTH_TEXTILE
+uniform sampler2D g_textile;
+#endif
 uniform bool g_builtinWeave;
 #ifdef CLOTH_SWATCH
 uniform sampler2D g_swatch;
@@ -312,6 +315,18 @@ void clothDirect(const in IncidentLight light,const in vec3 p,const in vec3 n,
   if(clothSheen<=0.&&clothPearl<=0.&&clothRim<=0.&&clothSparkle<=0.)return;
   vec3 h=clothUnit(view+light.direction);
   float diffuseFacing=saturate(dot(light.direction,n));
+  #ifdef CLOTH_TEXTILE
+    // Broad, dye-tinted highlights across the warp. The nap catches light
+    // near the silhouette even as the surface turns away from the key.
+    float width=(g_kind==FAB_FINEWOVEN?.62:.28)*(1.-.6*mat.roughness);
+    float warp=clothLobe(h,n,.055,width);
+    float fuzz=clothRim*(.28+.72*saturate(dot(-light.direction,view)));
+    vec3 tint=sqrt(max(vec3(0.),mat.diffuseColor));
+    reflected.directSpecular+=light.color*(
+      (.029+.075*tint)*warp*clothSheen*diffuseFacing+
+      (.012+.035*tint)*fuzz);
+    return;
+  #endif
   vec3 highlights=g_primaryTint*clothLobe(h,n,g_primaryShift,g_primarySmoothness);
   if(g_secondaryLobe)highlights+=.68*g_secondaryTint*clothLobe(h,n,g_secondaryShift,g_secondarySmoothness);
   #ifdef CLOTH_STOCKING
@@ -370,9 +385,41 @@ const surface=/* glsl */`
   float compression=smoothstep(.023,.21,shortening);
   float draw=smoothstep(.005,.7,elongation);
   vec2 yarnUV=clothUV*vec2(50.,61.)*g_weaveTiling;
+  // A second output for renderers that shade broad areas of colour.
+  // Keep the cut's map, print and vertex paint. Thread relief, wear
+  // and specular finishes continue to affect the physical output only.
+  vec3 clothPigment=diffuseColor.rgb;
+  float clothRoughness=roughnessFactor;
   float relieved=g_weaveNormalStrength*(1.+draw*g_tensionNormalBoost);
-  #ifdef CLOTH_TWILL
+  #ifdef CLOTH_TEXTILE
+    // Panel UVs in metres at rest. One repeat spans 32 warp yarns, or
+    // twelve knit wales by sixteen courses. Keep the broader mottling
+    // independent of stitch size and coherent when the wearer moves.
+    float count=g_kind==FAB_BRUSHEDKNIT?12.:32.;
+    vec2 tileUV=clothUV*(1000./(g_yarnPitch*count));
+    vec4 wash=texture2D(g_textile,clothUV*vec2(4.8,3.6));
+    vec4 slub=texture2D(g_textile,clothUV*vec2(25.,9.)+.37);
+    float irregularity=g_kind==FAB_BRUSHEDKNIT?.28:.68;
+    vec2 drift=irregularity*(vec2(wash.a,slub.a)-.5)/count;
+    vec4 thread=texture2D(g_textile,tileUV+drift);
+    float pick=thread.b-.5;
+    float variation=(wash.a-.5)+.71*(slub.a-.5)+.43*(thread.a-.5);
+    float microLoop=2.1*pick+.64*(thread.a-.5);
+    vec2 slope=vec2(0.);
+    if(!g_weaveNormalMapSet&&!g_normalMapSet)slope=(thread.rg*2.-1.)*relieved;
+    if(!g_colorMapSet){
+      diffuseColor.rgb*=max(.2,1.+g_dyeVariation*variation);
+      if(g_kind==FAB_WASHEDTWILL){
+        float worn=smoothstep(.04,.68,.6*variation+.94*pick);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.81,.88),.16*g_dyeVariation*worn);
+      }
+    }
+    if(!g_roughnessMapSet)roughnessFactor+=.13*(thread.a-.5)-.16*pick;
+    float nap=g_fiberNap*max(.2,1.+.75*variation);
+    diffuseColor.rgb+=(.012+.18*sqrt(diffuseColor.rgb))*nap*grazing*grazing;
+  #elif defined(CLOTH_TWILL)
     ${twillSurface}
+    clothPigment=mix(clothPigment,g_stripeColor,stripe);
   #elif defined(CLOTH_COUTURE)
     #ifdef CLOTH_INTERLOCK
     // Compact cotton jersey. Resolve opposing loops up close, then fade
@@ -431,6 +478,7 @@ const surface=/* glsl */`
       float edge=abs(hem-g_woolStripeOffset+.63*(yarn.b-.65))-.5*g_woolStripeWidth;
       diffuseColor.rgb=mix(diffuseColor.rgb,g_woolStripeColor,1.-smoothstep(-aa,aa,edge));
     }
+    clothPigment=diffuseColor.rgb;
     diffuseColor.rgb*=max(.12,fibers);
     float nap=g_woolFuzz*(.68+.58*yarn.a)*grazing*grazing;
     diffuseColor.rgb+=nap*(.046+.30*sqrt(diffuseColor.rgb));
@@ -468,6 +516,7 @@ const surface=/* glsl */`
     float stripe=1.-smoothstep(-aa,aa,border);
     float stitch=1.-smoothstep(.3,.3+aa,abs(h-1.4));
     float thread=.5+.5*cos(2180.*vFabricUV.x)*clothResolved(vFabricUV*347.);
+    clothPigment=mix(clothPigment,g_stripeColor,stripe);
     diffuseColor.rgb=mix(diffuseColor.rgb,g_stripeColor,clamp(stripe+.45*stitch*thread,0.,1.));
   }
   #endif
@@ -480,9 +529,17 @@ const surface=/* glsl */`
     diffuseColor.rgb*=1.-.11*lip-.53*line-.29*piping;
     slope.y+=.14*line-.16*piping;
   }
-  if(g_colorMapSet)diffuseColor.rgb*=texture2D(g_colorMap,mapUV).rgb;
+  if(g_colorMapSet){
+    vec3 printColor=texture2D(g_colorMap,mapUV).rgb;
+    clothPigment*=printColor;
+    diffuseColor.rgb*=printColor;
+  }
   if(g_opacityMapSet)diffuseColor.a*=texture2D(g_opacityMap,mapUV).r;
-  if(g_roughnessMapSet)roughnessFactor*=texture2D(g_roughnessMap,mapUV).r;
+  if(g_roughnessMapSet){
+    float finish=texture2D(g_roughnessMap,mapUV).r;
+    clothRoughness*=finish;
+    roughnessFactor*=finish;
+  }
   vec2 restSlope=vec2(0.);
   if(g_baseWrinkleMapSet)restSlope=texture2D(g_baseWrinkleMap,mapUV).xy*2.-1.;
   float tuck=0.;
@@ -523,6 +580,10 @@ const surface=/* glsl */`
   clothSheen=0.;
   clothSparkle=0.;
   clothPearl=0.;
+  #ifdef CLOTH_TEXTILE
+    clothSheen=g_specularStrength*(1.-.32*draw)*max(.2,1.+.72*pick);
+    clothRim=nap*grazing*grazing;
+  #endif
   if(g_regionBand){
     // A folded lip and inset line of stitching follow the cut (including
     // tilted bands) independently of material rotation or pattern scale.
@@ -724,13 +785,21 @@ const surface=/* glsl */`
     }
   #endif
   normal=clothUnit(yarnBasis*vec3(slope*g_normalStrength,1.));
-  clothAxis=g_strandTangent?yarnBasis[0]:yarnBasis[1];
+  #ifdef CLOTH_TEXTILE
+    clothAxis=yarnBasis[1];
+  #else
+    clothAxis=g_strandTangent?yarnBasis[0]:yarnBasis[1];
+  #endif
   roughnessFactor=clamp(roughnessFactor,.06,1.);
 `
 const overlays=/* glsl */`
+  float textileAccess=g_occlusionMapSet?texture2D(g_occlusionMap,mapUV).r:1.;
   #ifdef CLOTH_SWATCH
-    outgoingLight-=(1.-cavity)*(reflectedLight.indirectDiffuse+.45*reflectedLight.indirectSpecular);
+    float localExposure=cavity*textileAccess;
+  #else
+    float localExposure=textileAccess;
   #endif
+  outgoingLight-=(1.-localExposure)*(reflectedLight.indirectDiffuse+.45*reflectedLight.indirectSpecular);
   #ifdef CLOTH_TWILL
     outgoingLight*=twillShade;
   #endif
@@ -767,6 +836,12 @@ const overlays=/* glsl */`
   }
 `
 export function installFabric(shader,uniforms,fields,options){
+  // Optional inputs for a viewport lighting model. The renderer needs
+  // no knowledge of fabric types, library IDs, or diagnostic modes.
+  shader.surfaceInputs={
+    pigment:'clothPigment',roughness:'clothRoughness',
+    access:'clothAccess',lit:'g_diagnostic==0'
+  }
   Object.assign(shader.uniforms,uniforms)
   shader.vertexShader=varyings+`
     #ifdef CLOTH_TWILL
@@ -808,10 +883,19 @@ export function installFabric(shader,uniforms,fields,options){
     .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+functions)
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+surface)
     .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
-      #ifdef CLOTH_COUTURE
+      #ifdef CLOTH_TEXTILE
+        // The anisotropic yarn lobe above supplies the fabric highlight.
+        // Retain a soft base reflection on the yarn and full metallic trims.
+        material.specularColor*=mix(.32,1.,metalnessFactor);
+      #elif defined(CLOTH_COUTURE)
         material.specularColor*=.29;
       #endif
       if(g_kind==FAB_HOSIERY||g_kind==FAB_SILK)material.specularColor*=.73-.4*vFabricRegion.x;
     `)
-    .replace('#include <opaque_fragment>',overlays+'\n#include <opaque_fragment>')
+    .replace('#include <opaque_fragment>',overlays+`
+      float clothAccess=(1.-saturate(vOcclusion))*textileAccess;
+      #ifdef CLOTH_LAYER_CONTACT
+        clothAccess*=1.-saturate(vLayerContact);
+      #endif
+      #include <opaque_fragment>`)
 }

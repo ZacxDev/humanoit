@@ -39,7 +39,7 @@ varying vec2 st;
 uniform sampler2D image,viewDepth,glare;
 uniform vec4 lens,grade,fx;
 uniform vec2 texel;
-uniform vec4 projection;
+uniform vec4 projection,gate;
 uniform bool perspective,indirectLight,smoothEdges;
 uniform float blur,blurLimit,blueFix;
 uniform mat4 motion;
@@ -48,7 +48,8 @@ float distanceFromEye(float raw){
   return perspective?projection.w/min(-1.e-8,z+projection.z):(projection.w-z)/projection.z;
 }
 vec3 viewAt(vec2 p,float d){
-  return vec3((p*2.-1.)*(perspective?d:1.)/projection.xy,-d);
+  vec2 ndc=(p*gate.xy+gate.zw)*2.-1.;
+  return vec3(ndc*(perspective?d:1.)/(projection.xy*gate.xy),-d);
 }
 vec2 disk(float i,float n){
   float a=i*2.39996323;
@@ -132,7 +133,7 @@ void main(){
     result.a=max(result.a,clamp(dot(glow,vec3(.5)),0.,1.));
     rgb+=glow;
   }
-  vec2 xy=2.*st-1.;
+  vec2 xy=2.*(st*gate.xy+gate.zw)-1.;
   rgb*=max(0.,1.-grade.y*smoothstep(.10,2.,dot(xy,xy)));
   vec3 straight=gradeColor(rgb/max(.00001,result.a));
   gl_FragColor=vec4(straight,result.a);

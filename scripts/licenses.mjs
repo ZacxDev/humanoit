@@ -5,6 +5,8 @@ import {fileURLToPath} from 'node:url'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const read=file=>readFileSync(join(root,file),'utf8')
+// Git can check out notices with CRLF while npm supplies LF (or vice versa).
+export const sameNotice=(a,b)=>a.replaceAll('\r\n','\n')===b.replaceAll('\r\n','\n')
 export function notices(){
   const lock=JSON.parse(read('package-lock.json'))
   const sections=['Humanoit browser dependencies (including fonts and transitive packages).',
@@ -29,7 +31,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   for(const [file,text] of Object.entries(notices())){
     const path=join('public/licenses',file)
     if(process.argv.includes('--check')){
-      if(read(path)!==text)throw Error(path+' is stale. Run npm run licenses:generate and review the changes.')
+      if(!sameNotice(read(path),text))throw Error(path+' is stale. Run npm run licenses:generate and review the changes.')
     }else writeFileSync(join(root,path),text)
   }
 }

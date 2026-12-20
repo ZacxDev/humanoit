@@ -1,5 +1,19 @@
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 
+// Random fields on a torus keep the dye continuous over tile boundaries.
+export function textileDye(size,first,noise){
+  const dye=new Float32Array(size*size)
+  for(let n=first;n<=size;n*=2){
+    const grid=Float32Array.from({length:n*n},noise)
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const a=x*n/size,b=y*n/size,i=Math.floor(a),j=Math.floor(b)
+      const u=a-i,v=b-j,r=(i+1)%n,t=(j+1)%n
+      dye[y*size+x]+=(1-v)*((1-u)*grid[j*n+i]+u*grid[j*n+r])+v*((1-u)*grid[t*n+i]+u*grid[t*n+r])
+    }
+  }
+  return dye
+}
+
 // Seamless 2/2 twill. Each pick shifts the crossing by one end. Store slopes,
 // yarn brightness and mottled dye separately so filtering preserves the
 // broad colour variation after the actual threads become subpixel.
@@ -10,15 +24,7 @@ function twillTile(){
   const heights=new Float32Array(size*size)
   const data=new Uint8ClampedArray(4*size*size)
   const index=(x,y)=>(y+size)%size*size+(x+size)%size
-  const dye=new Float32Array(size*size)
-  for(let n=8;n<=size;n*=2){
-    const grid=Float32Array.from({length:n*n},noise)
-    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-      const a=x*n/size,b=y*n/size,i=Math.floor(a),j=Math.floor(b)
-      const u=a-i,v=b-j,r=(i+1)%n,t=(j+1)%n
-      dye[y*size+x]+=(1-v)*((1-u)*grid[j*n+i]+u*grid[j*n+r])+v*((1-u)*grid[t*n+i]+u*grid[t*n+r])
-    }
-  }
+  const dye=textileDye(size,8,noise)
   const warp=Float32Array.from({length:threads},noise)
   const weft=Float32Array.from({length:threads},noise)
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){

@@ -21,6 +21,9 @@ const nightTemplates=nightPresets.filter(({id,type})=>id===type).map(({type,name
 })
 export const templates={
   ...Object.fromEntries(nightTemplates),
+  // Project geometry is loaded from wardrobe data, never a library card.
+  projectShoes:{name:'Project footwear',slot:'feet',surface:'tailored',stretchFit:true,fabric:'leather',geometry:true},
+  projectProp:{name:'Project object',slot:'object',surface:'tailored',stretchFit:true,fabric:'woven',geometry:true},
   accessory:{name:'Accessory',surface:'jewelry',fabric:'woven'},
   ...Object.fromEntries(Object.entries(jewelry).map(([key,design])=>[key,{...design,surface:'jewelry',fabric:'woven'}])),
   sandTop:{name:'Sand crop top',fabric:'jersey',surface:'tailored',stretchFit:true,coverage:'meshTop'},
@@ -55,19 +58,28 @@ export function surfaceFamily(item){
 const closedShoes=new Set(['boots','buckles','strider','highTops'])
 export function underLayer(look,items){
   // Preview frames can reuse the last rendered appearance.
-  if(look.hairCover||look.closedFootwear){
+  if(look.hairCover||look.closedFootwear||look.meshTop||look.meshShorts){
     look={...look}
     delete look.hairCover
     delete look.closedFootwear
+    delete look.meshTop
+    delete look.meshShorts
   }
   if(look.clothing===false)return look
   const flags={meshTop:false,meshShorts:false,fittedStockings:false}
   for(const item of items){
     if(!item.visible)continue
-    if(closedShoes.has(item.type)&&item.regions?.whole&&
+    if((closedShoes.has(item.type)||item.type==='projectShoes'&&item.geometry?.closed)&&item.regions?.whole&&
        Object.values(item.regions).every(r=>r.material?.opacity===1))flags.closedFootwear=true
     if(item.type==='beanie')flags.hairCover=item.regions?.whole?.fit
-    const key=definition(item)?.coverage
+    const template=definition(item)
+    // A sewn layer might be an apron, a collar or an entire dress. Only
+    // suppress a half of the Studio one-piece when explicitly replaced.
+    if(template?.surface==='loose'&&item.pattern){
+      if(item.baseCoverage==='top'||item.baseCoverage==='both')flags.meshTop=true
+      if(item.baseCoverage==='bottom'||item.baseCoverage==='both')flags.meshShorts=true
+    }
+    const key=template?.coverage
     if(key==='dress')flags.meshTop=flags.meshShorts=true
     else if(key)flags[key]=true
   }
@@ -112,7 +124,7 @@ export const isTop=item=>['top','base'].includes(garmentSlot(item.type))
 export function conflicts(a,b){
   if(!templates[a]?.slot&&!templates[b]?.slot)return false
   const x=garmentSlot(a),y=garmentSlot(b)
-  if(!x||!y)return false
+  if(!x||!y||x==='object'||y==='object')return false
   if(x===y)return true
   if(x==='dress'||y==='dress'){
     const other=x==='dress'?y:x

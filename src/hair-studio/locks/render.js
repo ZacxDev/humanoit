@@ -248,6 +248,6 @@ export function hybridHair(bake,fibers,scalp,contact,wispStart){
     card.dispose();details.geometry.dispose()
     mesh.clear()
   }
-  return {mesh,update,applyMotion:palette.applyMotion,dispose,setDebug,useSurface,useSupport,stats,
+  return {mesh,uniforms,update,applyMotion:palette.applyMotion,dispose,setDebug,useSurface,useSupport,stats,
     get frames(){return palette.current}}
 }

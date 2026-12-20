@@ -1,15 +1,13 @@
 import runtime from '../../../services/epic-runtime.json' with {type:'json'}
 import tables from '../../../services/epic-tables.json' with {type:'json'}
 import sources from '../../../services/body-sources.json' with {type:'json'}
-import grooms from '../../../services/epic-grooms.json' with {type:'json'}
 import files from '../../../services/pack-files.json' with {type:'json'}
 import {expectedHash,matchesHash,addonPaths,entries,atlasKey,contactKey,textileKeys} from '../../../services/package-catalog.mjs'
 import {parseTable} from '../table.js'
 import {packBodyDetail} from '../body-detail.js'
 import {digest} from './projects.js'
 
-const cuts=Object.keys(grooms)
-const allowed=new Set([...runtime,...cuts.flatMap(cut=>['bin','jpg'].map(ext=>'epic/grooms/'+cut+'.'+ext))])
+const allowed=new Set(runtime)
 const mime={png:'image/png',jpg:'image/jpeg',webp:'image/webp'}
 const detail=new Map(sources.textures.map((_,i)=>['api/humanoit/body-detail/'+i,i]))
 detail.set('api/humanoit/body-detail',2)
@@ -52,16 +50,6 @@ export async function packResponse(root,path){
     const present=textileKeys.filter(key=>root.present?.includes(key))
     if(present.length)data.textiles=present
     return Response.json(data,{headers})
-  }
-  if(path==='api/humanoit/grooms'){
-    const installed=await Promise.all(cuts.map(async cut=>{
-      try{
-        const key='Runtime/epic/grooms/'+cut+'.bin'
-        if(root.present?!root.present.includes(key):(await file(root,key)).size!==files[key].bytes)return null
-        return cut
-      }catch{return null}
-    }))
-    return Response.json(installed.filter(Boolean),{headers})
   }
   if(path==='api/humanoit/athletic-body')
     return binary(await checked(root,'BodySources/Athletic.body'))

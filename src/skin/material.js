@@ -1,3 +1,4 @@
+import {packFetch} from '../platform/pack-reader.js'
 import {mapSize,unpackFaceMap} from './face-map.js'
 import * as T from 'three'
 import {bodyPatchMap,bodyPatchGLSL} from './body-variation.js'
@@ -10,7 +11,7 @@ import {fetchRuntime} from '../epic/package-reader.js'
 
 export async function opticsAttribute(engine,n){
   const res=engine==='epic'?await fetchRuntime('studio/epic.skin'):
-    await fetch((import.meta.env?.BASE_URL||'./')+'studio/'+engine+'.skin')
+    await packFetch((import.meta.env?.BASE_URL||'./')+'studio/'+engine+'.skin')
   const bytes=new Uint8Array(await res.arrayBuffer())
   if(!res.ok||bytes.length!==n*2)throw Error('Skin optics data does not match '+engine+' mesh')
   const data=new Float32Array(n*2)
@@ -19,6 +20,16 @@ export async function opticsAttribute(engine,n){
     data[i+1]=bytes[i+1]*32/255
   }
   return new T.BufferAttribute(data,2)
+}
+// Live previews and pose updates start from the same authored finish.
+// A stronger reflection tightens the mobile oil film independently of
+// the broader tissue reflection. Keep the original inspection channel.
+export function updateSkinHighlights(uniforms,look,s=readSkin(look)){
+  const {microrelief=100,reflections=100}=look.realisticShading??{}
+  const strength=reflections*.01
+  uniforms.skinLight.value.x=Math.min(1,s.skinSpecular*.01*strength)
+  uniforms.skinOil.value.y=Math.min(1,s.skinGloss*.01*Math.sqrt(strength))
+  uniforms.skinSpecks.value.y=Math.min(1,s.skinNormal*.01*(microrelief*.01))
 }
 export function skinMaterial(complexion){
   const lut=diffusionMap(),color=new T.Color()
@@ -54,13 +65,14 @@ export function skinMaterial(complexion){
     uniforms.skinGain.value.set(...gain,s.skinSaturation*.01)
     uniforms.skinSpread.value.set(scale*s.skinRed,scale*s.skinGreen,scale*s.skinBlue,s.skinScatter*.01)
     uniforms.skinBack.value.set(s.skinTransmission*.01,s.skinDepth,s.skinForward*.01,s.skinShadow*.01)
-    uniforms.skinOil.value.set(s.skinOil*.01,s.skinGloss*.01,s.skinZone*.01,s.skinSweat*.01)
-    uniforms.skinLight.value.set(s.skinSpecular*.01,s.skinFuzz*.01,uniforms.skinLight.value.z,((s.skinIOR-1)/(s.skinIOR+1))**2)
+    uniforms.skinOil.value.set(s.skinOil*.01,0,s.skinZone*.01,s.skinSweat*.01)
+    uniforms.skinLight.value.set(0,s.skinFuzz*.01,uniforms.skinLight.value.z,((s.skinIOR-1)/(s.skinIOR+1))**2)
     uniforms.skinRelief.value.set(s.skinPoreScale*.01,s.skinLines*.01,s.skinDry*.01,s.skinCavity*.01)
     uniforms.skinPattern.value.set(s.skinMottle*.01,s.skinFreckleSize*.01,s.skinFreckleDark*.01,s.skinSpots*.01)
     uniforms.skinRegion.value.set(s.skinEye*.01,s.skinJoint*.01,s.skinSun*.01,s.skinIndirectAO*.01)
-    uniforms.skinSpecks.value.set(s.skinBodySpots*.01,s.skinNormal*.01,s.skinCrevice*.01,s.skinEyeRed*.01)
+    uniforms.skinSpecks.value.set(s.skinBodySpots*.01,0,s.skinCrevice*.01,s.skinEyeRed*.01)
     uniforms.skinLid.value.set(s.skinLidRed*.01,0,0,0)
+    updateSkinHighlights(uniforms,look,s)
     complexion.uniforms.skinFinish.value.set(s.skinTexture*.01,s.skinRoughness*.01,s.skinFlush*.01,s.skinFreckles*.01)
     return s
   }
@@ -73,7 +85,7 @@ export const skinGLSL=microGLSL+libraryGLSL+bodyPatchGLSL+`
 
 uniform vec4 skinPhoto,skinCoverage,skinSurface;
 uniform vec4 skinGain,skinOil,skinRelief,skinPattern,skinRegion,skinSpecks,skinLid;
-centroid varying vec2 vOptics;
+centroid varying vec3 vOptics;
 float skinMask(){
   return (1.-vFeatures.x)*(1.-vFeatures.y)*(1.-smoothstep(.09,.8,vFeatures.w));
 }
@@ -176,10 +188,10 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   sampleData.pigment=complexionColor(clamp(mix(tone,varied,zone),.001,1.),p,fine,skinRegion.w,chart.g);
   sampleData.height=((fine.r-.5)*.49*skinFinish.x*(.68+.32*face)+dry*(fine.a-.5)*.28-.82*lines)*zone;
   // A wider dynamic range makes small captured furrows legible under
-  // oblique light. Keep the original scan calibration for legacy faces.
+  // oblique light. Keep the softer response for procedural relief.
   sampleData.height+=mix(2.14,3.65,lipControls.y)*chart.r;
   // A personal chart carries independent roughness and wetness. Only the
-  // original scalar scan uses ridge height as a proxy for roughness.
+  // default scalar map uses ridge height as a proxy for roughness.
   sampleData.rough=clamp(rough-.28*chart.r*(1.-lipControls.y)+.44*chart.b-.13*chart.a,.2,.95);
   sampleData.oil=mix(oil,.94,chart.a);
   sampleData.sweat=sweat;

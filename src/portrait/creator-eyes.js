@@ -1,17 +1,10 @@
-import {runtimeURL} from '../epic/package-reader.js'
-import epicTables from '../epic/tables.js'
-const data=epicTables['portrait/creator-eye-data.json']
+import {eyeLimits,eyeReset,defaultEyes,eyePresets,materialConstants} from './eye-defaults.js'
 import characters from './creator-character-data.json' with {type:'json'}
+export {eyeLimits,eyeReset,defaultEyes,eyePresets,materialConstants}
 export const eyeGroups=Object.freeze(['Iris','Pupil','Cornea','Sclera'])
 export const eyePatterns=Array.from({length:9},(_,i)=>'Iris00'+(i+1))
-export const eyeLimits=data.ranges
-export const eyeReset=data.reset
-export const defaultEyes=data.initial
-export const eyePresets=data.stock
-export const materialConstants=data.constants
 export const irisNumber=v=>eyePatterns.indexOf(v)+1
 export const eyeSide=id=>id==='right'?'EyeRight':'EyeLeft'
-export const eyeAsset=key=>runtimeURL('epic/eyes/'+key)
 export const namedEyes=key=>characters[String(key).replace(/^ue:/,'')]?.EyesSettings
 export function pairFor(look,preset){
   return look.creatorEyes??namedEyes(preset)??defaultEyes

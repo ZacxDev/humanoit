@@ -1,6 +1,7 @@
 // Pattern coordinates are millimetres in the drafting plane (+y down). An
 // outgoing edge owns its quadratic control, elastic and pinned-edge settings.
 // Sewing references parametric spans, never indices in the simulation mesh.
+import {attachmentPoints,copyTacks,validateTacks} from './pattern-tacks.js'
 export {meshPattern} from './pattern-mesh.js'
 export {updateAnchors,waistHeight} from './pattern-fit.js'
 
@@ -59,6 +60,43 @@ export function edgeLength(panel,edge,start=0,end=1){
   return sum
 }
 
+// A missing override continues to track the garment setting after edits.
+export function panelSpacing(pattern,panel){
+  return panel.spacing??clamp(pattern.spacing||30,5,100)
+}
+
+// Join both ends and sample at the higher of the two requested densities.
+// Dividing before comparing matters for unequal lengths (gathers or ease).
+export function seamIntervals(pattern,seam,a,b){
+  const count=(panel,s)=>edgeLength(panel,s.edge,s.start,s.end)/panelSpacing(pattern,panel)
+  return Math.max(1,Math.round(Math.max(count(a,seam.a),count(b,seam.b))))
+}
+
+// Equal distances along a directed curve give even gathers. Use the same
+// conversion to split the opposite side at the corresponding stitch.
+export function arcSamples(panel,{edge,start=0,end=1}){
+  if(!control(panel.points[edge]))return null
+  const arc=[0]
+  let p=sampleEdge(panel,edge,start)
+  for(let k=1;k<=64;k++){
+    const q=sampleEdge(panel,edge,mix(start,end,k/64))
+    arc.push(arc.at(-1)+distance(p,q))
+    p=q
+  }
+  return {
+    fraction(t){
+      const i=Math.min(63,Math.floor(t*64))
+      return mix(arc[i],arc[i+1],t*64-i)/arc[64]
+    },
+    at(f){
+      const d=f*arc[64]
+      let i=1
+      while(i<64&&arc[i]<d)i++
+      return (i-1+(d-arc[i-1])/(arc[i]-arc[i-1]||1))/64
+    }
+  }
+}
+
 export function outline(panel,steps=10){
   const path=[]
   panel.points.forEach((p,i)=>{
@@ -67,14 +105,49 @@ export function outline(panel,steps=10){
   })
   return path
 }
-export function insidePanel(panel,p){
-  const path=outline(panel)
-  let inPanel=false
-  for(let i=0,j=path.length-1;i<path.length;j=i++){
-    const a=path[i],b=path[j]
-    if((a.y>p.y)!==(b.y>p.y)&&p.x<a.x+(b.x-a.x)*(p.y-a.y)/(b.y-a.y))inPanel=!inPanel
+// A mark can lie exactly on the quadratic, between any two preview samples.
+// Subdivide only the branches that can intersect the ray or touch the mark.
+export function insidePanel(panel,p,includeBoundary=false){
+  const epsilon=1e-5
+  let inside=false,boundary=false
+  function segment(a,b,c){
+    if(boundary)return
+    if(c){
+      if(p.y<Math.min(a.y,b.y,c.y)-epsilon||p.y>Math.max(a.y,b.y,c.y)+epsilon||
+        p.x>Math.max(a.x,b.x,c.x)+epsilon)return
+      if(p.x<Math.min(a.x,b.x,c.x)-epsilon){
+        if((a.y>p.y)!==(b.y>p.y))inside=!inside
+        return
+      }
+      const chord=lerp(a,b,.5)
+      if(distance(chord,c)>epsilon){
+        const mid=lerp(chord,c,.5)
+        segment(a,mid,lerp(a,c,.5))
+        segment(mid,b,lerp(c,b,.5))
+        return
+      }
+    }
+    const dx=b.x-a.x,dy=b.y-a.y
+    if(includeBoundary){
+      const t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1),0,1)
+      if(distance(p,lerp(a,b,t))<epsilon){boundary=true;return}
+    }
+    if((a.y>p.y)!==(b.y>p.y)&&p.x<a.x+dx*(p.y-a.y)/dy)inside=!inside
   }
-  return inPanel
+  const {points}=panel
+  for(let i=0;i<points.length&&!boundary;i++){
+    const a=points[i]
+    segment(a,points[(i+1)%points.length],control(a)?{x:a.cx,y:a.cy}:null)
+  }
+  return boundary||inside
+}
+// Millimetres from a point to the closest edge of the outline.
+function outlineDistance(panel,p){
+  const path=outline(panel)
+  return Math.min(...path.map((a,i)=>{
+    const b=path[(i+1)%path.length],dx=b.x-a.x,dy=b.y-a.y
+    return distance(p,lerp(a,b,clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1),0,1)))
+  }))
 }
 const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)
 function crosses(a,b,c,d){
@@ -88,6 +161,8 @@ export function validatePattern(pattern){
   const sizes=new Map()
   for(const panel of pattern.panels){
     if(!validId(panel?.id)||sizes.has(panel.id))bad('Each panel needs its own unique ID.')
+    if(panel.spacing!==undefined&&(!Number.isFinite(panel.spacing)||panel.spacing<5||panel.spacing>100))
+      bad('Panel particle distance must be 5–100 mm.')
     const points=panel.points
     if(!Array.isArray(points)||points.length<3||points.length>256)bad('Use 3–256 points per panel.')
     const valid=n=>Number.isFinite(n)&&Math.abs(n)<=50000
@@ -115,9 +190,32 @@ export function validatePattern(pattern){
           ![e.start??0,e.end??1].every(t=>Number.isFinite(t)&&t>=0&&t<=1)||Math.abs((e.start??0)-(e.end??1))<1e-6)bad('Seam span is missing or empty.')
     }
   }
+  validateGathers(pattern)
+  validateTacks(pattern,(panel,p)=>insidePanel(panel,p,true))
   if(!Array.isArray(pattern.pins)||pattern.pins.length>4096||
     pattern.pins.some(p=>!sizes.has(p?.panel)||!Number.isFinite(p.x)||!Number.isFinite(p.y)))bad('Invalid pattern pin.')
   return true
+}
+
+// Density changes can invalidate a gather even when the garment is hidden
+// and no mesh is built. This check needs just the affected seam lengths.
+export function validateGathers(pattern){
+  const bad=msg=>{throw new Error(msg)}
+  for(const seam of pattern.seams){
+    if(seam.ease!=null){
+      const {side,count,reach,profile='soft',press=0}=seam.ease
+      if(!['a','b'].includes(side)||!['soft','pleat'].includes(profile)||!Number.isInteger(count)||count<1||count>64||
+        !Number.isFinite(reach)||reach<5||reach>500||!Number.isFinite(press)||press<0||press>100)bad('Invalid seam ease.')
+      if(pattern.pleats)bad('Remove skirt block pleats before adding seam ease.')
+      if(seam.strength===0)continue
+      const full=seam[side],support=seam[side==='a'?'b':'a']
+      const panel=s=>pattern.panels.find(p=>p.id===s.panel)
+      const length=s=>edgeLength(panel(s),s.edge,s.start,s.end)
+      const mm=length(full),step=panelSpacing(pattern,panel(full))
+      if(full.panel===support.panel||mm<=length(support))bad('Gather the longer span onto a shorter span on another panel.')
+      if(mm<4*count*step||reach<2*step)bad('Reduce spacing on the gathered panel. Allow four steps per fold and two across its reach.')
+    }
+  }
 }
 
 // Explicit allowlist keeps transient triangulation buffers out of saves.
@@ -134,6 +232,7 @@ export function normalizePattern(value,kind='skirt',strict=false){
         })}
       for(const key of ['offsetX','offsetY','offsetZ','rotation'])if(Number.isFinite(p[key]))panel[key]=num(p[key],0,-5000,5000)
       if(p.layout)panel.layout={x:num(p.layout.x),y:num(p.layout.y)}
+      if(p.spacing!==undefined)panel.spacing=p.spacing
       return panel
     })
     const span=e=>({panel:e.panel,edge:e.edge,start:e.start??0,end:e.end??1})
@@ -141,9 +240,14 @@ export function normalizePattern(value,kind='skirt',strict=false){
       const seam={a:span(s.a),b:span(s.b)}
       if(s.strength!=null)seam.strength=num(s.strength,1,0,1)
       if(s.tear!=null)seam.tear=num(s.tear,1.5,1,10)
+      if(s.ease){
+        const {side,count,reach,profile='soft',press=0}=s.ease
+        seam.ease={side,count,reach,profile,press}
+      }
       return seam
     })
     const pattern={kind:kinds.includes(value.kind)?value.kind:kind,panels,seams,pins:value.pins.map(p=>({panel:p.panel,x:num(p.x),y:num(p.y)})),spacing:num(value.spacing,30,5,100)}
+    if(value.tacks?.length)pattern.tacks=copyTacks(value.tacks)
     if(pattern.kind==='skirt'&&value.block==='knife')pattern.block='knife'
     if(pattern.kind==='skirt'&&value.pleats){
       const p=value.pleats
@@ -178,9 +282,19 @@ function splitSeams(pattern,id,edge,t){
   const all=[]
   for(const seam of pattern.seams){
     const cuts=new Set([0,1])
-    for(const s of [seam.a,seam.b])if(s.panel===id&&s.edge===edge&&!outOfSpan(s,t))cuts.add((t-(s.start??0))/((s.end??1)-(s.start??0)))
+    const arcs=new Map()
+    for(const s of [seam.a,seam.b]){
+      const arc=seam.ease&&seam.strength!==0?arcSamples(getPanel(pattern,s.panel),s):null
+      if(arc)arcs.set(s,arc)
+      if(s.panel===id&&s.edge===edge&&!outOfSpan(s,t)){
+        const f=(t-(s.start??0))/((s.end??1)-(s.start??0))
+        cuts.add(arc?arc.fraction(f):f)
+      }
+    }
     const times=[...cuts].sort((a,b)=>a-b)
     const span=(s,l,r)=>{
+      const arc=arcs.get(s)
+      if(arc){l=arc.at(l);r=arc.at(r)}
       const start=mix(s.start??0,s.end??1,l),end=mix(s.start??0,s.end??1,r)
       const e={...s,start,end}
       if(s.panel!==id||s.edge<edge)return e
@@ -188,9 +302,20 @@ function splitSeams(pattern,id,edge,t){
       const first=(start+end)*.5<t,remap=v=>clamp(first?v/t:(v-t)/(1-t),0,1)
       return {...e,edge:edge+Number(!first),start:remap(start),end:remap(end)}
     }
+    const count=seam.ease?.count
+    if(count!=null&&count<times.length-1)throw Error('Each gathered span needs a fold. Move the split or increase the fold count first.')
+    let assigned=0
     for(let i=1;i<times.length;i++){
       const l=times[i-1],r=times[i]
-      if(r-l>1e-7)all.push({...seam,a:span(seam.a,l,r),b:span(seam.b,l,r)})
+      if(r-l>1e-7){
+        const part={...seam,a:span(seam.a,l,r),b:span(seam.b,l,r)}
+        if(seam.ease){
+          const end=clamp(Math.round(count*r),assigned+1,count-(times.length-1-i))
+          part.ease={...seam.ease,count:end-assigned}
+          assigned=end
+        }
+        all.push(part)
+      }
     }
   }
   pattern.seams=all
@@ -201,12 +326,12 @@ export function splitEdge(pattern,panelId,edge,t=.5){
   if(!(t>0&&t<1&&points[edge]))throw new Error('Split inside an existing edge.')
   const a=points[edge],b=points[(edge+1)%points.length],p={...structuredClone(a),...sampleEdge(panel,edge,t)}
   if(distance(a,p)<.1||distance(p,b)<.1)throw new Error('Too close to an existing point.')
+  splitSeams(pattern,panelId,edge,t)
   if(control(a)){
     p.cx=mix(a.cx,b.x,t);p.cy=mix(a.cy,b.y,t)
     a.cx=mix(a.x,a.cx,t);a.cy=mix(a.y,a.cy,t)
   }
   points.splice(edge+1,0,p)
-  splitSeams(pattern,panelId,edge,t)
   return edge+1
 }
 
@@ -253,7 +378,9 @@ export function cutPanel(pattern,panelId,a,b){
     if(span.edge>=i&&span.edge<j)span.edge-=i
     else{span.panel=other.id;span.edge=(span.edge+all.length-j)%all.length}
   }
-  for(const pin of draft.pins)if(pin.panel===panelId&&!insidePanel(panel,pin))pin.panel=other.id
+  // Keep marks on a curved boundary with the piece whose edge they touch.
+  for(const pin of attachmentPoints(draft))if(pin.panel===panelId&&!insidePanel(panel,pin,true)&&
+    (insidePanel(other,pin,true)||outlineDistance(other,pin)<outlineDistance(panel,pin)+1e-6))pin.panel=other.id
   validatePattern(draft)
   Object.assign(pattern,draft)
   return other.id

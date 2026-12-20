@@ -15,7 +15,7 @@ Optional portrait hair generation (Windows 10 or later, x64)
 Connect the editor and open Settings > Integrations > Companion. Choose
 Set up hair generation. Review the research-only terms and download sizes
 before starting. Python and the required models install in a separate
-folder under %LOCALAPPDATA%\Humanoit\safe-hair. Keep Companion running
+folder under %USERPROFILE%\Humanoit\Runtimes. Keep Companion running
 while it installs and tests the models. Compatible NVIDIA systems can
 use CUDA. Other supported systems use the CPU. See the SAFE-Hair notice
 in public\licenses for usage restrictions and credits.
@@ -35,7 +35,16 @@ NeDO and its dependencies. Setup tests the CPU solver and selects CUDA
 for garments when the local test succeeds. Other PCs can use CPU mode.
 When the checks finish, start the companion and connect again.
 
-The optional solver files stay under %LOCALAPPDATA%\Humanoit\cloth-bake
-unless you set FORMA_NEDO_HOME. Keep them when updating the portable app.
-Python and compiler caches are separate. Removing the portable app leaves
-your solver files, project data and settings in place.
+Humanoit installs into %USERPROFILE%\Humanoit, or into HUMANOIT_HOME if
+set. HUMANOIT_HOME must be an absolute path. The solver files stay under
+Runtimes\cloth-bake there unless you set FORMA_NEDO_HOME. Installations
+from earlier versions keep using %LOCALAPPDATA%\Humanoit. Removing the
+portable app leaves your solver files, project data and settings in
+place.
+
+To remove the solver files too, delete only the Runtimes and Caches
+folders inside the Humanoit folder, and %LOCALAPPDATA%\Humanoit\cloth-bake
+and %LOCALAPPDATA%\Humanoit\safe-hair from an earlier version. Do not
+delete the whole folder. PrivateAssets and Projects hold your packages
+and saved projects, and %LOCALAPPDATA%\Humanoit\api-keys.json holds your
+provider keys.

@@ -113,12 +113,24 @@ function normalMap(tex){
   return normal
 }
 
-function colourModel(root,mat,edgeMat,clay){
+// Combs already have continuous ribbons and a scalp shell. Keep the
+// layer meaning outside the export so a preview can select the coarse
+// shapes without using names or rediscovering the cut from the mesh.
+const combs=new WeakMap()
+export const combLayer=mesh=>combs.get(mesh)
+function colourModel(root,mat,edgeMat,clay,dye,field){
+  const crown={dye,center:field.origin.clone().multiplyScalar(.001),role:'crown'}
+  crown.center.y+=1.6
   const layers=[]
   let previousMode,previousColor,previousSkin
-  function add(fields,name,edge=false){
+  function add(fields,name,layer='crown'){
+    const edge=layer==='fringe'
     const obj=fields.mesh(name,edge?edgeMat:mat)
     if(edge)obj.renderOrder=2
+    if(layer==='roll'){
+      obj.geometry.computeBoundingSphere()
+      combs.set(obj,{dye,center:obj.geometry.boundingSphere.center,role:layer})
+    }else combs.set(obj,layer==='crown'?crown:{role:'fiber'})
     if(fields.wrap){
       const n=obj.geometry.attributes.normal
       const a=new T.Vector3(),b=a.clone()
@@ -164,6 +176,8 @@ function colourModel(root,mat,edgeMat,clay){
   return {add,update,root}
 }
 
+export const classicCut=name=>name==='bun'||name==='crop'
+
 export function hair(data,parent){
   const radius=scalpRadius(data),tex=silk(),normal=normalMap(tex)
   const mat=new T.MeshPhysicalMaterial({map:tex,normalMap:normal,vertexColors:true,roughness:.669,ior:1.39,
@@ -174,7 +188,7 @@ export function hair(data,parent){
   const edgeTex=fineMap()
   const edgeMat=new T.MeshStandardMaterial({map:edgeTex,transparent:true,depthWrite:false,vertexColors:true,roughness:.87})
   edgeMat.name='Fine hairline'
-  const choices={}
+  const choices={},dye=new T.Color()
   const group=new T.Group()
   group.name='Hair'
   parent.add(group)
@@ -183,28 +197,30 @@ export function hair(data,parent){
     const crop=name==='crop',field=chart(radius,crop)
     const root=new T.Group()
     root.name=crop?'Swept crop':'Pinned bun'
-    const model=colourModel(root,mat,edgeMat,clay)
+    const model=colourModel(root,mat,edgeMat,clay,dye,field)
     model.add(cap(field,crop),'Hairline and crown')
-    model.add(fringe(field,crop),'Hairline',true)
+    model.add(fringe(field,crop),'Hairline','fringe')
     const detail=groom(field,crop)
     model.add(detail.locks,'Swept locks')
-    model.add(detail.edge,'Hairline wisps')
-    if(name==='bun')model.add(chignon(field),'Gathered chignon')
+    model.add(detail.edge,'Hairline wisps','fiber')
+    if(name==='bun')model.add(chignon(field),'Gathered chignon','roll')
     return model
   }
   return {
+    group,
     update(options){
       const {hair,hairColor}=options
       if(style!==hair){
         group.clear()
         // Studio owns its entire hairstyle, including the hairline.
-        if(hair==='bun'||hair==='crop'){
+        if(classicCut(hair)){
           if(!choices[hair])choices[hair]=make(hair)
           group.add(choices[hair].root)
         }
         style=hair
       }
       // glTF has one colour factor for sheen, without a separate multiplier.
+      dye.copy(hairColor)
       mat.sheenColor.copy(hairColor).multiplyScalar(.12)
       choices[hair]?.update(options)
     },

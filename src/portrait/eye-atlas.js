@@ -1,36 +1,30 @@
 // Local two-target bake. Albedo survives a glTF export, unlike view-dependent
 // corneal reflections and the dynamic tear line in cornea.js.
-import {eyeAsset,irisNumber,materialConstants as mc,creatorEyesOn} from './creator-eyes.js'
-import {gunzipSync} from 'fflate'
+import {irisNumber,materialConstants as mc,creatorEyesOn} from './creator-eyes.js'
+import {irisFibres,fibreSize} from './iris-fibres.js'
+import {shellSize,scleraMaps} from './sclera.js'
+import {irisPalette,paletteWidth,paletteHeight} from './iris-palette.js'
 
-const sources=new Map(),n=1024*1024
+const sources=new Map()
 export const eyeTile=768
 let baker
-async function read(name,length){
-  const response=await fetch(eyeAsset(name+'.bin'))
-  if(!response.ok)throw Error('Cannot load the local eye map '+name+'.')
-  const bytes=typeof DecompressionStream!=='undefined'&&response.body?
-    new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()):
-    gunzipSync(new Uint8Array(await response.arrayBuffer()))
-  if(bytes.length!==length)throw Error('Invalid eye map '+name+'.')
-  return bytes
-}
-async function request(name,size){
+function request(name,build){
   let rec=sources.get(name)
   if(!rec){
     rec={};sources.set(name,rec)
-    rec.load=read(name,size).then(bytes=>rec.bytes=bytes).catch(e=>{sources.delete(name);throw e})
+    rec.load=build(name).then(value=>rec.value=value).catch(e=>{sources.delete(name);throw e})
   }
   return rec.load
 }
-const source=name=>sources.get(name)?.bytes
-const label=eye=>'iris-'+irisNumber(eye.Iris.IrisPattern)
+const source=name=>sources.get(name)?.value
+const patternId=eye=>irisNumber(eye.Iris.IrisPattern)
 export function hasEyeMaps(pair){
-  return !!(source('picker')&&source('sclera')&&source(label(pair.EyeLeft))&&source(label(pair.EyeRight)))
+  return !!(source('sclera')&&source(patternId(pair.EyeLeft))&&source(patternId(pair.EyeRight)))
 }
 export async function prepareEyeMaps(pair){
   if(!pair||typeof window==='undefined')return
-  await Promise.all([request('picker',512*256*4),request('sclera',6*n),request(label(pair.EyeLeft),7*n),request(label(pair.EyeRight),7*n)])
+  await Promise.all([request('sclera',scleraMaps),
+    request(patternId(pair.EyeLeft),irisFibres),request(patternId(pair.EyeRight),irisFibres)])
   if(!baker||baker.lost())baker=makeBaker()
 }
 export const prepareLookEyes=look=>creatorEyesOn(look)?prepareEyeMaps(look.creatorEyes):null
@@ -162,18 +156,20 @@ function makeBaker(){
     }
     gl.uniform1i(uniform(name),id)
   }
-  bind(0,'picker','picker',gl.SRGB8_ALPHA8,source('picker'),512,256)
-  bind(1,'sclera','base',gl.SRGB8,source('sclera').subarray(0,3*n),1024,1024,gl.REPEAT)
-  bind(2,'veins','veins',gl.SRGB8,source('sclera').subarray(3*n),1024,1024,gl.REPEAT)
+  bind(0,'picker','picker',gl.SRGB8_ALPHA8,irisPalette(),paletteWidth,paletteHeight)
+  const shell=source('sclera')
+  bind(1,'sclera','base',gl.SRGB8,shell.base,shellSize,shellSize,gl.REPEAT)
+  bind(2,'veins','veins',gl.SRGB8,shell.veins,shellSize,shellSize,gl.REPEAT)
   const u3=(key,val)=>gl.uniform3f(uniform(key),val[0],val[1],val[2])
   const u4=(key,a,b,c,d)=>gl.uniform4f(uniform(key),a,b,c,d)
   u3('shade',mc['Iris Shadow Details Color'])
   function bake(eye,centre,out,normals){
     const {Iris:i,Sclera:s,Pupil:p,Cornea:c}=eye
-    const key=label(eye),pattern=source(key)
+    const key=patternId(eye),pattern=source(key)
     if(!pattern)return false
-    bind(3,key,'mask',gl.RGBA8,pattern.subarray(0,4*n))
-    bind(4,key+'N','normalMap',gl.RGB8,pattern.subarray(4*n))
+    const split=4*fibreSize*fibreSize
+    bind(3,key,'mask',gl.RGBA8,pattern.subarray(0,split),fibreSize,fibreSize)
+    bind(4,key+'N','normalMap',gl.RGB8,pattern.subarray(split),fibreSize,fibreSize)
     gl.uniform2fv(uniform('centre'),centre)
     u4('uvColors',i.PrimaryColorU,i.PrimaryColorV,i.SecondaryColorU,i.SecondaryColorV)
     u4('ring',i.LimbalRingSize,i.LimbalRingSoftness,i.GlobalSaturation,i.IrisRotation)

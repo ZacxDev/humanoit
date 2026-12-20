@@ -1,3 +1,4 @@
+import {attachPack} from '../platform/pack-reader.js'
 // Matching-topology body conformation. Input and results use Y-up centimetres,
 // before any heel correction. Only the packed rig defines basis or skin data.
 import {deform} from '../epic/shape.js'
@@ -9,7 +10,7 @@ const instances=new WeakMap()
 async function background(model){
   // Pass only the trusted arrays needed by this solver to the dedicated
   // worker. The user's original rig and input coordinates remain usable.
-  const worker=new Worker(new URL('./fit-worker.js',import.meta.url),{type:'module',name:'Template fit'})
+  const worker=attachPack(new Worker(new URL('./fit-worker.js',import.meta.url),{type:'module',name:'Template fit'}))
   let sequence=0,failed
   const tasks=new Map()
   function request(payload,transfer=[]){

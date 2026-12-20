@@ -4,6 +4,8 @@
 .hand-study{display:inline-flex;gap:6px;align-items:center;align-self:flex-start;color:var(--sub);font-size:12px;text-decoration:none}
 .hand-study:hover,.hand-study:focus-visible{color:var(--strong);text-decoration:underline}
 .digit-library-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.foot-library-grid:not(.digit-library-custom){grid-template-columns:repeat(2,minmax(0,1fr))}
+.digit-library-setup{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:5px;padding:8px;border:1px dashed var(--pg-border-2);border-radius:5px;font-size:12px}
 .digit-library-custom{max-height:264px;overflow:auto}
 .digit-library-count{font-size:11.5px;font-weight:600;color:var(--sub);white-space:nowrap}
 .digit-library-card{position:relative;min-width:0}
@@ -34,3 +36,4 @@
   .digit-library-pick.digit-library-featured{flex-direction:column;text-align:center}
   .digit-library-featured .digit-library-thumb{width:100%}
 }
+.digit-library-thumb.library-foot-icon{display:grid;place-items:center;color:var(--sub)}

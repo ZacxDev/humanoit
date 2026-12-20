@@ -3,9 +3,9 @@
 // count that face twice. Recover only the four basis landmarks iteratively.
 // All other vertices get a single correction in the final frame.
 import {Matrix4,Vector3} from 'three'
-const points=[9958,15954,2949,2970]
+export const frameVertices=[9958,15954,2949,2970]
 export function headFrame(a){
-  return frameFrom(points.map(id=>new Vector3().fromArray(a,3*id)))
+  return frameFrom(frameVertices.map(id=>new Vector3().fromArray(a,3*id)))
 }
 function frameFrom([left,right,brow,nose]){
   const x=left.sub(right),scale=x.length()
@@ -24,7 +24,7 @@ export function restoreHeadFrame(anchor,positions,rawProjection,initial,active){
   if(!active||!rawProjection)return rawProjection
   const before=initial?.anchor||anchor,now=active.anchor
   const bindInverse=headFrame(anchor).invert()
-  const driver=points.map(id=>{
+  const driver=frameVertices.map(id=>{
     const i=id*3,origin=new Vector3().fromArray(positions,i)
     const diff=new Vector3().fromArray(before,i).sub(new Vector3().fromArray(now,i))
     const inverse=new Vector3().fromArray(anchor,i).sub(new Vector3().fromArray(before,i))

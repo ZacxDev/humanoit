@@ -2,6 +2,7 @@
 // character mesh, so the same collection can be fitted on each installation.
 const piece=(type,name,slot,id=type)=>({id,type,name,slot})
 export const nightPresets=[
+  piece('motoJacket','Onyx moto jacket','coat'),
   piece('knitCrew','Slouch knit','top'),
   piece('plaidMini','Heather plaid skirt','bottom'),
   piece('plaidMini','Ink plaid skirt','bottom','plaidInk'),

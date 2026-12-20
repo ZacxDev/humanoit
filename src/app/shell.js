@@ -1,5 +1,5 @@
 import {hasClothing} from '../clothing/visibility.js'
-import {presetPreview} from '../epic/package-reader.js'
+import {presetThumbnail as thumbnail} from './project-catalog.js'
 import {viewportProperties} from './viewport-properties.js'
 import {editorFrame,sections,tabs} from './frame.js'
 import {projectBar} from './nixie/project-bar.js'
@@ -35,7 +35,7 @@ export function pages(ctx){
     Pose:epic?['Preview','Posture','Motion','Skeleton','Rigging']:['Preview','Skeleton']
   }
 }
-export const thumbnail=(id,engine)=>engine==='epic'?presetPreview('epic-'+id):'./thumbs/'+engine+'-'+id+'.jpg'
+export {thumbnail}
 export const libraryOverlay=()=>matchMedia('(max-width:760px) and (orientation:landscape)').matches
 export function shell(ctx){
   const {root,nav,header,stage,editor,presets,presetPane,gallery,inspector,shade,layout}=editorFrame(ctx)
@@ -175,7 +175,7 @@ export function shell(ctx){
     syncTool()
     const footer=div('rail-footer')
     if(ctx.tab==='Body'&&ctx.s.engine==='epic'){
-      const pose=select('Pose',poseChoices(ctx.body.poses),ctx.s.pose,k=>ctx.setPose(k),'slim')
+      const pose=select('Pose',poseChoices(ctx.body.poses),ctx.s.pose,k=>ctx.setPose(k),'slim pose-picker')
       footer.append(span('footer-label',icon('PersonStanding',16),'Pose'),pose)
     }else if(ctx.tab==='Eyes'){
       footer.append(button('Frame both eyes',()=>ctx.focus('eyes',true,'both'),'Focus','secondary fill'))
@@ -277,7 +277,7 @@ export function shell(ctx){
     status.hidden=ctx.comparing||!status.textContent
     pressed(drawer,gallery.offsetWidth>0)
     pressed(props,inspector.root.offsetWidth>0)
-    const pose=$('select[aria-label=Pose]',editor)
+    const pose=$('.pose-picker select',editor)
     if(pose){
       if(ctx.s.pose==='sitting'&&!pose.querySelector('option[value="sitting"]')){
         pose.add(attr(new Option(ctx.body.poses.sitting,'sitting'),{hidden:'',disabled:''}))

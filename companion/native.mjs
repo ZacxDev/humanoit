@@ -3,6 +3,7 @@ import {existsSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {posix,win32} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {cacheEnv,humanoitPaths} from '../services/humanoit-home.mjs'
 
 const solve=fileURLToPath(new URL('../scripts/cloth-bake/solve.py',import.meta.url))
 const garment=fileURLToPath(new URL('../scripts/cloth-bake/garment.py',import.meta.url))
@@ -38,12 +39,12 @@ function cachedProbe(check,reason){
 export function nativeRuntime({platform=process.platform,arch=process.arch,env=process.env,home=homedir(),probe=runProbe}={}){
   const windows=platform==='win32'
   const path=windows?win32:posix
-  const root=path.resolve(env.FORMA_NEDO_HOME||(windows&&env.LOCALAPPDATA
-    ?path.join(env.LOCALAPPDATA,'Humanoit','cloth-bake')
-    :path.join(home,'.local/share/ultrahuman/cloth-bake')))
+  const paths=humanoitPaths({env,home,platform,arch})
+  const root=paths.cloth
   const python=windows?'Scripts/python.exe':'bin/python'
   const source=path.join(root,'source')
-  const base={HOME:home,PYTHONNOUSERSITE:'1',PYTHONUTF8:'1'}
+  // Kernel and native-library caches stay under the data root.
+  const base={HOME:home,PYTHONNOUSERSITE:'1',PYTHONUTF8:'1',...cacheEnv(paths)}
   for(const key of ['PATH','TMPDIR','TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','SYSTEMROOT',
     'PROGRAMDATA','PROGRAMFILES','SYSTEMDRIVE','COMSPEC','INCLUDE','LIB','LIBPATH','CUDA_PATH',
     'CUDA_VISIBLE_DEVICES','LD_LIBRARY_PATH']){
@@ -57,11 +58,13 @@ export function nativeRuntime({platform=process.platform,arch=process.arch,env=p
     if(!backend&&optimizer==='metal')args.push('--metal-optimizer')
     if(!backend&&progress)args.push('--progress')
     const imports=backend?[source,path.join(root,'metal/src')]:[source]
+    const childEnv={...base,NEDO_PATH:source,PYTHONPATH:metal?'':imports.join(path.delimiter)}
+    if((backend==='auto'||backend==='cuda')&&env.HUMANOIT_CUDA_GRAPH==='1')childEnv.HUMANOIT_CUDA_GRAPH='1'
     return {program:path.join(root,metal?'metal/.venv':'venv',python),args,
-      options:{windowsHide:true,env:{...base,NEDO_PATH:source,PYTHONPATH:metal?'':imports.join(path.delimiter)}}}
+      options:{windowsHide:true,env:childEnv}}
   }
 
-  const assets=path.join(home,'Humanoit','PrivateAssets','Speech')
+  const assets=paths.speech
   const voiceCommand={program:path.join(assets,'.venv',python),args:['-B',speech,'--pcm'],
     options:{windowsHide:true,env:base}}
   const voiceFiles=[voiceCommand.program,path.join(assets,'face.bin'),
@@ -109,7 +112,7 @@ export function nativeRuntime({platform=process.platform,arch=process.arch,env=p
     const keys=Object.keys(probes).filter(name=>key===undefined||key===name)
     return Object.fromEntries(await Promise.all(keys.map(async name=>[name,await probes[name]()])))
   }
-  return {root,nativeCapabilities,bakeCommand,voiceCommand,voiceInstalled}
+  return {root,paths,nativeCapabilities,bakeCommand,voiceCommand,voiceInstalled}
 }
 
 export const {nativeCapabilities,bakeCommand,voiceCommand,voiceInstalled}=nativeRuntime()

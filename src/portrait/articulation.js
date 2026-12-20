@@ -1,10 +1,11 @@
 import {normals} from '../math/mesh.js'
 import {applyLashSlot} from '../studio/material-slots.js'
-import {hasHeadMaps,dentalMaterial,lashTint,lashCards} from './head-material.js'
+import {dentition} from './dentition.js'
+import {hasHeadMaps,lashTint,lashCards} from './head-material.js'
 import {diameter} from './iris.js'
 import {lashRoot} from './cornea.js'
 import * as T from 'three'
-import {random,smooth,bell} from './surface.js'
+import {random,smooth} from './surface.js'
 
 function refresh(geo){
   geo.attributes.position.needsUpdate=true
@@ -59,56 +60,6 @@ function updatePositions(g,vertex,src){
     dst[k++]=src[v];dst[k++]=src[v+1];dst[k++]=src[v+2]
   }
   refresh(g)
-}
-
-function dentition(group,head){
-  const atlas=head.layout.teethAtlas
-  if(atlas?.vertex&&hasHeadMaps()){
-    const {vertex,faces,uv}=atlas
-    const g=geometry(new Float32Array(3*vertex.length),faces,uv)
-    const dental=dentalMaterial()
-    const mesh=new T.Mesh(g,dental.mat)
-    mesh.name='Teeth';mesh.receiveShadow=true;group.add(mesh)
-    let last
-    return {
-      update(current,options){
-        if(!current)return
-        dental.update(options?.creatorDental,current.anchor,options)
-        if(last!==current.teeth)updatePositions(g,vertex,current.teeth)
-        last=current.teeth
-      },
-      dispose(){mesh.removeFromParent();g.dispose();dental.dispose()}
-    }
-  }
-  const {toothUV:uv,teeth,teethBase}=head.layout
-  const rgb=new Float32Array(head.teeth.length)
-  for(let i=0,j=0;i<uv.length;i+=2,j+=3){
-    const u=uv[i],v=uv[i+1],z=teethBase[j+2]
-    const upper=v>.801
-    const exposure=.13+.75*smooth(.067,.115,z)
-    // The two long UV islands contain the lower and upper dental arches.
-    const enamel=v>.615?(upper?1-smooth(.925,.952,v):smooth(.701,.724,v)):0
-    const depth=.44+.56*bell((u-.5)/.322)
-    const shade=exposure*depth
-    const gum=v>.615?[.29,.079,.064]:[.132,.031,.029]
-    const tooth=[.705,.643,.553]
-    for(let k=0;k<3;k++)rgb[j+k]=shade*(gum[k]+enamel*(tooth[k]-gum[k]))
-  }
-  const g=geometry(head.teeth,teeth,uv,rgb)
-  const mat=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.92,specularIntensity:.023,side:T.DoubleSide})
-  mat.name='Enamel and gums'
-  const mesh=new T.Mesh(g,mat)
-  mesh.name='Teeth'
-  mesh.receiveShadow=true
-  group.add(mesh)
-  return {
-    update(current){
-      if(!current)return
-      g.attributes.position.array.set(current.teeth)
-      refresh(g)
-    },
-    dispose(){mesh.removeFromParent();g.dispose();mat.dispose()}
-  }
 }
 
 // Group close follicles on each lid once in the template. Clusters keep

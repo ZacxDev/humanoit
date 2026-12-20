@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {validFlowMap,unpackFlowMap,packFlowMap} from './flow-map.js'
 import {readLocalGLB} from '../wardrobe/import.js'
-import {wigFit} from './wig-fit.js'
+import {wigPlacement} from './wig-fit.js'
 import {surfaceFibers} from './surface-flow.js'
 import {followMesh,rootHold,groupFibers} from './flow.js'
 import {compressSolve,N,stride,guides,hasLockIds} from './curves.js'
@@ -10,7 +10,8 @@ import {meshSolve} from './mesh-solve.js'
 export async function readWig(file){
   if(file.size>96e6)throw Error('Use a wig under 96 MB.')
   let root
-  if(/\.obj$/i.test(file.name)){
+  const obj=/\.obj$/i.test(file.name)
+  if(obj){
     const {OBJLoader}=await import('three/addons/loaders/OBJLoader.js')
     root=new OBJLoader().parse(await file.text())
   }else root=await readLocalGLB(file)
@@ -42,12 +43,14 @@ export async function readWig(file){
       }
       indices[f++]=v+id
     }
-    for(let j=0;j<a.count;j++)p.fromBufferAttribute(a,j).applyMatrix4(o.matrixWorld).toArray(positions,3*v++)
+    // A rigged wig is drawn where its joints put it. That pose can differ
+    // from the node transform in rotation and scale.
+    for(let j=0;j<a.count;j++)o.getVertexPosition(j,p).applyMatrix4(o.matrixWorld).toArray(positions,3*v++)
     o.geometry.dispose()
     for(const mat of [o.material].flat()){for(const map of Object.values(mat))if(map?.isTexture)map.dispose();mat.dispose()}
   })
   const flowMap=coords?packFlowMap(map.image,coords):undefined
-  return {positions,indices,flowMap,fit:wigFit({positions,indices})}
+  return {positions,indices,flowMap,...wigPlacement({positions,indices},obj)}
 }
 
 // HAI2 inserts signed per-curve lock IDs before the 16-bit links so the
@@ -186,7 +189,7 @@ export function fittedGeometry(data,s){
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.BufferAttribute(data.positions.slice(),3))
   geo.setIndex(new T.BufferAttribute(data.indices,1))
-  geo.rotateX(s.pitch*Math.PI/180);geo.rotateY(s.yaw*Math.PI/180)
+  geo.rotateX((s.pitch-(s.up==='z'?90:0))*Math.PI/180);geo.rotateY(s.yaw*Math.PI/180)
   geo.computeBoundingBox()
   const box=geo.boundingBox,center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3())
   if(size.x<1e-7||size.y<1e-7||size.z<1e-7)throw Error('The wig needs three-dimensional volume.')

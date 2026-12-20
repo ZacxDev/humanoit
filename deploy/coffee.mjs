@@ -1,6 +1,7 @@
 // Humanoit uses the NixieFX metadata convention on the shared account.
 // Only the web server holds Stripe credentials and creates Checkout Sessions.
 import {createHmac,randomUUID,timingSafeEqual} from 'node:crypto'
+import {customDonation,donationPage,rejectedDonation,validCents} from './donate.mjs'
 
 const tiers=[
   {id:'espresso',label:'Espresso',note:'A quick thank-you',amount:500},
@@ -12,15 +13,22 @@ function checkoutForm(tier,origin){
   // Returning to the launcher keeps the original tab's workspace lock intact.
   const form=new URLSearchParams({
     mode:'payment',submit_type:'donate',
+    'branding_settings[display_name]':'Humanoit',
+    'branding_settings[background_color]':'#24221f',
+    'branding_settings[button_color]':'#46672f',
+    'branding_settings[logo][type]':'url',
+    'branding_settings[logo][url]':'https://humanoit.dev/humanoit.png',
+    'branding_settings[icon][type]':'url',
+    'branding_settings[icon][url]':'https://humanoit.dev/humanoit.png',
     'line_items[0][quantity]':'1',
     'line_items[0][price_data][currency]':'usd',
     'line_items[0][price_data][unit_amount]':String(tier.amount),
-    'line_items[0][price_data][product_data][name]':'Humanoit coffee — '+tier.label,
+    'line_items[0][price_data][product_data][name]':tier.id==='custom'?'Support Humanoit':'Humanoit coffee — '+tier.label,
     'line_items[0][price_data][product_data][description]':'A voluntary tip supporting Humanoit development.',
     'payment_intent_data[description]':'Humanoit coffee ('+tier.label+')',
     'custom_text[submit][message]':'Thank you for keeping Humanoit going.',
     success_url:origin+'/?coffee=thanks&tier='+tier.id,
-    cancel_url:origin+'/?coffee=cancelled',
+    cancel_url:origin+(tier.id==='custom'?'/donate':'/?coffee=cancelled'),
     expires_at:String(Math.floor(Date.now()/1000)+3600)
   })
   const metadata={app:'humanoit',kind:'coffee',tier:tier.id,analytics_checkout_id:randomUUID()}
@@ -77,7 +85,8 @@ function signed(raw,header,secret){
 // payment. Only forward confirmed Humanoit amounts, with no customer details.
 async function reportPayment(event,token,request){
   const session=event?.data?.object,meta=session?.metadata
-  const tier=tiers.find(t=>t.id===meta?.tier)
+  const tier=meta?.tier==='custom'&&validCents(session.amount_total)
+    ?{id:'custom',amount:session.amount_total}:tiers.find(t=>t.id===meta?.tier)
   if(!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event?.type)||
     session?.payment_status!=='paid'||meta?.app!=='humanoit'||meta.kind!=='coffee'||
     !tier||session.currency!=='usd'||session.amount_total!==tier.amount||
@@ -99,19 +108,23 @@ export function coffeeRoutes({secretKey=process.env.STRIPE_SECRET_KEY,
   webhookSecret=process.env.STRIPE_WEBHOOK_SECRET,token=process.env.POSTHOG_PROJECT_TOKEN,request=fetch}={}){
   const take=checkoutLimit()
   return async function coffee(req,res,next){
-    if(!req.url.startsWith('/coffee/'))return next()
     const route=req.url.split('?')[0]
+    const custom=route==='/donate'
+    if(!custom&&!route.startsWith('/coffee/'))return next()
     function send(status,data){
       res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',
         'X-Content-Type-Options':'nosniff'})
       res.end(JSON.stringify({ok:status===200,...data}))
     }
-    const fail=(status,error)=>send(status,{error})
+    let entered=''
+    const fail=(status,error)=>custom?donationPage(res,status,error,entered):send(status,{error})
+    if(custom&&['GET','HEAD'].includes(req.method))
+      return secretKey?donationPage(res):fail(503,'Donations are not switched on yet.')
     if(route==='/coffee/config'){
       if(!['GET','HEAD'].includes(req.method))return fail(405,'Method not allowed')
       return send(200,{enabled:Boolean(secretKey),currency:'usd',tiers})
     }
-    if(route!=='/coffee/checkout'&&route!=='/coffee/webhook')return fail(404,'Not found')
+    if(!custom&&route!=='/coffee/checkout'&&route!=='/coffee/webhook')return fail(404,'Not found')
     if(req.method!=='POST')return fail(405,'Method not allowed')
     if(route==='/coffee/webhook'){
       if(!webhookSecret||!token)return fail(503,'Webhook not configured')
@@ -129,12 +142,25 @@ export function coffeeRoutes({secretKey=process.env.STRIPE_SECRET_KEY,
     if(!secretKey)return fail(503,'Donations are not switched on yet.')
     const origin=permittedOrigin(req,siteOrigin)
     if(!origin)return fail(403,'Origin not allowed')
-    if(req.headers['content-type']?.split(';')[0]!=='application/json')return fail(415,'Expected JSON.')
+    const type=custom?'application/x-www-form-urlencoded':'application/json'
+    if(req.headers['content-type']?.split(';')[0]!==type)return fail(415,'Invalid content type.')
     if(!take(req))return fail(429,'Too many attempts — give it a minute.')
-    let id
-    try{id=JSON.parse(await body(req,4096))?.tier}
-    catch{return fail(400,'Invalid request.')}
-    const tier=tiers.find(item=>item.id===id)
+    let tier
+    try{
+      const raw=await body(req,4096)
+      if(custom){
+        const donation=customDonation(raw)
+        entered=donation.value
+        if(donation.error)return fail(400,donation.error)
+        tier=donation.tier
+      }else{
+        const id=JSON.parse(raw)?.tier
+        tier=tiers.find(item=>item.id===id)
+      }
+    }catch{
+      if(custom)rejectedDonation('invalid_request')
+      return fail(400,'Invalid request.')
+    }
     if(!tier)return fail(400,'Unknown coffee size.')
     try{
       const response=await request('https://api.stripe.com/v1/checkout/sessions',{
@@ -144,6 +170,7 @@ export function coffeeRoutes({secretKey=process.env.STRIPE_SECRET_KEY,
       if(!response.ok)throw Error('Stripe rejected the session')
       const {url}=await response.json()
       if(!url?.startsWith('https://checkout.stripe.com/'))throw Error('Unexpected checkout URL')
+      if(custom)return res.writeHead(303,{Location:url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).end()
       return send(200,{url})
     }catch{
       return fail(502,'Stripe could not start the checkout. Please try again.')

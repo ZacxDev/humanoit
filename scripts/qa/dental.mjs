@@ -5,10 +5,12 @@ import {mkdir,writeFile,readFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import {unzipSync} from 'fflate'
 import assert from 'node:assert/strict'
-import {lashTypes,namedFeatures} from '../../src/portrait/head-properties.js'
+import {dentalDefaults,lashTypes,namedFeatures} from '../../src/portrait/head-properties.js'
 import {teethControls} from '../../src/head/catalog.js'
 const port=process.env.PORT||5848,out='output/qa/dental-'+port+'/'
-const url='http://127.0.0.1:'+port+'/?qa=1&preset=ue:Ada&tab=Face&tool=Features&motion=off'
+const named=namedFeatures('ue:Ada')
+const preset=named?'ue:Ada':'asian'
+const url='http://127.0.0.1:'+port+'/editor.html?qa=1&preset='+preset+'&tab=Face&tool=Features&motion=off'
 await mkdir(out,{recursive:true})
 const browser=await chromium.launch({channel:'chrome',headless:true})
 const results={errors:[],controls:{},handles:[],lashes:{},variants:[]}
@@ -76,7 +78,7 @@ async function flag(name){
  await panel.getByText(name,{exact:true}).click();await wait()
 }
 const pixels=async()=>p.evaluate(async()=>{
- const a=forma.model.head.teeth
+ const a=forma.stage.figure.group.getObjectByName('Teeth').geometry.attributes.position.array
  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',a))].join('.')
 })
 const readGLB=async file=>{
@@ -89,28 +91,29 @@ const readGLB=async file=>{
  const mesh=doc.meshes.find(m=>doc.materials[m.primitives[0].material].name==='Enamel and gums')
  assert.ok(mesh,'Teeth material missing')
  const sub=mesh.primitives[0]
- assert.equal(doc.accessors[sub.attributes.POSITION].count,4595)
+ assert.equal(doc.accessors[sub.attributes.POSITION].count,83691)
  const pos=sha(data(doc.accessors[sub.attributes.POSITION].bufferView))
  const mat=doc.materials[sub.material]
- const maps={}
- for(const [k,t] of Object.entries({albedo:mat.pbrMetallicRoughness.baseColorTexture,roughness:mat.pbrMetallicRoughness.metallicRoughnessTexture,normal:mat.normalTexture})){
-   const source=doc.images[doc.textures[t.index].source]
-   assert.equal(source.mimeType,'image/png')
-   const png=data(source.bufferView)
-   assert.ok(png.length>20000,k)
-   maps[k]=sha(png)
-   await writeFile(out+'dental-'+k+'.png',png)
- }
+ const colors=doc.accessors[sub.attributes.COLOR_0]
+ assert.equal(colors.count,doc.accessors[sub.attributes.POSITION].count)
+ assert.ok(mat.pbrMetallicRoughness.baseColorTexture)
+ assert.ok(mat.pbrMetallicRoughness.metallicRoughnessTexture)
+ assert.ok(mat.normalTexture)
+ const texture=info=>sha(data(doc.images[doc.textures[info.index].source].bufferView))
+ const maps={albedo:sha(data(colors.bufferView)),pigment:texture(mat.pbrMetallicRoughness.baseColorTexture),
+   roughness:texture(mat.pbrMetallicRoughness.metallicRoughnessTexture),normal:texture(mat.normalTexture)}
  for(const m of ['Eyelash coverage','Enamel and gums'])assert.ok(doc.materials.some(x=>x.name===m),m)
  return {bytes:bytes.length,maps,pos}
 }
 try{
  await p.goto(url);await wait();await studio(p)
- assert.deepEqual(await state(),namedFeatures('ue:Ada'))
+ assert.deepEqual(await state(),named??{
+   teeth:{},lashes:'default',creatorDental:{...dentalDefaults,Whiteness:.7},creatorLashes:undefined
+ })
  const base=await jaw()
  assert.ok(base.inspect)
  assert.equal(base.eye,'mouth')
- await shot('ada')
+ await shot('initial')
  const normal=await frame()
  await number('Jaw open',.58)
  const opened=await jaw()
@@ -196,7 +199,7 @@ try{
  assert.equal(await p.evaluate(()=>forma.crop),'eyes')
  assert.equal(await p.evaluate(()=>!!forma.model.head.inspectTeeth),false)
  const visible=()=>p.evaluate(()=>['Articulated lashes','Eyelash cards'].map(n=>forma.stage.figure.group.getObjectByName(n).visible))
- assert.deepEqual(await visible(),[false,false])
+ assert.deepEqual(await visible(),[!named,false])
  await panel.locator('[data-lash=LongThickCurl]').click();await wait()
  assert.deepEqual(await visible(),[true,false])
  await flag('Enable grooms')
@@ -223,37 +226,48 @@ try{
  await shot('dental-final')
  console.log('PASS · continuous variations, materials, picker and all six card masks plus None')
  const final=await state(),display=await jaw()
- const doc=await get('Editable project')
- const other=await open()
- await other.goto(url);await wait(other);await studio(other)
- const event=other.waitForEvent('filechooser')
- await btn('Import',other).click();await (await event).setFiles(doc)
- await other.waitForFunction(()=>!forma.loading&&forma.s.head.lashes==='LongThickCurl')
- await wait(other)
- assert.deepEqual(await state(other),final)
- await other.close()
- await click('Laugh')
- const withLaugh=await readGLB(await get('Rigged model','laugh-'))
- assert.equal(await p.evaluate(()=>forma.drawnDentalPose),'laugh')
- await click('Inspect')
- const withPreview=await readGLB(await get('Rigged model','preview-'))
- assert.equal(hashArray((await jaw()).face),hashArray(display.face))
- assert.ok((await jaw()).inspect)
- await flag('Show teeth')
- const withoutPreview=await readGLB(await get('Rigged model','authored-'))
- assert.equal(withLaugh.pos,withoutPreview.pos)
- assert.deepEqual(withLaugh.maps,withoutPreview.maps)
- assert.equal(withPreview.pos,withoutPreview.pos)
- assert.deepEqual(withPreview.maps,withoutPreview.maps)
- results.glb=withPreview
- await setColor('Teeth color','#ffffff')
- await number('Dental plaque amount',0)
- const clear=await readGLB(await get('Rigged model','clean-'))
- assert.notEqual(clear.maps.albedo,withoutPreview.maps.albedo)
- assert.equal(clear.maps.roughness,withoutPreview.maps.roughness)
- assert.equal(clear.maps.normal,withoutPreview.maps.normal)
- assert.deepEqual(results.errors,[])
- console.log('PASS · project round trip, expression-safe rig export, dental color, roughness and normal maps')
+ if(process.argv.includes('--local')){
+   const restored=await p.evaluate(async()=>{
+     const {readProject,bundle}=await import('/src/app/storage.js')
+     const s=await readProject(await bundle(forma.snapshot(true)))
+     return {teeth:s.head.teeth,lashes:s.head.lashes,creatorDental:s.look.creatorDental,creatorLashes:s.look.creatorLashes}
+   })
+   assert.deepEqual(restored,final)
+   assert.deepEqual(results.errors,[])
+   console.log('PASS · in-memory project round trip, file downloads omitted')
+ }else{
+   const doc=await get('Editable project')
+   const other=await open()
+   await other.goto(url);await wait(other);await studio(other)
+   const event=other.waitForEvent('filechooser')
+   await btn('Import',other).click();await (await event).setFiles(doc)
+   await other.waitForFunction(()=>!forma.loading&&forma.s.head.lashes==='LongThickCurl')
+   await wait(other)
+   assert.deepEqual(await state(other),final)
+   await other.close()
+   await click('Laugh')
+   const withLaugh=await readGLB(await get('Rigged model','laugh-'))
+   assert.equal(await p.evaluate(()=>forma.drawnDentalPose),'laugh')
+   await click('Inspect')
+   const withPreview=await readGLB(await get('Rigged model','preview-'))
+   assert.equal(hashArray((await jaw()).face),hashArray(display.face))
+   assert.ok((await jaw()).inspect)
+   await flag('Show teeth')
+   const withoutPreview=await readGLB(await get('Rigged model','authored-'))
+   assert.equal(withLaugh.pos,withoutPreview.pos)
+   assert.deepEqual(withLaugh.maps,withoutPreview.maps)
+   assert.equal(withPreview.pos,withoutPreview.pos)
+   assert.deepEqual(withPreview.maps,withoutPreview.maps)
+   results.glb=withPreview
+   await setColor('Teeth color','#ffffff')
+   await number('Dental plaque amount',0)
+   const clear=await readGLB(await get('Rigged model','clean-'))
+   assert.notEqual(clear.maps.albedo,withoutPreview.maps.albedo)
+   assert.equal(clear.maps.roughness,withoutPreview.maps.roughness)
+   assert.equal(clear.maps.normal,withoutPreview.maps.normal)
+   assert.deepEqual(results.errors,[])
+   console.log('PASS · project round trip, expression-safe rig export, dental vertex colors, roughness and normals')
+ }
 }catch(e){
  await shot('failure');throw e
 }finally{

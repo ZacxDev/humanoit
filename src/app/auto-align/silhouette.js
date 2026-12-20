@@ -1,16 +1,23 @@
 // Independent check on the entire outline, including the gaps between
 // limbs. Rasterize triangles in image coordinates without reading WebGL
 // pixels (lighting, materials, hair and editor overlays do not participate).
-export function silhouette({inside,ratio},triangles){
-  if(!inside||!(ratio>0&&ratio<=5))return
-  const h=512,w=Math.ceil(h*ratio)
+// Optional cuts are fractions of the image height. Using one raster for
+// every band keeps partial outlines on their true common pixel grid.
+export function silhouette({inside,ratio},triangles,{height=512,cuts=[]}={}){
+  if(!inside||!(ratio>0&&ratio<=5)||!Number.isInteger(height)||height<1)return
+  if(cuts.some((c,i)=>!(c>(cuts[i-1]??0)&&c<1)))return
+  // Do not add a column to a native image due to w/h round-off.
+  const h=height,w=Math.max(1,Math.ceil(h*ratio-1e-8))
+  const ends=cuts.map(c=>Math.round(c*h)*w).concat(w*h)
+  const areas=new Int32Array(ends.length)
   const mask=new Uint8Array(w*h),mesh=new Uint8Array(w*h)
-  let area=0
+  let area=0,band=0
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     if(!inside((x+.5-w/2)/h,.5-(y+.5)/h))continue
-    mask[y*w+x]=1;area++
+    while(y*w+x>=ends[band])band++
+    mask[y*w+x]=1;area++;areas[band]++
   }
-  if(area<500)return
+  if(area<500*(h/512)**2)return
   const pixels=new Float32Array(2*(1+triangles.reduce((a,b)=>Math.max(a,b),0)))
   function fill(a,b,c){
     const ax=pixels[a],ay=pixels[a+1],bx=pixels[b],by=pixels[b+1],cx=pixels[c],cy=pixels[c+1]
@@ -22,7 +29,7 @@ export function silhouette({inside,ratio},triangles){
       if(left<right)mesh.fill(1,y*w+left,y*w+right)
     }
   }
-  return (xy,placement)=>{
+  return (xy,placement,regions)=>{
     mesh.fill(0)
     const scale=h/placement.height
     for(let i=0;i<pixels.length;i+=2){
@@ -36,10 +43,17 @@ export function silhouette({inside,ratio},triangles){
       if(pixels[a+1]>pixels[b+1])[a,b]=[b,a]
       fill(a,b,c)
     }
-    let overlap=0,union=area
-    for(let i=0;i<mesh.length;i++)if(mesh[i]){
-      if(mask[i])overlap++
-      else union++
+    let overlap=0,union=0,start=0
+    for(let j=0;j<ends.length;j++){
+      let shared=0,total=areas[j]
+      for(let i=start;i<ends[j];i++)if(mesh[i]){
+        if(mask[i])shared++
+        else total++
+      }
+      if(regions)regions[j]=total?shared/total:null
+      overlap+=shared
+      union+=total
+      start=ends[j]
     }
     return overlap/union
   }

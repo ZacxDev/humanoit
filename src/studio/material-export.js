@@ -1,4 +1,4 @@
-import {epicExportNotice,lipDetailNotice} from '../app/export-notice.js'
+import {epicExportNotice} from '../epic/export-terms.js'
 import {zipSync,strToU8} from 'fflate'
 import {catalog,materialSlot} from './material-slots.js'
 import {exportGeometry,bakeOutfit} from './bake.js'
@@ -74,7 +74,7 @@ export async function textureBundle(stage,size,{faceOnly=false,progress=()=>{}}=
       'Cavity contains local creases, occlusion contains the longer-range baked shadow.',
       'The garment mask identifies the integrated outfit. Separate wardrobe meshes are in the GLB.',
       'The display shader also uses view-dependent effects that are absent from static maps.',
-      ...epicExportNotice,...lipDetailNotice
+      ...epicExportNotice
     ].join('\n'))
     return zipSync(files,{level:0})
   }finally{canvas.width=canvas.height=1;geometry.dispose();stage.render()}

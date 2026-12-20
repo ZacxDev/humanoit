@@ -106,10 +106,10 @@ test('renamed raw dependencies and licensed input copies inside an otherwise val
     assert.ok(result.stderr.includes(name),result.stderr)
 })
 
-test('private decoder pins reject library bytes even under a different name',t=>{
+test('private source pins reject library bytes even under a different name',t=>{
   const {put,run}=fixture(t)
   const bytes='local converter input'.repeat(10)
-  put('services/character-grooms/decoder-pins.json',JSON.stringify({
+  put('services/character-pins.json',JSON.stringify({
     inputs:{darwin:{path:'native/lib.dylib',bytes:bytes.length,sha256:hash(bytes)}}
   }))
   assert.equal(run().status,0)

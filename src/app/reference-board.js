@@ -2,13 +2,14 @@ import {fitPhoto} from '../lips/panel.js'
 import {drawMatches} from './auto-align/overlay.js'
 import {referenceOutline} from './reference-outline.js'
 import {referenceCrop} from './reference-focus.js'
+import {createReferenceArmView,referenceArmPose,sideArmPoseAvailable} from './reference-arm-pose.js'
 import {poseGizmo,posing} from './pose-gizmo.js'
 import {isRigged} from '../rig/schema.js'
 import {Vector3,Vector4} from 'three'
 import {cameraForReference,cameraMatch} from './reference-camera.js'
 import {attr,button,choose,clamp,div,h,pressed,readFile,span,tool,$} from './ui.js'
 import {landmarks} from '../precision/balance/geometry.js'
-import {angles,faceAngles,faceFrame,facePlacement,photoRotation,registerFace,cameraDefaults,registration,slot} from './reference-data.js'
+import {angles,drawingBoard,drawingReferences,drawingScopes,faceAngles,faceFrame,facePlacement,photoRotation,registerFace,cameraDefaults,registration,slot} from './reference-data.js'
 import {stepper} from './nixie/stepper.js'
 import {readProject,projectTypes} from './storage.js'
 import {referenceImage,cropReference} from './reference-images.js'
@@ -89,11 +90,20 @@ export function referenceBoard(ctx,stage,viewport,mount){
     }catch(e){ctx.error(e)}
   }
   const appearance=attr(button('Solve Appearance',()=>runAppearance(),'Palette','secondary small ref-auto ref-appearance',
-    'Fit selected layers from the aligned Front photo. All layers includes cheek tissue, eyebrow hair and skin. Choose Light and curvature separately to adjust studio lighting.'),
+    'Fit the aligned Front photo. Skin only preserves eyes, lashes, makeup and lip controls. Skin + eyes also estimates lip color without a lip map. All layers adds cheeks and brows. Light only keeps the face shape.'),
     {'aria-label':'Solve Appearance'})
   const layer=attr(h('select','ref-scope'),{'aria-label':'Appearance layers',title:'Choose what Solve Appearance can change'})
-  layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),new Option('Skin only','skin'),new Option('Light and curvature','light'),new Option('Fit lips…','lips'))
+  layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),
+    new Option('Skin + eyes','skin'),new Option('Skin only','complexion'),
+    new Option('Light only','lighting'),new Option('Light and curvature','light'),new Option('Fit lips…','lips'))
   const scope=attr(h('select','ref-scope'),{'aria-label':'Auto Align controls',title:'Choose which controls to fit'})
+  const kind=attr(h('select','ref-scope'),{'aria-label':'Reference type',title:'Fit from photo landmarks or drawn silhouettes'})
+  kind.append(new Option('Photos','photos'),new Option('Drawings','drawings'))
+  kind.onchange=()=>ctx.edit(s=>{s.look.drawingFit=kind.value==='drawings'})
+  const calibrate=tool('ScanLine','Calibrate drawing views',()=>{
+    ctx.edit(s=>{s.look.calibrateDrawings=s.look.calibrateDrawings===false})
+  })
+  calibrate.setAttribute('aria-label','Calibrate drawing views')
   let scopeKey,showMatches=false
   const matches=tool('Waypoints','Show matches · orange rings are photo points, cyan dots are model points',()=>{
     showMatches=!showMatches
@@ -105,22 +115,24 @@ export function referenceBoard(ctx,stage,viewport,mount){
   pressed(matches,false)
   function syncScope(empty){
     const locked=isRigged(ctx.s)
-    const key=[face,ctx.tab,ctx.crop,locked,ctx.fixed,ctx.s.engine].join()
+    const drawing=drawingBoard(ctx.s,face,ctx.fixed)
+    const key=[face,ctx.tab,ctx.crop,locked,ctx.fixed,ctx.s.engine,drawing].join()
     if(key!==scopeKey){
       scopeKey=key
       const options=[]
-      if(!face){
-        if(!locked&&!ctx.fixed)options.push(['both','Body + pose'],['body','Body only'])
+      if(!face&&!locked&&!ctx.fixed)options.push(...drawingScopes)
+      if(!face&&!drawing){
         if(!locked&&!ctx.fixed&&ctx.s.engine==='epic')options.push(['glutes','Glutes only'])
         options.push(['pose','Pose only'])
         if(ctx.s.engine==='epic')options.push(['hands','Wrists'],['feet','Ankles'])
       }
-      if(!locked&&ctx.s.engine==='epic'){
+      if(!drawing&&!locked&&ctx.s.engine==='epic'){
         if(face)options.push(['face','Face + pitch'],['shape','Shape only'])
         else options.push(['face','Face'])
         options.push(['eyes','Eyes only'],['mouth','Mouth only'])
       }
-      scope.replaceChildren(...[...options,['photo','Photo only']].map(([id,label])=>new Option(label,id)))
+      if(!drawing)options.push(['photo','Photo only'])
+      scope.replaceChildren(...options.map(([id,label])=>new Option(label,id)))
       const choice={Pose:'pose',Hands:'hands',Feet:'feet',Eyes:'eyes',Face:ctx.crop==='mouth'?'mouth':'face'}[ctx.tab]
       if(options.some(([id])=>id===choice))scope.value=choice
     }
@@ -133,10 +145,15 @@ export function referenceBoard(ctx,stage,viewport,mount){
     matches.hidden=!!marks||!visiblePairs().some(p=>p.matches&&p.matches.id===p.item()?.id&&p.matches.flip===p.item()?.flip)
     auto.disabled=scope.disabled=empty||!!marks
     auto.hidden=scope.hidden=!!marks
+    kind.hidden=face||locked||ctx.fixed||ctx.s.engine!=='epic'||!!marks
+    kind.value=drawing?'drawings':'photos'
+    calibrate.hidden=kind.hidden||!drawing
+    pressed(calibrate,ctx.s.look.calibrateDrawings!==false)
+    calibrate.title='Calibrate drawing views · '+(ctx.s.look.calibrateDrawings===false?'Off, keep current framing':'On, estimate framing and Side pose')
     appearance.hidden=!face||!!marks||align||matching||ctx.s.engine!=='epic'
     layer.hidden=appearance.hidden
-    for(const option of layer.options)option.disabled=option.value!=='skin'&&(locked||!ctx.s.head)
-    if(locked||!ctx.s.head)layer.value='skin'
+    for(const option of layer.options)option.disabled=!['skin','complexion'].includes(option.value)&&(locked||!ctx.s.head)
+    if(layer.selectedOptions[0]?.disabled)layer.value='skin'
     layer.disabled=appearance.disabled=!facePairs[0].item()
   }
   async function runFit(pair,mode=scope.value){
@@ -163,8 +180,15 @@ export function referenceBoard(ctx,stage,viewport,mount){
   const facePairs=faceAngles.map(a=>makePair(a,true))
   const outline=referenceOutline(ctx,bodyPairs,()=>runFit(null,'outline'))
   const controls=div('ref-controls',match.panel,adjustments,outline.panel,
-    div('ref-row',load,layout,auto,scope,outline.toggle,appearance,layer,matches,blend,hint))
+    div('ref-row',load,layout,kind,calibrate,auto,scope,outline.toggle,appearance,layer,matches,blend,hint))
+  function clearArmView(){
+    for(const p of bodyPairs)if(p.armView){
+      p.armView.dispose()
+      p.armView=null
+    }
+  }
   function switchSet(isFace){
+    clearArmView()
     outline.clear()
     for(const p of pairs)p.asset.clear()
     face=isFace
@@ -194,6 +218,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
   function writeCamera(values,phase='commit'){
     if(!focus?.item())return
     const camera=values&&{...readCamera(),...values}
+    if(camera)delete camera.animeFit
     ctx.edit(s=>{
       const ref=s.attachments[focus.key]
       if(camera)ref.camera=camera
@@ -271,6 +296,15 @@ export function referenceBoard(ctx,stage,viewport,mount){
       ctx.stage.render()
     },isFace)
     const pair={angle,key,item,viewCamera:cameraForReference(),top,bottom,asset,rig,markers,guides,layer,actions,add,expand,lens,view:initialView()}
+    if(!isFace&&angle==='Side'){
+      pair.armToggle=button('Side arm pose',()=>{
+        if(!sideArmPoseAvailable(ctx))return
+        ctx.edit(s=>{s.look.sideArmPose=s.look.sideArmPose===false},'commit',{scene:false})
+        refresh()
+      },'','ref-badge ref-arm-pose')
+      pair.armToggle.hidden=true
+      top.append(pair.armToggle)
+    }
     if(!isFace){
       pair.pose=poseGizmo(ctx,top,pair)
       rig.onpointerdown=e=>{
@@ -424,6 +458,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
     select(facePairs.find(p=>p.angle===angle)??null)
   }
   function close(){
+    clearArmView()
     outline.clear()
     if(focus||face)fade=gridFade
     split=true
@@ -457,6 +492,25 @@ export function referenceBoard(ctx,stage,viewport,mount){
       return true
     }
     return false
+  }
+  function syncArmPose(p){
+    const toggle=p.armToggle
+    if(!toggle)return false
+    const visible=!!p.item()?.armPose&&drawingReferences(ctx.s)&&!marks
+    const available=visible&&sideArmPoseAvailable(ctx)
+    const enabled=available&&!!referenceArmPose(ctx.s)
+    toggle.hidden=!visible
+    toggle.disabled=!available
+    pressed(toggle,enabled)
+    const label=enabled?'Side arm pose':'Shared pose'
+    if(toggle.firstElementChild.textContent!==label)toggle.firstElementChild.textContent=label
+    toggle.title=!available?'Using the shared pose while editing, animating or wearing fitted garments':
+      enabled?'Show the shared arm and hand pose':'Use the arm and hand rotations fitted to the side image'
+    if(p.armEnabled===enabled)return false
+    p.armEnabled=enabled
+    if(!enabled&&!ctx.bodyPreview)clearArmView()
+    if(p.crop)p.crop.w=null
+    return true
   }
   function sync(){
     stage.classList.toggle('ref-active',active)
@@ -510,7 +564,9 @@ export function referenceBoard(ctx,stage,viewport,mount){
     syncScope(empty)
     outline.sync(!face&&!empty&&!align&&!matching&&!marks)
     for(const b of [model,reference,fadeTrack])b.disabled=empty
+    let armChanged=false
     for(const p of pairs){
+      if(syncArmPose(p))armChanged=true
       const item=p.item(),single=p===focus
       p.top.hidden=!visible.includes(p);p.bottom.hidden=p.top.hidden||(face?!paired:!!focus);p.expand.hidden=single||p.bottom.hidden&&!item
       p.add.hidden=!!item;p.layer.hidden=!item;p.actions.hidden=!item||align||matching
@@ -524,7 +580,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
       if(!face)p.asset.sync(item)
       positionImage(p)
     }
-    if(changed)ctx.stage.render()
+    if(changed||armChanged)ctx.stage.render()
   }
 
   function positionImage(p){
@@ -570,9 +626,20 @@ export function referenceBoard(ctx,stage,viewport,mount){
       for(const p of visiblePairs()){
         const rect=p.top.getBoundingClientRect(),w=rect.width,h=rect.height
         if(!w||!h)continue
+        syncArmPose(p)
+        if(p.armEnabled){
+          if(p.armView?.body!==ctx.body){
+            clearArmView()
+            p.armView=createReferenceArmView(ctx.body)
+          }
+          p.armView.update(ctx)
+        }
+        const side=p.armEnabled?p.armView:null
+        const model=side?.model??ctx.stage.model
         const base=face?Math.min(h/faceFrame,w/.255):Math.min(h*.84/bounds.height,w*.92/bounds.width)
         if(p.crop&&(p.crop.w!==w||p.crop.h!==h)){
-          p.view=referenceCrop(ctx,p,p.crop,face?anchor:null,face?0:.5*bounds.height,w,h,base)
+          const cropCtx=side?{body:ctx.body,stage:{model,figure}}:ctx
+          p.view=referenceCrop(cropCtx,p,p.crop,face?anchor:null,face?0:.5*bounds.height,w,h,base)
           Object.assign(p.crop,{w,h})
         }
         const unit=p.unit=base*p.view.zoom
@@ -601,14 +668,15 @@ export function referenceBoard(ctx,stage,viewport,mount){
           p.guides.innerHTML=guide?ctx.balance.overlay(project,ctx.stage.model.positions):''
         }
         if(!face)outline.paint(p)
-        drawMatches(p,ctx.stage.model,(array,id)=>{
+        drawMatches(p,model,(array,id)=>{
           point.fromArray(array,id*3).add(figure.group.position).project(camera)
           return [(1+point.x)*w/2,(1-point.y)*h/2]
         },face,showMatches&&!marks)
         if(marks)continue
         const x=rect.left-root.left,y=root.bottom-rect.bottom
         renderer.setViewport(x,y,w,h);renderer.setScissor(x,y,w,h)
-        renderer.render(scene,camera)
+        if(side)side.render(ctx.stage,camera)
+        else renderer.render(scene,camera)
       }
     }finally{
       renderer.setScissorTest(scissoring)
@@ -631,7 +699,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
       }
       const {width:w,height:h}=p.top.getBoundingClientRect()
       rig.innerHTML=ctx.guides.skeleton((joints,id)=>{
-        joint.fromArray(joints,3*id).add(ctx.stage.figure.group.position).project(camera)
+        joint.fromArray(p.armEnabled&&p.armView?p.armView.model.joints:joints,3*id).add(ctx.stage.figure.group.position).project(camera)
         return [(1+joint.x)*w/2,(1-joint.y)*h/2,joint.z]
       },interactive?p.pose:null,p===poseCell,[w,h])
     }
@@ -641,7 +709,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
   function surface(target){
     if(marks)return
     const p=visiblePairs().find(pair=>pair.top.contains(target))
-    if(p?.camera&&(!p.item()||fade<100))return {element:p.top,camera:p.camera}
+    if(p?.camera&&(!p.item()||fade<100))return {element:p.top,camera:p.camera,mesh:p.armEnabled?p.armView?.mesh:undefined}
   }
   return {frameRegion,paintRig,runFit,runAppearance,attach,sync,shortcut,openOrClose,close,showFaces,
     navigation:[navigation],actions:[changeSet,guide],strip:controls,surface,zoom:zoomViews,fit:fitViews,

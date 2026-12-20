@@ -1,3 +1,4 @@
+import {pipelinePicker} from './pipeline-dialog.js'
 import {studioTint} from '../studio/base-layer.js'
 import {viewportPages} from './settings/pages.js'
 import {settingsSession} from './settings/session.js'
@@ -14,6 +15,7 @@ export function viewportProperties(ctx){
     release(){session?.cancel()},
     render(watch){
       const panel=div('viewport-settings')
+      const picker=pipelinePicker(ctx,watch)
       let live,dirty=false,busy=false
       const state=()=>[ctx.s.camera,ctx.stage.camera.aspect,ctx.stage.cropGate,ctx.ruler,ctx.allBones,ctx.motion.template,ctx.motion.fullTake,studioTint]
       function mount(){
@@ -37,7 +39,7 @@ export function viewportProperties(ctx){
           dirty=pages.some(page=>page.fields.some(session.dirty))
           actions.hidden=!dirty
         })
-        const fields=div('pad stack',pages.flatMap(page=>[titleRow(page.title),page.content]))
+        const fields=div('pad stack',titleRow('Advanced'),picker,pages.flatMap(page=>[titleRow(page.title),page.content]))
         fields.oninput=e=>{
           if(e.target.type==='number'){dirty=true;actions.hidden=false}
         }

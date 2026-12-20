@@ -87,6 +87,7 @@ export function safeHairService(external){
     return job.bytes??job.status
   }
   return {
+    get busy(){return !!active||setup.status().state==='installing'},
     get available(){return available()},
     get setupStatus(){
       const state=setup.status()

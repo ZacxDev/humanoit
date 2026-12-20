@@ -6,6 +6,8 @@ import {Quaternion} from 'three'
 import {readEpic} from '../../src/epic/archive.js'
 import {createShape} from '../../src/epic/shape.js'
 import {createPoser,loadPoseSkin,createBindCleanup} from '../../src/posing/index.js'
+import {encodeResidual} from '../../scripts/fit-foot-residual.mjs'
+import {installFootResidual} from '../../src/extremities/foot-residual.js'
 import {createExtremities,digitControls,digitPresets} from '../../src/extremities/index.js'
 
 const bytes=file=>readFileSync(resolveAsset('public/'+file))
@@ -27,7 +29,8 @@ test('every control has a unique key, valid range and usable group',()=>{
   for(const c of digitControls){
     assert.ok(c.min<=0&&c.max>0&&c.step>0&&Number.isFinite(c.step),c.id)
     assert.ok(['Hands','Feet'].includes(c.area)&&c.group&&c.label&&c.unit,c.id)
-    assert.ok(['pose','shape'].includes(c.kind))
+    assert.ok(['pose','shape','response'].includes(c.kind)
+      && (c.kind!=='response'||c.area==='Feet'&&c.default>=c.min&&c.default<=c.max))
   }
   for(const preset of Object.values(digitPresets)){
     for(const [key,value] of Object.entries(preset.values)){
@@ -76,7 +79,17 @@ test('all 30 finger and thumb joints plus all 20 toe joints rotate independently
   assert.equal(checked,50)
 })
 
-test('every welded sculpt control moves real geometry while preserving the unedited side and its input',()=>{
+test('every welded sculpt control moves real geometry while preserving the unedited side and its input',t=>{
+  // Exercise the package-backed shape control with a synthetic quarter-mm
+  // vertical offset. No private fitted samples are needed for this test.
+  const targets={left:new Map(),right:new Map()}
+  for(let k=0;k<data.anchor.length;k+=3){
+    if(data.anchor[k+1]>.1)continue
+    const p=rest.positions
+    targets[data.anchor[k]>0?'left':'right'].set(k/3,[p[k],p[k+1]+.00025,p[k+2]])
+  }
+  installFootResidual(encodeResidual(data,rest,targets))
+  t.after(()=>installFootResidual(null))
   const snapshot=structuredClone(rest)
   for(const c of digitControls.filter(c=>c.kind==='shape'&&!c.plate&&!c.fingerPlate)){
     const m=digits.sculpt(rest,{left:{[c.id]:c.max}})

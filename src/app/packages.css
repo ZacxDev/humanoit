@@ -26,6 +26,9 @@
 .character-setup .character-row.active,.character-setup [role=status]{color:var(--pg-accent-2)}
 .character-setup [role=status]{overflow-wrap:anywhere}
 .character-setup .character-terms .hint{font-size:11px;margin:0}
+.character-setup .character-terms:has(.companion-install){display:grid;gap:10px}
+.character-setup .character-terms:has(.companion-install) .hint{font-size:13px}
+.character-setup .companion-build{grid-template-columns:1fr}
 .character-setup .modal-main>:empty:not(progress),.character-setup button[hidden],.character-setup progress[hidden]{display:none}
 .content-library .content-package{padding:10px 0;border-top:1px solid var(--line);font-size:12px}
 .content-library .content-package:last-child{border-bottom:1px solid var(--line)}

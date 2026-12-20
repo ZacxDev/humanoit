@@ -1,14 +1,10 @@
 import {chmodSync,mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
-import {homedir} from 'node:os'
+import {humanoitPaths} from './humanoit-home.mjs'
 import {join} from 'node:path'
 import {createRequire} from 'node:module'
 
-function dataDir(){
-  if(process.platform==='darwin')return join(homedir(),'Library','Application Support','Humanoit')
-  if(process.platform==='win32')return join(process.env.LOCALAPPDATA||join(homedir(),'AppData','Local'),'Humanoit')
-  return join(process.env.XDG_CONFIG_HOME||join(homedir(),'.config'),'humanoit')
-}
+const dataDir=()=>humanoitPaths().settings
 // Missing switches preserve the behavior of existing installations.
 const switches=['geminiEnabled','geminiHair','geminiLips','tripoEnabled','tripoSingle','tripoMulti']
 const valid=data=>data&&typeof data==='object'&&!Array.isArray(data)&&Object.entries(data).every(([id,key])=>

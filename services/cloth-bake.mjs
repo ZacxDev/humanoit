@@ -9,6 +9,7 @@ const fail=(status,message)=>Object.assign(Error(message),{status})
 
 const garment=new URL('../scripts/cloth-bake/garment.py',import.meta.url)
 const portable=new URL('../scripts/cloth-bake/garment_portable.py',import.meta.url)
+const cuda=new URL('../scripts/cloth-bake/garment_cuda.py',import.meta.url)
 
 export function runBake(input,signal,device,write,optimizer){
   return new Promise((accept,reject)=>{
@@ -104,6 +105,7 @@ function install(server){
         const device=status.backend
         if(!device)throw fail(503,status.reason)
         const revision=[statSync(garment).mtimeMs,device==='metal'?0:statSync(portable).mtimeMs]
+        if(device==='cuda'&&process.env.HUMANOIT_CUDA_GRAPH==='1')revision.push(statSync(cuda).mtimeMs)
         const key=createHash('sha256').update(device).update(String(revision)).update(data).digest('hex')
         const hit=req.headers['cache-control']!=='no-cache'&&recent.get(key)
         if(hit)return res.end(hit)

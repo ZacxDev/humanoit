@@ -83,17 +83,18 @@ export const defaults={
   bodyHeight:ctx=>ctx.stage?.figure?.geometry?.boundingBox?.max.y
 }
 
-// Every style the Hair panel's library offers from packages: installed
-// MetaHuman cuts and library hair packs (installed or downloadable), with
-// length and fringe measured from their strands. A downloadable pack carries
-// its catalog traits and installed:false. A style that fails to load is left
-// out rather than failing the match.
+// Every style the Hair panel's library offers from packages: library hair
+// packs (installed or downloadable), with length and fringe measured from
+// their strands. A downloadable pack carries its catalog traits and
+// installed:false. A style that fails to load is left out rather than
+// failing the match. Upstream 1.2 retired the two packaged MetaHuman cuts
+// (curves.js retiredCut), so the editor offers none: installedGrooms is
+// empty here, and the 'epic' source only exists for injected test sources.
 async function hairSources(){
-  const [{installedGrooms,prepareEpicGroom,epicGroom},{hairPackages,installed,readLibraryFile},{readStyle},{decodeAsset}]=
-    await Promise.all([import('../../hair-studio/epic-grooms.js'),import('../../content/character-library.js'),
+  const [{hairPackages,installed,readLibraryFile},{readStyle},{decodeAsset}]=
+    await Promise.all([import('../../content/character-library.js'),
       import('../../hair-studio/bake.js'),import('../../hair-studio/import.js')])
-  return {installedGrooms,hairPackages,installed,
-    epicFibers:async cut=>{await prepareEpicGroom(cut);return epicGroom(cut).fibers},
+  return {installedGrooms:async()=>[],hairPackages,installed,
     // Strand-only wigs carry their curves; a mesh wig without them has none.
     libraryFibers:async item=>{const {asset}=readStyle(await readLibraryFile(item.keys[1]));return asset?decodeAsset(asset).fibers:null}}
 }
@@ -118,16 +119,14 @@ export async function hairStyles(sources){
 // The picked style's groom and attachment, read as the Library card does.
 async function groomFor(style){
   if(style.source==='library'){
-    const [{hairPackages},{libraryHairstyle},{validateGroom}]=await Promise.all([import('../../content/character-library.js'),
+    const [{hairPackages},{readPackageHair},{validateGroom}]=await Promise.all([import('../../content/character-library.js'),
       import('../../hair-studio/library.js'),import('../../hair-studio/curves.js')])
     const pack=hairPackages.find(item=>'library:'+item.id===style.id)
-    const {groom,item}=await libraryHairstyle(pack)
+    const {groom,item}=await readPackageHair(pack)
     validateGroom(groom,!!item)
     return {groom,item}
   }
-  const [{prepareEpicGroom},{settings}]=await Promise.all([import('../../hair-studio/epic-grooms.js'),import('../../hair-studio/curves.js')])
-  await prepareEpicGroom(style.cut)
-  return {groom:settings(style.cut),item:null}
+  throw Error('This hairstyle is no longer available. Choose a different hairstyle.')
 }
 
 // Replays one applied step onto a state. The guard diffs exactly this.

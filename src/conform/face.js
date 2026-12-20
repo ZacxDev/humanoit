@@ -1,3 +1,4 @@
+import {attachPack} from '../platform/pack-reader.js'
 import {alignParts} from './alignment.js'
 import {writeDNA} from '../epic/package-writer.js'
 import {readIdentity} from '../epic/identity-files.js'
@@ -6,7 +7,7 @@ import {hash} from '../dna/state.js'
 function solve(parts){
   if(typeof window==='undefined'||typeof Worker!=='function')return import('./face-solve.js').then(m=>m.solveFace(parts))
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./face-worker.js',import.meta.url),{type:'module',name:'Creator face fit'})
+    const worker=attachPack(new Worker(new URL('./face-worker.js',import.meta.url),{type:'module',name:'Creator face fit'}))
     worker.onmessage=({data})=>{
       worker.terminate()
       if(data.error)reject(Error(data.error))
@@ -52,6 +53,13 @@ export async function conformFace(b,settings,input,options={}){
   return {snapshot,templateFit,transforms,diagnostics}
 }
 export async function bakeFace(b,fit,name){
+  if(import.meta.env?.HUMANOIT_PROFILE_ONLY){
+    const {writeScanFace}=await import('../state/scan-face.js')
+    const bytes=writeScanFace(fit.snapshot),format='humanoit-face-fit'
+    const {head}=await readIdentity(b,'face',bytes,{format,name})
+    if(fit.templateFit)head.templateFit=fit.templateFit
+    return {head,bytes,name,format}
+  }
   // Reuse the native DNA writer and import validator. The only persisted
   // mesh attachment is the validated DNA. A project stores region variables
   // separately so detail can be attenuated or blended after reopening.

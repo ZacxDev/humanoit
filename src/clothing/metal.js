@@ -11,6 +11,7 @@ export function createMetal(finish){
 }
 export function installMetal(shader,stack=false){
     if(stack){
+      shader.surfaceInputs={access:'1.-saturate(vBandOcclusion)'}
       shader.vertexShader='attribute float bandOcclusion; varying float vBandOcclusion;\n'+
         shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBandOcclusion=bandOcclusion;')
       shader.fragmentShader='varying float vBandOcclusion;\n'+shader.fragmentShader

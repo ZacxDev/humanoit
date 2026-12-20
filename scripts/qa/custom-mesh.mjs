@@ -2,11 +2,13 @@
 // dense-mesh reader. It never uploads user geometry or stores it in a fixture.
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
-import {mkdir,readFile,writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {mkdtemp,readFile,writeFile} from 'node:fs/promises'
 const port=process.env.PORT||'5848',scan=process.env.SCAN,face=process.env.FACE!=='0'
-const url='http://127.0.0.1:'+port+'/?qa=1&motion=off&preset=asian'
-const out='./output/qa/custom-'+port+'/'+(scan?'scan':'example')+(face?'-face':'-body')+(process.env.TAG||'')+'/'
-await mkdir(out,{recursive:true})
+const url='http://127.0.0.1:'+port+'/editor?qa=1&motion=off&preset=asian'
+const out=await mkdtemp(join(tmpdir(),'humanoit-custom-'))+'/'
+console.log('Private fit checks',out)
 const result={errors:[],face}
 const browser=await chromium.launch({channel:'chrome',headless:true})
 const open=async()=>{
@@ -49,11 +51,10 @@ try{
   await page.goto(url);await wait()
   if(!await page.getByLabel('Show clothing',{exact:true}).isChecked())await page.locator('.show-clothes .tlabel').click()
   const initial=result.initial=await state()
-  if(scan)await upload(page,'Import',scan)
-  else{
-    await click('Conform mesh');await click('Different topology? Open custom mesh')
-    await click('Try a sample')
-  }
+  await click('Presets')
+  await click('Conform mesh');await click('Different topology? Open custom mesh')
+  if(scan)await upload(page,'Choose OBJ or GLB',scan)
+  else await click('Try a sample')
   await dialog.waitFor()
   await dialog.locator('.scan-num[aria-label="Target height in cm"]').waitFor()
   await settled()
@@ -72,6 +73,36 @@ try{
   assert.equal(d.faceSolved,face);assert.ok(d.reconstructed.rmsMm<d.initial.rmsMm)
   assert.ok(metrics.distances?.count===54412)
   result.metrics=metrics
+  assert.ok(metrics.distances.reverseGaps.samples<=8192&&metrics.distances.reverseGaps.samples>0)
+  const slider=dialog.getByLabel('Body delta',{exact:true})
+  await slider.press('Home')
+  for(const direction of ['fit → scan','scan → fit']){
+    await click('Frame largest '+direction+' gap')
+    await page.waitForFunction(()=>document.querySelector('.scan-tag').textContent.includes('Checking 100% · Apply 0%'))
+    assert.equal(await slider.inputValue(),'0')
+  }
+  await slider.press('End')
+  if(!scan){
+    await btn('Points',dialog).click()
+    const index=Number(await dialog.getByLabel('Template landmark').inputValue())
+    await upload(page,'Load points',{name:'sample.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify({unit:'cm',keypoints:[{index,position:[1,2,3]}]}))})
+    await dialog.getByLabel('X point in cm').waitFor()
+    await btn('Review',dialog).click()
+    assert.ok(await btn('Download fit report',dialog).isDisabled())
+    await btn('Input',dialog).click()
+    const initialHeight=Number(await height.inputValue())
+    await height.fill('3');await height.press('Enter')
+    await page.locator('.scan-status.issue').waitFor()
+    await height.fill('120');await height.press('Enter')
+    await btn('Points',dialog).click()
+    assert.ok(Math.abs(Number(await dialog.getByLabel('X point in cm').inputValue())-120/initialHeight)<.0001)
+    await click('Clear all')
+    await btn('Input',dialog).click();await click('Use file height')
+    await click('Run fit');await settled()
+    await page.waitForFunction(()=>!document.querySelector('.scan-modes [data-id="error"]').disabled)
+    assert.ok(await btn('Download fit report',dialog).isEnabled())
+  }
   assert.equal(await dialog.getByRole('button',{name:/export.*dna/i}).count(),0)
   await btn('Neutral',dialog).click();await page.waitForTimeout(180);await shot('neutral')
   await click('Apply fit');await settled();await wait()
@@ -84,14 +115,17 @@ try{
   await shot('applied')
   await click('Undo (⌘Z)');await wait();assert.deepEqual(await state(),initial)
   await click('Redo (⇧⌘Z)');await wait();assert.deepEqual(await state(),after)
-  const saved=await output(async()=>{await click('Export');await page.getByRole('button',{name:/Editable project/}).click()})
-  const fresh=await open()
-  await fresh.goto(url);await wait(fresh);await upload(fresh,'Import',saved)
-  await fresh.waitForFunction(id=>!forma.loading&&forma.s.attachments.body?.id===id,after.body)
-  result.reopened=await state(fresh)
+  // Exercise the export prompt without accepting a publisher agreement.
+  // Reopen through the local library in this isolated browser profile.
+  await click('Export');await page.getByRole('button',{name:/Editable project/}).click()
+  await btn('Cancel',page.locator('.license-dialog')).click()
+  await wait()
+  await page.evaluate(()=>forma.save(true))
+  await page.goto(url.replace('&preset=asian',''));await wait()
+  result.reopened=await state()
   assert.deepEqual(result.reopened,after)
   assert.deepEqual(result.errors,[])
-  console.log('PASS · apply, undo, redo, bundled project in a clean browser · '+out)
+  console.log('PASS · apply, undo, redo, local save and reopen · '+out)
 }catch(e){
   await shot('failure')
   if(await page.locator('.scan-status').count())console.error(await status());throw e

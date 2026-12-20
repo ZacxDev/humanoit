@@ -8,7 +8,7 @@ export {neutralSheen} from './optics-sheen.js'
 const extinctionWidth=.000055
 const reach=.055
 
-export function densityGrid(out,target){
+export function densityGrid(out,{size,cell:fixedCell,origin,data:buffer,padding=0,minSize=0}={}){
   const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity]
   for(let i=0;i<out.length;i+=3)for(let d=0;d<3;d++){
     low[d]=Math.min(low[d],out[i+d])
@@ -17,11 +17,11 @@ export function densityGrid(out,target){
   const span=high.map((v,d)=>v-low[d])
   // A moving shadow reuses one fixed-size texture. Anchor to the fitted
   // lattice until motion exceeds the extra guard cells on either side.
-  const cell=target?Math.max(target.cell,...span.map((x,i)=>x/(target.size[i]-4))):Math.max(.005,Math.max(...span)/96)
-  const [w,h,l]=target?.size??span.map(x=>Math.ceil(x/cell)+4)
-  const plane=w*h,data=target?target.data.fill(0):new Float32Array(plane*l)
-  const [ox,oy,oz]=low.map((v,i)=>target?
-    Math.min(v-1.01*cell,Math.max(target.origin[i],high[i]-(target.size[i]-2.01)*cell)):v-cell)
+  const cell=size?Math.max(fixedCell,...span.map((x,i)=>x/(size[i]-4))):Math.max(.005,Math.max(...span)/96)
+  const [w,h,l]=size??span.map(x=>Math.max(minSize,Math.ceil(x/cell)+4+2*padding))
+  const plane=w*h,data=buffer?buffer.fill(0):new Float32Array(plane*l)
+  const [ox,oy,oz]=low.map((v,i)=>size?
+    Math.min(v-1.01*cell,Math.max(origin[i],high[i]-(size[i]-2.01)*cell)):v-(1+padding)*cell)
   const scale=1/cell
   // Splat segments by length so sparse long chords and densely sampled
   // bends give the same shadow. Taper the extinction near the tips too.

@@ -1,4 +1,7 @@
+import {displayFootFrame} from '../motion/foot-material.js'
 import {clips as builtins,loadClip,labelOfClip,clipGroups} from '../motion/clip.js'
+import {footsie,loadFootsie} from '../motion/footsie.js'
+import {footTests} from '../motion/foot-tests.js'
 import {setupSitting,sittingView} from '../motion/sitting-setup.js'
 import {sitting,seatedTrack} from '../motion/sitting.js'
 import {animateIdentity} from '../motion/frame.js'
@@ -19,7 +22,7 @@ export function motionPlayback(ctx){
   const sequences=sequenceControls(ctx),paired='creator-sequence'
   const voice=voiceLibrary(ctx)
   const voicePage=()=>ctx.tab==='Animation'&&ctx.sub==='Voice'
-  const clips={...builtins}
+  const clips={...builtins,Footsie:footsie,...footTests}
   const demos=typeof __HUMANOIT_MOTION_DEMOS__==='undefined'?[]:__HUMANOIT_MOTION_DEMOS__
   if(demos.includes('Sitting.bin'))clips.Sitting=sitting
   if(demos.includes('Dance.glb')){
@@ -35,6 +38,7 @@ export function motionPlayback(ctx){
     return analysis&&analysis.model===ctx.model&&analysis.key===tag()&&ctx.dynamics.enabled&&bodyTrack()
   }
   async function load(id){
+    if(id==='Footsie')return loadFootsie()
     if(id==='Voice')return voice.load()
     if(id===paired)return sequences.load()
     if(id==='Sitting'&&!clips[id].sampler){
@@ -53,8 +57,16 @@ export function motionPlayback(ctx){
   const savedRoutine=pref('routine','standard')
   let template=Object.hasOwn(routines,savedRoutine)?savedRoutine:'standard',dynamic=false,clothing=false,restoredRoutine=false
   if(!Object.hasOwn(routines,template))template='standard'
+  let review
   let player,enabled=false,ready,loading=false,time=0,rendered=-1,task=0,raf=0,last=null
-  let sync=()=>{},priorEyes='off',suspended=0
+  // The Feet test strip and full transport share a single playhead.
+  let footStrip
+  const sync=()=>{
+    if(footStrip&&!footStrip.panel.isConnected)footStrip=null
+    footStrip?.refresh()
+    syncPanel()
+  }
+  let syncPanel=()=>{},priorEyes='off',suspended=0
   function bodyTrack(){return selected==='Voice'?false:selected===paired?!!ready?.body:!selected.endsWith('Pose')&&mode!=='face'}
   let takePlayer,waiting=0,fullTake=readPreference('sitting.fullBake')
   let meterStart,framesDrawn=0,measuredRate
@@ -101,10 +113,17 @@ export function motionPlayback(ctx){
       id:speech?voice.item.id:selected===paired?sequences.key:selected,label:speech?'voice':selected===paired?'sequence':label(selected),
       body:bodyTrack(),face:speech||(selected===paired?!!ready.face:mode!=='body')}
     loading=true
-    baker.request(seated?'Sitting':'Take',{immediate:true,bodyOnly:mode==='body',direction,fullTake:seated?fullTake:true,take})
+    baker.request(seated?'Sitting':ready.footsie?'Footsie':'Take',{immediate:true,bodyOnly:mode==='body',direction,fullTake:seated?fullTake:true,take})
     loading=baker.pending
     if(loading)ready.audio?.pause()
     sync()
+  }
+  function showPendingFootsie(fit=false){
+    // A slider can invalidate an in-flight bake. Display the new fit at the
+    // same instant, without exposing the unposed body or the stale player.
+    if(!ready?.footsie||!loading||suspended)return
+    const actor=animateIdentity(ctx.runtime.root,ctx.model,ctx.s,ready,{ground:false,faceTrack:false})
+    present(actor.pose(Math.round(time*ready.fps)/ready.fps,true),fit)
   }
   function create(){
     if(ready.baked){
@@ -140,7 +159,7 @@ export function motionPlayback(ctx){
         if(player.buffering)sync()
         return
       }
-      present(frame,fit)
+      present(displayFootFrame(frame,ctx.s.digits),fit)
       rendered=time
       countFrame()
       paintStrip();sync()
@@ -163,7 +182,7 @@ export function motionPlayback(ctx){
     }
     const solved=ctx.dynamics.active()&&analyzed()
     const index=solved?clamp(Math.round(time*analysis.fps),0,analysis.samples.length-1):0
-    const at=solved?index/analysis.fps:time
+    const at=solved?index/analysis.fps:ready.footsie?Math.round(time*ready.fps)/ready.fps:time
     const checkpoint=solved?analysis.before[index]:null
     if(checkpoint)player.physics?.restore(checkpoint.cages)
     const m=player.pose(at,!checkpoint&&!direction)
@@ -193,6 +212,7 @@ export function motionPlayback(ctx){
     pause()
     ++task
     const restoreHead=selected==='Voice'&&ctx.crop==='head'&&!!takePlayer
+    if(selected==='Footsie')ready=null
     if(selected==='Voice'){
       if(ready?.audio){
         const audio=ready.audio
@@ -210,7 +230,8 @@ export function motionPlayback(ctx){
       ready=null;dynamic=false;clothing=false
       // setup stops playback without redrawing when replacing a project.
       // A regular stop (including Esc or switching tools) turns it off.
-      if(redraw&&!wasClothing)rememberRoutine()
+      if(redraw&&!wasClothing&&!review)rememberRoutine()
+      review=null
     }
     player=null;enabled=false;time=0;loading=false;rendered=-1
     if(changed&&redraw&&!suspended&&ctx.model)ctx.stage.update(ctx.dynamics.update(ctx.model,0,true),ctx.s.look)
@@ -245,6 +266,7 @@ export function motionPlayback(ctx){
   async function start(id=selected,dir=1,seconds=null){
     if((id==='Voice'?!voicePage()||!voice.item:id===paired?!sequences.available():!Object.hasOwn(clips,id))||ctx.s.engine!=='epic'||ctx.loading)return
     if(dynamic||selected==='Voice'&&id!==selected)stop()
+    if(clips[id]?.footsie||clips[id]?.footTest)ctx.footLift?.cancel()
     const same=selected===id
     pause()
     cancelAnimationFrame(waiting);waiting=0
@@ -262,6 +284,7 @@ export function motionPlayback(ctx){
         const clip=await load(id)
         if(task!==token)return
         ready=clip
+        if(id==='Footsie')clips[id]={...footsie,frames:clip.frames,length:clip.length}
         if(id==='Voice'){
           const audio=ready.audio=new Audio()
           audio.onended=()=>{
@@ -289,9 +312,11 @@ export function motionPlayback(ctx){
       else if(dir===1&&time>=ready.length)time=0
       else if(dir===-1&&time<=0)time=ready.length
       direction=still?0:dir
-      if(!still&&(!player||baker.pending)){
+      // The small authoring tests are live. For an exact paused Footsie
+      // frame also solve locally, so an edit needn't bake the full loop.
+      if(!still&&!ready.footTest&&(!ready.footsie||direction)&&(!player||baker.pending||ready.footsie&&!takePlayer)){
         prepareTake()
-        if(loading)return
+        if(loading){showPendingFootsie();return}
       }
       if(!player)create()
       begin()
@@ -304,6 +329,11 @@ export function motionPlayback(ctx){
   }
   function seek(seconds){
     pause()
+    if(ready?.footsie&&baker.pending){
+      clearPreview(true)
+      loading=false
+      create()
+    }
     if(!enabled||!player){start(selected,0,seconds);return}
     cancelAnimationFrame(waiting);waiting=0
     time=clamp(seconds,0,ready.length)
@@ -327,7 +357,8 @@ export function motionPlayback(ctx){
     if(!Object.hasOwn(clips,id))return
     const changedGroup=bodyTrack()!==(mode!=='face'&&!id.endsWith('Pose'))
     start(id,play?1:0,0)
-    if(id==='Sitting'){if(ctx.s.pose!=='sitting')ctx.focus('full')}
+    if(id==='Footsie'){ctx.side='both';ctx.focus('feet')}
+    else if(id==='Sitting'){if(ctx.s.pose!=='sitting')ctx.focus('full')}
     else if(!builtins[id])ctx.focus('far')
     else if(changedGroup)ctx.focus('full')
   }
@@ -425,7 +456,7 @@ export function motionPlayback(ctx){
     }
     const field=(name,value)=>attr(h('input'),{type:'number','aria-label':name,min:0,max:ready.length,step:'any',value})
     const from=field('Start (s)',0),end=field('End (s)',ready.length),summary=info('')
-    let fps=30
+    let fps=ready.footsie?ready.fps:30
     const rate=select('Bake rate',['15','24','30','60'],fps,x=>fps=+x)
     const go=button('Bake and download',async()=>{
       pause()
@@ -468,7 +499,7 @@ export function motionPlayback(ctx){
     if(voicePage()){
       if(selected!=='Voice'&&(enabled||loading))stop()
       paintStrip=()=>{}
-      sync=voice.panel(area,{
+      syncPanel=voice.panel(area,{
         state:()=>({active:enabled,playing:!!direction,loading,time,audio:ready?.audio,measuredRate,cached:!!takePlayer,buffering:!!takePlayer?.buffering}),
         start:(dir,at)=>start('Voice',dir,at),play,pause,stop:()=>stop(),keep
       })
@@ -476,6 +507,9 @@ export function motionPlayback(ctx){
       return area
     }
     if(selected==='Voice')stop()
+    if(clips[selected]?.footTest){
+      stop();selected='Idle';mode='both';ready=null
+    }
     if(clips.Sitting&&ctx.s.pose==='sitting'&&!enabled&&!loading&&selected==='Idle'){
       selected='Sitting';ready=null;player=null;time=0
     }
@@ -488,7 +522,7 @@ export function motionPlayback(ctx){
       selected=creator?paired:'Idle';time=0;ready=null;player=null;mode='both'
     }
     if(creator){
-      sync=sequences.panel(area,{
+      syncPanel=sequences.panel(area,{
         change(){
           const continuing=enabled||loading,at=time,dir=direction
           stop();ready=null;ctx.panel(true);ctx.repaint()
@@ -529,9 +563,10 @@ export function motionPlayback(ctx){
     })
     const trackSettings=div('motion-tracks',tracks,planting,loop)
     const apply=button('Keep this frame',keep,'Check','secondary fill')
+    const feetFocus=button('Feet',()=>{ctx.side='both';ctx.focus('feet')},'Footprints','secondary')
     const focus=button('Face',()=>ctx.focus('head'),'ScanFace','secondary')
-    const full=button('Body',()=>ctx.focus(selected==='Sitting'?'full':'far'),'PersonStanding','secondary')
-    const hero=div('pad stack motion-main',div('motion-title',div('',headline,sub),div('motion-look',full,focus)),transport,trackSettings,apply)
+    const full=button('Body',()=>ctx.focus(selected==='Sitting'||selected==='Footsie'?'full':'far'),'PersonStanding','secondary')
+    const hero=div('pad stack motion-main',div('motion-title',div('',headline,sub),div('motion-look',full,feetFocus,focus)),transport,trackSettings,apply)
     const stockings=ctx.s.wardrobe?.items.filter(item=>item.type==='stocking')??[]
     const feet=button('Feet',()=>{ctx.side='both';ctx.focus('feet')},'Footprints','secondary')
     const wear=toggle('Stockings',stockings.some(item=>item.visible),visible=>ctx.edit(s=>{
@@ -558,7 +593,8 @@ export function motionPlayback(ctx){
         else area.append(div('pad',button('Import GLB, FBX or bake',addFile,'FileUp','secondary fill')))
       }
     }
-    const captures=library?Object.keys(clips).filter(k=>!builtins[k]):clips.Sitting?['Sitting']:[]
+    let footsieSeconds
+    const captures=Object.keys(clips).filter(k=>!builtins[k]&&!clips[k].footTest&&(library||clips[k].seated||clips[k].footsie))
     const groups=library&&ctx.sub!=='Library'?[]:[['Motion capture',captures],...clipGroups]
     for(const [group,list] of groups){
       if(!list.length)continue
@@ -568,7 +604,10 @@ export function motionPlayback(ctx){
         const key=attr(button(name,()=>selectClip(id,!matchMedia('(prefers-reduced-motion: reduce)').matches),animated?'Play':'Smile','motion-item'),{
           'aria-label':name+(animated?' preview':' pose'),'data-clip':id
         })
-        if(animated)key.append(span('motion-seconds',clips[id].length.toFixed(1)+'s'))
+        if(id==='Footsie'){
+          footsieSeconds=span('motion-seconds')
+          key.append(footsieSeconds)
+        }else if(animated)key.append(span('motion-seconds',clips[id].length.toFixed(1)+'s'))
         buttons.push([key,id]);grid.append(key)
       }
       const section=div('motion-group',h('h3','',group),grid)
@@ -576,24 +615,28 @@ export function motionPlayback(ctx){
       else area.append(section)
     }
     if(!library||ctx.sub==='Library')area.append(div('pad',info('Preview only. Keep a frame to save the pose with the project. Space plays or pauses. Esc restores your pose.')))
-    sync=()=>{
+    syncPanel=()=>{
       const item=clips[selected],isPose=selected.endsWith('Pose')
       const running=!!direction&&enabled
       seatedTools.hidden=!item.seated
+      feetFocus.hidden=!item.footsie
+      focus.hidden=!!item.footsie
       wear.hidden=!stockings.length
       setup.hidden=ctx.s.pose==='sitting'&&!!ctx.s.look.footDetail?.left&&!!ctx.s.digits.left?.toePlates
       headline.textContent=label(selected)
       sub.textContent=loading?'Loading tracks…':isPose?'Facial pose':(enabled?running?'Playing':'Paused':'Ready')+' · '+item.fps+' fps'
       if(loading&&ready)sub.textContent='Preparing animation…'
       else if(takePlayer)sub.textContent=takePlayer.buffering?'Buffering motion…':(running?'Playing':'Paused')+' · Baked'+(measuredRate?' · '+measuredRate+' fps':'')
+      if(footsieSeconds&&clips.Footsie.length&&!footsieSeconds.textContent)
+        footsieSeconds.textContent=clips.Footsie.length.toFixed(1)+'s'
       timeline.max=item.length;timeline.value=time
-      timeline.style.setProperty('--progress',100*time/item.length+'%')
+      timeline.style.setProperty('--progress',(item.length?100*time/item.length:0)+'%')
       timeline.setAttribute('aria-valuetext',time.toFixed(2)+' seconds')
       clock.textContent=time.toFixed(2)+' / '+item.length.toFixed(2)+' s'
       count.textContent='Frame '+(Math.min(item.frames,Math.round(time*item.fps)+1))+' / '+item.frames
       transport.hidden=isPose
       trackSettings.hidden=isPose
-      tracks.hidden=!!item.external||!!item.baked
+      tracks.hidden=!!item.external||!!item.baked||!!item.footsie
       planting.hidden=!item.external
       planting.querySelector('input').checked=!!item.planted
       apply.hidden=!!item.baked
@@ -627,16 +670,23 @@ export function motionPlayback(ctx){
           rendered=-1
           draw(fit)
         }else if(player.model.preview.group.visible!==(ctx.s.look.clothing!==false)){
-          ctx.stage.update(player.model,ctx.s.look,fit)
+          ctx.stage.update(displayFootFrame(player.model,ctx.s.digits),ctx.s.look,fit)
         }
       }
       baker.request(template,{automatic:restoredRoutine})
       return
     }
     if(!enabled||!ready)return
+    if(ready.footsie&&!direction){
+      if(takePlayer||baker.pending)clearPreview(true)
+      loading=false
+      create();draw(fit)
+      return
+    }
     if(takePlayer||baker.pending){
       prepareTake()
-      if(!loading&&!suspended&&takePlayer)ctx.stage.update(player.model,ctx.s.look,fit)
+      showPendingFootsie(fit)
+      if(!loading&&!suspended&&takePlayer)ctx.stage.update(displayFootFrame(player.model,ctx.s.digits),ctx.s.look,fit)
       return
     }
     create();draw(fit)
@@ -657,12 +707,12 @@ export function motionPlayback(ctx){
       priorEyes=ctx.eyes.mode
       ctx.eyes.set('off')
     }
-    const frame=result.pose(time)
+    const frame=review?result.reviewFrame(time):result.pose(time)
     if(!suspended)present(frame)
     previous?.dispose?.()
     player=ready=result
     enabled=true;loading=false;rendered=suspended?-1:time
-    if(first){direction=1;last=null;raf=requestAnimationFrame(tick)}
+    if(first&&!review){direction=1;last=null;raf=requestAnimationFrame(tick)}
     if(clothing)ctx.clothing.sync()
     ctx.refresh();ctx.updateView()
   },error=>{
@@ -671,7 +721,7 @@ export function motionPlayback(ctx){
   })
   const preference=()=> 'dynamic.'+(ctx.origin?.file||ctx.saveId||'preset.'+ctx.s.preset)
   function rememberRoutine(){
-    if(clothing)return
+    if(clothing||review)return
     setPref(preference(),dynamic?template:false)
   }
   function restoreRoutine(){
@@ -686,12 +736,45 @@ export function motionPlayback(ctx){
       if(enabled||loading)stop()
       clothing=garmentTest
       dynamic=true;loading=true;time=at
-      sync=paintStrip=()=>{}
+      syncPanel=paintStrip=()=>{}
     }
     rememberRoutine()
     restoredRoutine=automatic
     baker.request(template,{immediate:true,rebuild,automatic})
     ctx.updateView()
+  }
+  // An assistant review borrows the standing decoder only while idle.
+  // No clock, provisional pose, preference change or user playback to stop.
+  async function reviewGarments(times,guard,visit){
+    if(dynamic||enabled||loading||suspended||!['Body','Clothing'].includes(ctx.tab))return
+    const token=review={},routine=template,deadline=performance.now()+600000
+    try{
+      clothing=ctx.tab==='Clothing'
+      dynamic=loading=true
+      time=direction=0
+      syncPanel=paintStrip=()=>{}
+      baker.request(routine,{immediate:true,automatic:true,direction:0})
+      ctx.updateView()
+      for(const [i,seconds] of times.entries()){
+        while(true){
+          guard()
+          if(review!==token||template!==routine||direction||performance.now()>deadline)return
+          if(!loading&&!baker.pending&&!suspended){
+            const frame=player.reviewFrame(seconds)
+            if(frame){
+              time=rendered=seconds
+              present(frame)
+              visit(i)
+              break
+            }
+          }
+          await new Promise(resolve=>setTimeout(resolve,40))
+        }
+      }
+      return {routine,backend:baker.stats?.backend,cached:!!baker.stats?.cached}
+    }finally{
+      if(review===token)stop(true,true)
+    }
   }
   function setFullTake(value){
     if(fullTake===value)return
@@ -705,14 +788,16 @@ export function motionPlayback(ctx){
     if(dynamic)return startRoutine(time)
   }
   function projectClip(id){
-    if(!id&&selected!=='SunDance')return
-    selected=id==='SunDance'&&clips.SunDance?'SunDance':'Idle'
+    if(!id&&selected!=='SunDance'&&selected!=='Footsie'&&!clips[selected]?.footTest)return
+    selected=(id==='SunDance'||id==='Footsie')&&clips[id]?id:'Idle'
     mode=selected==='Idle'?'both':'body'
     ready=null;player=null;time=0
   }
-  return {panel,projectClip,redraw(){rendered=-1;draw()},selectClip,play,step,stop,cancelPreview,pause,still,start,refresh,previewBody,startRoutine,setRoutine,setFullTake,get fullTake(){return fullTake},rememberRoutine,restoreRoutine,
+  return {panel,projectClip,keep,bindFootStrip(panel,refresh){footStrip={panel,refresh}},redraw(){rendered=-1;draw()},selectClip,play,seek,step,stop,cancelPreview,pause,still,start,refresh,previewBody,startRoutine,reviewGarments,setRoutine,setFullTake,get fullTake(){return fullTake},rememberRoutine,restoreRoutine,
     gameHairClip:baker.gameHairClip,
     hasClip:id=>Object.hasOwn(clips,id),
+    get footClip(){return clips[selected]?.footsie||clips[selected]?.footTest?clips[selected]:null},
+    get feet(){return !!this.footClip},
     get suspended(){return suspended>0},get provisional(){return !!player?.provisional},get clothing(){return clothing},
     get clothStats(){return baker.stats},get dynamic(){return dynamic},get baking(){return baker.pending},get template(){return template},
     get model(){return dynamic||takePlayer||selected==='Voice'?player?.model:ctx.dynamics.active()||ctx.dynamics.hasGarments()?ctx.dynamics.frame:player?.model},get active(){return enabled},get playing(){return !!direction&&!loading},

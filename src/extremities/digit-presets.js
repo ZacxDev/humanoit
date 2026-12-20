@@ -14,7 +14,7 @@ export function digitIdentities(part,fields,defaults,checked){
   const support=new Set(feet?['ankleFlex','ankleRoll','ankleTurn','ballFlex','ballRoll','ballTurn','archFlex']:
     ['wristFlex','wristDeviation','wristTurn'])
   const controls=digitControls.filter(c=>c.area===area&&!support.has(c.id))
-  const anatomy=controls.filter(c=>c.kind==='shape'||c.group==='Sole')
+  const anatomy=controls.filter(c=>c.kind!=='pose'||c.group==='Sole')
   const bendKeys=new Set(controls.filter(c=>/toe(Mtp|Ip|Dip)$/.test(c.id)).map(c=>c.id))
   const digitKeys=new Set(controls.map(c=>c.id))
   const detailKeys=new Set(fields.map(c=>c.id))
@@ -83,9 +83,9 @@ export function digitIdentities(part,fields,defaults,checked){
       const local=state.digits[key]??={}
       // Legacy shared controls also affect the opposite limb. Override
       // their values locally instead of deleting them on a one-sided edit.
-      for(const {id} of pose?controls:anatomy){
+      for(const {id,default:initial=0} of pose?controls:anatomy){
         if(digits[id]!=null)local[id]=digits[id]
-        else if(state.digits[id]!=null)local[id]=0
+        else if(state.digits[id]!=null)local[id]=initial
         else delete local[id]
       }
       if(feet)local.relax=relax
@@ -106,9 +106,9 @@ export function digitIdentities(part,fields,defaults,checked){
     for(const key of selected(side)){
       const {digits,relax,detail}=identity[key]
       const local=state.digits?.[key]
-      for(const {id,min,max} of pose?controls:anatomy){
+      for(const {id,min,max,default:initial=0} of pose?controls:anatomy){
         const shared=state.digits?.[id],raw=local?.[id]??shared
-        if(number(raw,min,max)!==(digits[id]??0))return false
+        if(number(raw??initial,min,max)!==(digits[id]??initial))return false
         if(bendKeys.has(id)&&Number.isFinite(raw)!==(digits[id]!=null||shared!=null))return false
       }
       if(feet){

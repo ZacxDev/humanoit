@@ -125,10 +125,19 @@ export async function createProjectStore({
     readHairstyle(row,thumbnail=false){
       return access(row.folderId,entry=>readHairstyle(entry,row,thumbnail))
     },
-    save(file,bytes,version,folderId=version?undefined:current?.id){
+    readMesh(file,folderId){
+      return access(folderId,entry=>entry.files.readMesh(file))
+    },
+    saveGlb(file,bytes,folderId,signal){
       return lock(()=>access(folderId,async entry=>{
         if(!entry.sessionOnly&&(await load())?.id!==entry.id)throw changed()
-        return entry.files.save(file,bytes,version)
+        return entry.files.saveGlb(file,bytes,signal)
+      }))
+    },
+    save(file,bytes,version,folderId=version?undefined:current?.id,signal){
+      return lock(()=>access(folderId,async entry=>{
+        if(!entry.sessionOnly&&(await load())?.id!==entry.id)throw changed()
+        return entry.files.save(file,bytes,version,signal)
       }))
     }
   }

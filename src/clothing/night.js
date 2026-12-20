@@ -16,6 +16,7 @@ import * as laceTie from './night/laceTie.js'
 import * as lockChain from './night/lockChain.js'
 import * as longTee from './night/longTee.js'
 import * as meshTop from './night/meshTop.js'
+import * as motoJacket from './night/motoJacket.js'
 import * as pendant from './night/pendant.js'
 import * as plaidDress from './night/plaidDress.js'
 import * as plaidMini from './night/plaidMini.js'
@@ -27,7 +28,7 @@ import * as velvetBand from './night/velvetBand.js'
 export const nightDesigns={
   beanie,boots,buckles,cargo,checkShirt,choker,
   crossChain,cutoff,eyeletBelt,glasses,highTops,hipChain,
-  hoodie,knitCrew,laceTie,lockChain,longTee,meshTop,
+  hoodie,knitCrew,laceTie,lockChain,longTee,meshTop,motoJacket,
   pendant,plaidDress,plaidMini,slipDress,strider,tourTee,
   velvetBand
 }

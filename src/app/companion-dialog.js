@@ -1,3 +1,4 @@
+import {sourceText} from './i18n/editor-locale.js'
 import {attr,button,div,h,icon,info,span,toggle,tool} from './ui.js'
 import {installInstructions} from '../platform/web/install-instructions.js'
 import {editorFileSize} from './editor-file-size.js'
@@ -17,7 +18,7 @@ export function commandPanel(install,{onCopy,update=false}={}){
   const {command,terminal,size}=install
   const instructions=installInstructions(install,location.origin)
   const ai=button('Copy AI instructions',()=>copy(true),'Copy','secondary')
-  const shell=button('Copy '+terminal+' command',()=>copy(false),'Copy','secondary')
+  const shell=button(update?'Copy update command':'Copy '+terminal+' command',()=>copy(false),'Copy','secondary')
   const guide=attr(info(''),{role:'status','aria-atomic':'true'})
   const field=attr(h('textarea','companion-command'),{readonly:'','aria-label':'Install command',spellcheck:'false'})
   field.value=command
@@ -26,7 +27,7 @@ export function commandPanel(install,{onCopy,update=false}={}){
   const preview=h('details','companion-preview',summary,field)
   const files=Math.ceil(editorFileSize().total/1e6)
   const meta=div('companion-size',
-    span('',(size/1e6).toFixed(1)+' MB installer + up to '+files+' MB of editor files after approval'),
+    span('',(size/1e6).toFixed(1)+' MB installer'+(files?' + up to '+files+' MB of editor files after approval':'')),
     span('','Node.js and Python tools download separately if needed.'))
   const panel=div('companion-install',div('companion-build',!update&&ai,shell),guide,
     div('companion-details',update?span('',(size/1e6).toFixed(1)+' MB installer · keeps existing packages'):meta,preview))
@@ -130,15 +131,15 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
         (recovery?'Start Companion again':feature.title||'')
       const resume=returning==='saved'?' The editor will reconnect automatically.':' Click Connect if prompted.'
       const introText=recovery?restartText+resume:feature.description
-      if(heading.textContent!==titleText)heading.textContent=titleText
+      if(sourceText(heading)!==titleText)heading.textContent=titleText
       heading.hidden=!titleText
-      if(description.textContent!==introText)description.textContent=introText
+      if(sourceText(description)!==introText)description.textContent=introText
       if(reconnect){
         reconnect.hidden=needsAccess||recovery
         const input=preference.querySelector('input')
         input.disabled=busy
         const hint=!input.checked?'Only for this session.':status.supportsRemember===false?'Update to reconnect after restarts.':'Until you disconnect.'
-        if(duration.textContent!==hint)duration.textContent=hint
+        if(sourceText(duration)!==hint)duration.textContent=hint
       }
       builds.classList.toggle('recovering',recovery)
       // Cloth setup restarts Companion. Keep the instructions visible during the restart.
@@ -150,12 +151,12 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
       reinstall.hidden=!install||!canExpand||busy||!!instructions
       reinstall.setAttribute('aria-expanded',String(showInstall))
       const toggleLabel=showInstall?'Hide install options':'Show install options'
-      if(reinstall.lastElementChild.textContent!==toggleLabel)reinstall.lastElementChild.textContent=toggleLabel
+      if(sourceText(reinstall.lastElementChild)!==toggleLabel)reinstall.lastElementChild.textContent=toggleLabel
       if(builds.hidden&&focusConnect)action.focus()
       action.className=running?'primary':'secondary'
       action.setAttribute('aria-disabled',String(busy))
       const buttonText=busy?'Connecting…':missing||recovery?'Check again':'Connect'
-      if(action.lastElementChild.textContent!==buttonText)action.lastElementChild.textContent=buttonText
+      if(sourceText(action.lastElementChild)!==buttonText)action.lastElementChild.textContent=buttonText
       current.classList.toggle('issue',!!(failure||missing))
       current.classList.toggle('ready',!!running&&!busy)
       let label=copied?'Waiting for connection…':''
@@ -183,10 +184,10 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
       }
       // Polls that repeat the same state should stay quiet for screen readers.
       current.hidden=needsAccess||!label
-      if(state.textContent!==label)state.textContent=label
-      if(detail.textContent!==text)detail.textContent=text
+      if(sourceText(state)!==label)state.textContent=label
+      if(sourceText(detail)!==text)detail.textContent=text
       const guide=busy||running&&!missing?'':instructions
-      if(help.textContent!==guide)help.textContent=guide
+      if(sourceText(help)!==guide)help.textContent=guide
     }
     function observe(next){
       if(done||!dialog.open||access.needed)return
@@ -242,5 +243,27 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
     first.focus({preventScroll:true})
     stop=watch(observe)
     if(done)stop?.()
+  })
+}
+
+// Existing installations without the update endpoint can still use the
+// library protocol. Let the user finish an active job before restarting.
+export function showUpdate(install,reason){
+  return new Promise(resolve=>{
+    const title='Update Humanoit Companion'
+    const dialog=attr(h('dialog','window companion-window'),{'aria-label':title})
+    dialog.append(div('modal-top',h('h2','',icon('Monitor'),title)),
+      div('modal-main',info(reason),
+        info('Finish any running jobs. Press Ctrl+C in the terminal running Companion, then run the update command in '+install.terminal+'. Your projects and downloaded packages stay on this computer.'),
+        commandPanel(install,{update:true}),
+        info('Leave the new terminal open and choose Check again. Reconnect if prompted.')),
+      div('modal-bottom',button('Continue for now',()=>dialog.close(),'','secondary'),
+        button('Check again',()=>dialog.close('retry'),'RefreshCw','primary')))
+    dialog.onclose=()=>{
+      dialog.remove()
+      resolve(dialog.returnValue==='retry')
+    }
+    document.body.append(dialog)
+    dialog.showModal()
   })
 }

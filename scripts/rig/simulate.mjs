@@ -7,7 +7,7 @@ import {joinRig} from '../../src/rig/combined.js'
 import {posedRig} from '../../src/studio/rig-export.js'
 import {facialTransfer} from '../../src/rig/transfer.js'
 import {multiWeightLayout} from '../../src/rig/multi.js'
-import {readClip} from '../../src/motion/clip.js'
+import {loadClip} from '../../src/motion/clip.js'
 import {animateIdentity} from '../../src/motion/frame.js'
 import {setBodyPose} from '../../src/rig/animation.js'
 import {follower} from '../../src/portrait/surface.js'
@@ -21,8 +21,8 @@ const b=await loadEpic({bytes:read(resolveAsset('public/epic/form-v1.bin')),pose
 await b.enableReference()
 const h=await b.enableHead({bytes:read(resolveAsset('public/head/model-v1.bin'))})
 const library=await loadEpicPresets(b)
-const clip=await readClip('FaceROM',read(resolveAsset('public/motion/FaceROM.fmo')))
-const sample=clip.sampler()
+const clip=await loadClip('Idle')
+const sample=clip.sampler({rig:b})
 for(const id of process.argv.slice(2).length?process.argv.slice(2):['asian']){
  const native=library.get(id)
  const obj=native?await library.load(id):b

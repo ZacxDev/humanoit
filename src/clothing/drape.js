@@ -33,7 +33,14 @@ export function drapeKey(cutId,item,pattern=item.pattern,bands){
   if(pattern?.pleats)inputs.push('pressed-pleats-1')
   if(pattern)inputs.push(pattern)
   if(bands?.length)inputs.push(bands)
-  return cutId+hash(new TextEncoder().encode(JSON.stringify(inputs)))
+  const key=cutId+hash(new TextEncoder().encode(JSON.stringify(inputs)))
+  // Previous previews only used elastic for skin contact. Recompute those
+  // with a free elastic edge, preserving any matching artist-saved bake.
+  if(item.drape?.key!==key&&pattern?.panels?.some(p=>p.points.some(q=>
+    !q.pin&&q.elastic?.enabled&&q.elastic.strength>0))){
+    return cutId+hash(new TextEncoder().encode('edge-elastic-1'),1,parseInt(key.slice(-8),16))
+  }
+  return key
 }
 
 export function normalizeDrape(record){

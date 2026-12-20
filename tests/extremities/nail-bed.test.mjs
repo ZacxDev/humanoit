@@ -177,3 +177,26 @@ test('the living rim follows the pad while the rigid plate stays put',()=>{
   pose(0)
   assert.deepEqual(position.array,original)
 })
+
+test('independent keratin footprint edits preserve the bed and neighboring plates',()=>{
+  const {body}=curvedBeds()
+  const rest=body.anchor.slice(),mesh=new Mesh()
+  const measure=digits=>{
+    const plates=createToePlates({body,mesh,rest,digits,enabled:true})
+    const sizes=plates.group.children.map(({geometry:g})=>{
+      const indices=g.index.array.slice(0,g.groups[0].count)
+      return [0,1].map(axis=>{
+        const a=Array.from(indices,i=>g.attributes.position.array[3*i+axis])
+        return Math.max(...a)-Math.min(...a)
+      })
+    })
+    plates.dispose()
+    return sizes
+  }
+  const before=measure({})
+  const after=measure({left:{bigtoeNailPlateWidth:12,bigtoeNailPlateLength:-15}})
+  assert.ok(after[0][0]>before[0][0]*1.05)
+  assert.ok(after[0][1]<before[0][1]*.94)
+  assert.deepEqual(after.slice(1),before.slice(1))
+  assert.deepEqual(rest,body.anchor)
+})

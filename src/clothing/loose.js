@@ -7,7 +7,8 @@ import {bodyColliders} from './cloth-contact.js'
 import {cutKey,drapeKey,fitKey,readDrape} from './drape.js'
 import {garmentInput} from './nedo.js'
 import {createWaistContact} from './contact.js'
-import {meshPattern,normalizePattern,updateAnchors} from './pattern.js'
+import {meshPattern} from './pattern-mesh.js'
+import {normalizePattern,updateAnchors} from './pattern.js'
 import {createGarmentMaterial,updateGarmentMaterial} from './shader.js'
 
 // The pose and dynamics engines overwrite the same position buffers. A frame

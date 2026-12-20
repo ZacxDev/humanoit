@@ -52,9 +52,9 @@ export function voiceLibrary(ctx){
   }
   async function exportTake(){
     const studio=ctx.stage.figure.studio
-    const groom=studio?.root.visible?ctx.s.look.groom:null
-    const {confirmHairExport,includeHairNotice}=await import('../hair-studio/export-terms.js')
-    if(!await confirmHairExport(groom,studio?.asset,studio?.assetId))return
+    const {confirmHairExport,exportGroom,includeHairNotice}=await import('../hair-studio/export-terms.js')
+    const groom=exportGroom(ctx.s.look,studio,'voice')
+    if(!await confirmHairExport(groom,studio?.asset,studio?.assetId).catch(e=>{ctx.error(e);return false}))return
     const item=current()
     ctx.motion.stop()
     await ctx.task('Exporting voice animation…',async()=>{

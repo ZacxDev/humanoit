@@ -2,16 +2,27 @@ import {button,choose,div,info,readFile,section,slider,titleRow,toggle} from './
 import {faceAngles,facePlacement,photoRotation} from './reference-data.js'
 import {faceDocument} from '../precision/document.js'
 
+export function referenceFitDocument(ctx){
+  const doc=faceDocument(ctx.s.head,ctx.s.look,ctx.s.name)
+  // The regular body solve has already seated the neck before applying the
+  // face. Solving with head:null here would discard that neck adjustment.
+  const rest=ctx.model.restBodyPositions
+  if(rest)doc.restPositions=rest.slice()
+  else{
+    // Imported bodies can have a separate evaluator without a pre-face
+    // buffer. Restore shared pose buffers after reading their base surface.
+    try{doc.restPositions=ctx.fitIdentity(false,{...ctx.s,head:null}).restPositions.slice()}
+    finally{ctx.draw()}
+  }
+  return doc
+}
+
 async function fitMesh(ctx){
   const file=await readFile('.glb,.obj')
   if(!file)return
   try{
     const {fitDialog}=await import('../precision/solve/panel.js')
-    const doc=faceDocument(ctx.s.head,ctx.s.look,ctx.s.name)
-    // Use this character's unposed underlying body in the fitting worker.
-    // Restore the shared pose buffers before opening the dialog.
-    try{doc.restPositions=ctx.fitIdentity(false,{...ctx.s,head:null}).restPositions.slice()}
-    finally{ctx.draw()}
+    const doc=referenceFitDocument(ctx)
     fitDialog(file,doc,ctx.body.head.direct,result=>{
       ctx.edit(s=>s.head=result,'commit',{panel:true})
       ctx.notify('Applied face fit. Undo restores the previous shape.')
