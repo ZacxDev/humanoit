@@ -50,8 +50,9 @@ const UPPER_PAIRS=[[0,13],[37,82],[267,312],[39,81],[269,311]],LOWER_PAIRS=[[17,
 
 // Score scales (CIELAB units): a sample LIGHT_SPAN lighter than the lips and
 // with at most CHROMA_KEEP of their chroma scores 1 as teeth; DARK_SPAN darker
-// scores 1 as cavity. See mouth-state constants in the commit for how they
-// were chosen.
+// scores 1 as cavity. EDGE and these: the grid point that best orders the 22
+// derivation photos of the match eval by labelled upper teeth, lower teeth
+// and cavity (numbers in the commit).
 export const LIGHT_SPAN=12,CHROMA_KEEP=.4,DARK_SPAN=30
 
 export function mouthAppearance(pixels,points){
@@ -116,7 +117,7 @@ export function summary(teeth,cavity){
 
 // Distance between two appearances: mean absolute row difference of the
 // teeth profile plus CAVITY_WEIGHT times that of the cavity profile.
-export const CAVITY_WEIGHT=1
+export const CAVITY_WEIGHT=0
 export function mouthDistance(a,b,cavityWeight=CAVITY_WEIGHT){
   if(!a||!b)return null
   let s=0
@@ -171,14 +172,21 @@ export function refinements(c){
 
 // Score of one render against the photo: appearance distance plus
 // GEOMETRY_WEIGHT times the change in detector geometry from the baseline
-// render (curvature in spans, eye opening and span relative).
-export const GEOMETRY_WEIGHT=1,KEEP_MARGIN=.05
+// render (smile curvature in corner spans, eye opening relative). The corner
+// span is not scored here: the width step that follows refits it to the
+// photo's (mouth.js), and the choice is re-checked at the new width. The bite
+// state narrows the span by ~5 % before that refit.
+// Chosen on the derivation rows of the match eval (10 public + 10 Commons,
+// replaying every logged candidate read over a weight grid; criteria and
+// numbers in the commit): CAVITY_WEIGHT 0 (the dark-cavity profile did not
+// separate the states: render gum and corner shading read as cavity),
+// GEOMETRY_WEIGHT 2, KEEP_MARGIN 0.
+export const GEOMETRY_WEIGHT=2,KEEP_MARGIN=0
 export function stateScore(target,read,base,weights={}){
   const {cavity=CAVITY_WEIGHT,geometry=GEOMETRY_WEIGHT}=weights
   const d=mouthDistance(target,read.appearance,cavity)
   if(d==null||!read.geometry||!base.geometry)return null
-  const g=Math.abs(read.geometry.curve-base.geometry.curve)+Math.abs(read.geometry.eye-base.geometry.eye)/base.geometry.eye+
-    Math.abs(read.geometry.span-base.geometry.span)/base.geometry.span
+  const g=Math.abs(read.geometry.curve-base.geometry.curve)+Math.abs(read.geometry.eye-base.geometry.eye)/base.geometry.eye
   return +(d+geometry*g).toFixed(4)
 }
 
