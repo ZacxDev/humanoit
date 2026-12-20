@@ -370,6 +370,13 @@ test('the lid-rim zone: every texel of the band below the lower lid line, both s
   const atlas=Array.from({length:N*N},(_,i)=>{const [x,y]=location(i);return band(x,y)?[200,120,110]:near(x,y)?[150,110,90]:[140,100,80]})
   assert.deepEqual(rimZone(atlas),[200,120,110])
   assert.deepEqual(measure(atlas).rim,[200,120,110])
+  // Where the zone sits: each texel carries d = lid line - y (mm), |d - .5| and
+  // |x|. The band is d in .5 +/- 1.6, so the medians are d .5, |d - .5| .8
+  // (half the half-width) and |x| 33.5 (25..42).
+  const where=rimZone(Array.from({length:N*N},(_,i)=>{const [x,y]=location(i),d=lowerMargin(Math.abs(x))-y;return [d,Math.abs(d-.5),Math.abs(x)]}))
+  assert.ok(Math.abs(where[0]-.5)<.1,'centre '+where[0])
+  assert.ok(Math.abs(where[1]-.8)<.1,'spread '+where[1])
+  assert.ok(Math.abs(where[2]-33.5)<.5,'lateral '+where[2])
   // Only a sliver of the band in the atlas: no reading, and no key.
   const sliver=atlas.map((c,i)=>{const [x,y]=location(i);return x>25&&x<26&&y<5&&y>-1||!(Math.abs(x)>=24&&Math.abs(x)<=43&&y>-3&&y<8)?c:undefined})
   const n=sliver.filter((c,i)=>{if(!c)return false;const [x,y]=location(i);return Math.abs(x)>=25&&Math.abs(x)<=42&&Math.abs(lowerMargin(Math.abs(x))-y-.5)<=1.6}).length
