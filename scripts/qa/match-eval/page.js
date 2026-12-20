@@ -75,7 +75,8 @@ export async function evaluate({bytes,type,crop,view}){
   ctx.notify=notify
   const classified=run?.classified??(found?classify(found):null)
   const plan=run?.plan??(classified?.person?planMatch(classified,{engine:ctx.s.engine}):null)
-  const steps=(run?.steps??[]).map(({step,applied,skipped})=>({region:step.region,skipped:skipped??null,
+  const steps=(run?.steps??[]).map(({step,applied,skipped,info})=>({region:step.region,skipped:skipped??null,
+    mouthState:step.region==='mouthState'?(applied??info):undefined,
     info:step.region==='appearance'&&applied?Object.fromEntries(Object.entries(applied.info).map(([k,v])=>[k,{changed:v.changed,reason:v.reason,...(v.scale?{scale:v.scale}:{})}])):undefined,
     freckles:applied?.freckles?{count:applied.freckles.count??0,reason:applied.freckles.reason}:undefined,
     hair:step.region==='hair'&&applied?{color:applied.color,measure:applied.measure,style:applied.style&&{name:applied.style.name,length:applied.style.length,fringe:applied.style.fringe,exact:applied.style.exact},why:applied.why}:undefined,
