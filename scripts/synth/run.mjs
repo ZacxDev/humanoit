@@ -25,6 +25,7 @@ import {mkdir,writeFile,readFile,appendFile,rename,readdir} from 'node:fs/promis
 import {join,resolve} from 'node:path'
 import {parseArgs} from 'node:util'
 import {sampleMembers,writeTar} from './shards.js'
+import {pairLighting,blankReason} from './sample.js'
 
 const {values:arg}=parseArgs({options:{out:{type:'string',default:'/tmp/synth/run'},count:{type:'string',default:'100'},
   jobs:{type:'string',default:'1'},size:{type:'string',default:'384'},gpu:{type:'string',default:'vulkan'},
@@ -32,13 +33,17 @@ const {values:arg}=parseArgs({options:{out:{type:'string',default:'/tmp/synth/ru
   'label-shift':{type:'string',default:'0'},seeds:{type:'string'},hdri:{type:'string'},split:{type:'string',default:'train'},
   shards:{type:'boolean',default:false},'shard-size':{type:'string',default:'1000'},'no-augment':{type:'boolean',default:false},
   'no-hands':{type:'boolean',default:false},specs:{type:'string'},'nose-view':{type:'string'},'chin-view':{type:'string'},block:{type:'string',default:'8'},recycle:{type:'string',default:'4000'},
-  'pair-expression':{type:'boolean',default:false}}})
+  'pair-expression':{type:'boolean',default:false},'pair-lighting':{type:'boolean',default:false}}})
 // --pair-expression (P2e): every seed is rendered twice, member 0 neutral and
 // member 1 smiling (page.js render pair), same identity, camera and realism,
 // sensor noise seeded by the key. Sample key = 2*seed + member; a pair is
 // written only when both members rendered (a failed member drops the pair).
-const pairs=arg['pair-expression']
-if(pairs&&arg.specs)throw Error('--pair-expression and --specs are exclusive')
+// --pair-lighting (P3d): member 0 = the seed's P1 sample, member 1 = the same spec under sample.js pairLighting
+// (another lighting, mood and degradation); labels are identical, sensor noise seeded by the key.
+const lightPairs=arg['pair-lighting']
+if(lightPairs&&arg['pair-expression'])throw Error('--pair-lighting and --pair-expression are exclusive')
+const pairs=arg['pair-expression']||lightPairs
+if(pairs&&arg.specs)throw Error('pair modes and --specs are exclusive')
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5884/').replace(/\/?$/,'/')
 const overrides=new Map()
 if(arg.specs)for(const line of (await readFile(arg.specs,'utf8')).split('\n').filter(Boolean)){
@@ -134,13 +139,20 @@ async function worker(j){
     const rs=[]
     for(const member of pairs?[0,1]:[null]){
       const key=pairs?2*seed+member:seed
-      const opts={overlay:index<check,check:index<check,labelShift:+arg['label-shift'],augment:!arg['no-augment'],override:overrides.get(seed)??null,noseView,
-        pair:member,noiseSeed:pairs?key:null}
+      const opts={overlay:index<check,check:index<check,labelShift:+arg['label-shift'],augment:!arg['no-augment'],
+        override:lightPairs?(member?pairLighting(seed):null):overrides.get(seed)??null,noseView,
+        pair:lightPairs?null:member,noiseSeed:pairs?key:null}
       if(rendered>=recycle){await page.close();page=await openPage(j);rendered=0}
       let r
       for(let attempt=0;attempt<2&&!r;attempt++){
-        try{r=await page.evaluate(async a=>(await import('/scripts/synth/page.js')).render(a.seed,a.opts),{seed,opts})}
+        try{
+          r=await page.evaluate(async a=>(await import('/scripts/synth/page.js')).render(a.seed,a.opts),{seed,opts})
+          // A blank frame (degraded GPU context) still has valid labels: no visible skin or no metered face light.
+          const blank=blankReason(r.measure)
+          if(blank)throw Error('blank render: '+blank)
+        }
         catch(e){
+          r=undefined // a render that failed a check must not survive into the shard
           console.error(`[job ${j}] seed ${seed} member ${member} attempt ${attempt}: ${e.message.slice(0,300)}`)
           await page.close().catch(()=>{});page=await openPage(j);rendered=0
         }
@@ -153,7 +165,7 @@ async function worker(j){
     if(rs.length<(pairs?2:1)){failed.push(seed);if(arg.shards)await addToShard(seed,null);continue}
     const shardMembers=[]
     for(const [key,member,r] of rs){
-      const record={seed,...pairs?{key,pair:member}:{},spec:r.spec,realism:r.realism,camera:r.camera,measure:r.measure,vertices:vertices.ids.length,size}
+      const record={seed,...pairs?{key,pair:member,...lightPairs?{pairing:'lighting'}:{}}:{},spec:r.spec,realism:r.realism,camera:r.camera,measure:r.measure,vertices:vertices.ids.length,size}
       const jpeg=Buffer.from(r.image,'base64')
       if(arg.shards){
         await appendFile(metaFile,JSON.stringify({...record,camera:undefined,ms:r.ms})+'\n')

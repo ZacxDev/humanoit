@@ -99,6 +99,17 @@ MUTANTS = [
      'test_p3c_pick_mode'),
     ('p3c_decide.py', "better = [m for m in ('est3', 'estmid') if choose(sc[m], sc['est1'])]",
      "better = [m for m in ('est3', 'estmid') if sc[m] < sc['est1']]", 'test_p3c_pick_mode'),
+    # P3d (JS, ../sample.js)
+    ('../sample.js', 'export const lightingGrid=[0,.5,1].flatMap(b=>[55,75,92]', 'export const lightingGrid=[0,.5,1].flatMap(b=>[55,75,95]',
+     'test_pair_lighting_draw'),
+    ('../sample.js', '  const r=rng(mix32(seed^0x6c8e9cf5))', '  const r=Math.random', 'test_pair_lighting_draw'),
+    ('../sample.js', '  const [blur,jpeg,shot]=lightingGrid[Math.floor(r()*lightingGrid.length)]',
+     '  const [blur,jpeg,shot]=lightingGrid[Math.floor(r()*lightingGrid.length/2)]', 'test_pair_lighting_covers_the_grid'),
+    ('../sample.js', "  if(!(measure?.visibility?.[2]>0))return 'no visible label'", "  if(!(measure?.visibility?.[2]>=0))return 'no visible label'",
+     'test_blank_reason'),
+    ('../sample.js', "  if(!(measure.faceY>0))return 'no face luminance'", "  if(measure.faceY<0)return 'no face luminance'", 'test_blank_reason'),
+    ('../sample.js', "noise:{shot,read:.002,luma:.55}}}}", "noise:{shot}}}}", 'test_pair_lighting_draw'),
+    ('../sample.js', 'return {realismSeed,handSeed:seed,look,', 'return {realismSeed,handSeed:seed+1,look,', 'test_pair_lighting_draw'),
 ]
 
 

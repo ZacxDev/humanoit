@@ -155,3 +155,24 @@ export function skinHex(t){
   const c=[16,8,0].map(s=>Math.round(((a>>s)&255)*(1-k)+((b>>s)&255)*k))
   return '#'+c.map(v=>v.toString(16).padStart(2,'0')).join('')
 }
+
+// P3d lighting pairs: member 1's lighting and degradation for seed (member 0 is the seed's own P1 sample). A
+// second P1 realism draw (seed-derived realismSeed, own stream), a P1-drawn look light mood / angle / elevation, and
+// the camera degradation replaced by a point of lightingGrid (the P3c estimator's grid, estimator.py grid()); the hand
+// occluder stays the seed's own (handSeed), so the pair's labels and visibility are identical.
+export const lightingGrid=[0,.5,1].flatMap(b=>[55,75,92].flatMap(j=>[3e-4,2e-3].map(s=>[b,j,s])))
+export function pairLighting(seed){
+  const r=rng(mix32(seed^0x6c8e9cf5))
+  const realismSeed=0x40000000+(mix32(seed^0x1b873593)%0x3fffffff)
+  const look={light:pick(r,moods),lightAngle:+uniform(r,-70,70).toFixed(1),keyElevation:+uniform(r,-5,60).toFixed(1)}
+  const [blur,jpeg,shot]=lightingGrid[Math.floor(r()*lightingGrid.length)]
+  return {realismSeed,handSeed:seed,look,realism:{camera:{blur,jpeg,vignette:0,saturation:1,noise:{shot,read:.002,luma:.55}}}}
+}
+
+// A render that a degraded GPU context left blank still has valid labels: no visible skin label or no metered face
+// luminance. Returns the reason, or null for a usable render (render().measure).
+export function blankReason(measure){
+  if(!(measure?.visibility?.[2]>0))return 'no visible label'
+  if(!(measure.faceY>0))return 'no face luminance'
+  return null
+}

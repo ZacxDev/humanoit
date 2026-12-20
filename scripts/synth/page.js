@@ -196,6 +196,9 @@ function prepare(seed,override,pair){
     spec.pair=pair
   }
   let realism=sampleRealism(override?.realismSeed??seed,{envs:S.envs.length,gestures:S.gestures?.gestures.length??0})
+  // override.handSeed (P3d lighting pairs): the hand occluder of another seed's realism draw, so both pair members
+  // carry the same hand (or none) while their lighting differs.
+  if(override?.handSeed!=null)realism={...realism,hand:sampleRealism(override.handSeed,{envs:S.envs.length,gestures:S.gestures?.gestures.length??0}).hand}
   // override.realism (P3c estimator): explicit lighting/degradation values merged onto the drawn ones.
   if(override?.realism){
     const o=override.realism
@@ -223,6 +226,8 @@ export function worldPoints(seed,{override=null,pair=null}={}){
 export async function render(seed,{overlay=false,check=false,labelShift=0,augment=true,override=null,noseView=null,pair=null,noiseSeed=null}={}){
   const t0=performance.now()
   const {ctx,renderer,scene,light,figure,color,depth,size,camera}=S
+  // A lost GPU context renders blank frames with valid labels: fail loudly (run.mjs retries on a new page).
+  if(renderer.getContext().isContextLost())throw Error('WebGL context lost')
   const {spec,realism,look,hand,state}=prepare(seed,override,pair)
   const model=evaluatePortrait(ctx,state)
   const env=S.envs.length?await useEnv(realism.env.index):null
@@ -332,6 +337,7 @@ export async function render(seed,{overlay=false,check=false,labelShift=0,augmen
     pixel=Array.from(S.ids,(id,i)=>visible[i]?pixelError(labels,i,world.fromArray(model.positions,3*id).applyMatrix4(figure.mesh.matrixWorld),at,size):null)
   }
   const t3=performance.now()
+  if(renderer.getContext().isContextLost())throw Error('WebGL context lost')
   const counts=[0,0,0]
   for(const v of visible)counts[v]++
   return {seed,spec,realism,camera:{...view,near:camera.near,far:camera.far,fov:camera.fov,aspect:camera.aspect,

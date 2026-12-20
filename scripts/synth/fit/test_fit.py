@@ -1,4 +1,5 @@
 """Tests for the P3 nose fitter (literal expected values). Run: py scripts/synth/fit/test_fit.py (unittest)"""
+import json
 import sys
 from pathlib import Path
 
@@ -414,6 +415,45 @@ def test_est_modes_in_renders_for():
     assert mid[0][0]['realism'] == EST.degradation(0.5, 75, 1e-3) and mid[0][0]['realismSeed'] == B[5]['realismSeed']
     assert est_override({'look': {'a': 1}, 'realismSeed': 1}, {'realismSeed': 7, 'look': {'light': 'x'}}, {'d': 1}) == \
         {'look': {'a': 1, 'light': 'x'}, 'realismSeed': 7, 'realism': {'d': 1}}
+
+
+# ---- P3d lighting pairs ----------------------------------------------------------------------------------------------
+
+def _node(js):
+    import subprocess
+    out = subprocess.run(['node', '--input-type=module', '-e', js], cwd=str(Path(__file__).resolve().parent.parent),
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def test_pair_lighting_draw():
+    r = _node("import {pairLighting,lightingGrid} from './sample.js';"
+              "console.log(JSON.stringify({a:pairLighting(120001),b:pairLighting(120001),c:pairLighting(120002),grid:lightingGrid}))")
+    assert r['a'] == r['b'] and r['a'] != r['c']  # deterministic per seed, varies across seeds
+    assert (r['a']['handSeed'], r['c']['handSeed']) == (120001, 120002)  # member 1 keeps member 0's hand draw
+    # the JS grid IS the estimator's grid (one degradation space for training pairs and the P3c estimator)
+    assert [tuple(g) for g in r['grid']] == EST.grid()
+    for p in (r['a'], r['c']):
+        assert set(p) == {'realismSeed', 'handSeed', 'look', 'realism'}
+        assert 0x40000000 <= p['realismSeed'] < 0x80000000
+        assert p['look']['light'] in EST.MOODS and -70 <= p['look']['lightAngle'] <= 70 and -5 <= p['look']['keyElevation'] <= 60
+        cam = p['realism']['camera']
+        assert (cam['blur'], cam['jpeg'], cam['noise']['shot']) in EST.grid()
+        assert {k: cam[k] for k in ('vignette', 'saturation')} == {'vignette': 0, 'saturation': 1}
+        assert {k: cam['noise'][k] for k in ('read', 'luma')} == {'read': 0.002, 'luma': 0.55}
+
+
+def test_pair_lighting_covers_the_grid():
+    r = _node("import {pairLighting} from './sample.js';const n={};for(let s=120001;s<122001;s++){const c=pairLighting(s).realism.camera;"
+              "const k=[c.blur,c.jpeg,c.noise.shot].join();n[k]=(n[k]||0)+1};console.log(JSON.stringify(n))")
+    assert len(r) == 18 and min(r.values()) > 60  # 2,000 seeds over 18 cells: every cell drawn, none starved
+
+
+def test_blank_reason():
+    r = _node("import {blankReason} from './sample.js';console.log(JSON.stringify(["
+              "blankReason({visibility:[10,5,300],faceY:.12}),blankReason({visibility:[600,7,0],faceY:.1}),"
+              "blankReason({visibility:[1,1,200],faceY:0}),blankReason({visibility:[1,1,200],faceY:null}),blankReason(null)]))")
+    assert r == [None, 'no visible label', 'no face luminance', 'no face luminance', 'no visible label']
 
 
 def load_tests(loader, tests, pattern):
