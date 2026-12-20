@@ -387,3 +387,22 @@ test('the lid-rim zone: every texel of the band below the lower lid line, both s
   assert.equal(rimZone(sliver),null)
   assert.equal('rim' in measure(sliver),false)
 })
+
+// The shader's lower lid line and the fit's are built from one coefficient
+// set (periocular.js LOWER_MARGIN). Evaluate the generated GLSL function as
+// JavaScript (GLSL smoothstep, float -> let) and compare with lowerMargin():
+// a coefficient edited on either side alone fails here.
+test('the GLSL lowerMargin evaluates to the JS lowerMargin at every x the lid uses',async()=>{
+  const {lidGLSL,lowerMargin,LOWER_MARGIN}=await import('../../src/portrait/periocular.js')
+  assert.deepEqual(LOWER_MARGIN,{centre:34,height:2.39,curve:.019,outerCurve:.002,outerFrom:35,outerTo:43,inner:.34,innerFrom:23,innerTo:30})
+  const head='float lowerMargin(float x){',start=lidGLSL.indexOf(head)
+  assert.ok(start>=0,'lidGLSL defines lowerMargin')
+  const body=lidGLSL.slice(start+head.length,lidGLSL.indexOf('\n}',start))
+  const smoothstep=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+  const glsl=new Function('x','smoothstep',body.replace(/\bfloat\b/g,'let'))
+  for(const x of [18,20,23,25,27.5,30,33,34,35,38.5,41,43,46,49])
+    assert.equal(+glsl(x,smoothstep).toFixed(12),+lowerMargin(x).toFixed(12),'x '+x)
+  // And both are the curve as drawn: 2.39 at the centre, 3.65641 at 25.
+  assert.equal(+glsl(25,smoothstep).toFixed(5),3.65641)
+  assert.equal(glsl(34,smoothstep),2.39)
+})
