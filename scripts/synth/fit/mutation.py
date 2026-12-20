@@ -95,6 +95,10 @@ MUTANTS = [
      "deg = EST.degradation(*est['deg'])", 'test_est_modes_in_renders_for'),
     ('run_recovery.py', "return {**base, 'look': {**base['look'], **entry['look']}, 'realismSeed'",
      "return {**base, 'look': {**entry['look']}, 'realismSeed'", 'test_est_modes_in_renders_for'),
+    ('p3c_decide.py', "return min(better, key=lambda m: sc[m]) if better else 'est1'", "return better[0] if better else 'est1'",
+     'test_p3c_pick_mode'),
+    ('p3c_decide.py', "better = [m for m in ('est3', 'estmid') if choose(sc[m], sc['est1'])]",
+     "better = [m for m in ('est3', 'estmid') if sc[m] < sc['est1']]", 'test_p3c_pick_mode'),
 ]
 
 

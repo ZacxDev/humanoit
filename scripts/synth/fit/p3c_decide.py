@@ -20,6 +20,12 @@ from recovery_stats import tuning_score, choose, load  # noqa: E402
 import estimator as EST  # noqa: E402
 
 
+def pick_mode(sc):
+    """est1 unless est3 / estmid is lower by >= 1 unit; then the lowest of those."""
+    better = [m for m in ('est3', 'estmid') if choose(sc[m], sc['est1'])]
+    return min(better, key=lambda m: sc[m]) if better else 'est1'
+
+
 def bank_realism(envs=365):
     """sample.js sampleRealism of every bank seed (train split: 365 HDRIs): light mode and exposure offset."""
     seeds = [e['realismSeed'] for e in EST.bank()]
@@ -56,8 +62,7 @@ def main():
     a = ap.parse_args()
     d = Path(a.dir)
     sc = {m: tuning_score(load(d / f'{a.prefix}-{m}' / 'single.jsonl')) for m in ('est1', 'est3', 'estmid')}
-    better = [m for m in ('est3', 'estmid') if choose(sc[m], sc['est1'])]
-    mode = min(better, key=lambda m: sc[m]) if better else 'est1'
+    mode = pick_mode(sc)
     res = {'score': sc, 'choice': mode,
            'accuracy': accuracy(load(d / f'{a.prefix}-est1' / 'estimates.jsonl'), load(d / f'{a.prefix}-oracle-de' / 'oracle_de.jsonl'))}
     Path(a.out).write_text(json.dumps(res, indent=1))

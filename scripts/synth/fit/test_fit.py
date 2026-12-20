@@ -389,6 +389,14 @@ def test_feature_distance_and_rank():
     assert EST.rank([3, 1, 2, 1]) == [1, 3, 2, 0]
 
 
+def test_p3c_pick_mode():
+    from p3c_decide import pick_mode
+    assert pick_mode({'est1': 9.625, 'est3': 11.5, 'estmid': 12.125}) == 'est1'
+    assert pick_mode({'est1': 10.0, 'est3': 9.5, 'estmid': 10.5}) == 'est1'   # 0.5 better: not enough
+    assert pick_mode({'est1': 10.0, 'est3': 9.0, 'estmid': 7.0}) == 'estmid'  # both qualify: the lowest
+    assert pick_mode({'est1': 10.0, 'est3': 8.5, 'estmid': 9.5}) == 'est3'
+
+
 def test_est_modes_in_renders_for():
     t = {'override': {'expression': {}, 'camera': {'distance': .4}, 'look': {'skinTone': .5, 'light': 'sand', 'lightAngle': 9},
                       'realismSeed': 3800005}, 'tag': {'identity_sliders': {}}}
