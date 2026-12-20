@@ -37,8 +37,8 @@ class RenderServer:
             raise RuntimeError(f'{fn}: {r["error"]}')
         return r['result']
 
-    def views(self, override, kinds=('normal', 'nose', 'chin')):
-        out = self.call('views', override=override, kinds=list(kinds))
+    def views(self, override, kinds=('normal', 'nose', 'chin'), augment=False, noise_seed=None):
+        out = self.call('views', override=override, kinds=list(kinds), augment=augment, noiseSeed=noise_seed)
         for v in out.values():
             v['jpeg'] = base64.b64decode(v.pop('image'))
         return out

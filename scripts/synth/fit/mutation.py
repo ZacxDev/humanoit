@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MUTANTS = [
-    ('fitter.py', '    log[\'final_cost\'] = cost\n    return x, log', '    log[\'final_cost\'] = cost\n    return x0, log',
+    ('fitter.py', "    log['final_x'] = x.tolist()\n    return x, log", "    log['final_x'] = x.tolist()\n    return x0, log",
      'test_fit_recovers_linear_truth'),  # positive control
     ('fitter.py', 'MAX_DX, TRAVEL, HALVINGS, MIN_DX = 25, 0.02, 4, 40, 55', 'MAX_DX, TRAVEL, HALVINGS, MIN_DX = 25, 0.02, 4, 400, 55',
      'test_bound_step_limits'),
@@ -41,6 +41,28 @@ MUTANTS = [
     ('recovery_stats.py', "'x_hat': np.median(np.array(xs, float), 0)", "'x_hat': np.mean(np.array(xs, float), 0)",
      'test_agreement_and_multi_baseline'),
     ('recovery_stats.py', "lambda a: np.percentile(a, 90, 0)", "lambda a: np.percentile(a, 80, 0)", 'test_accuracy_bars_literal'),
+    # P3b
+    ('camera.py', 'return np.stack([(rel @ x) / depth, -(rel @ up) / depth], -1)',
+     'return np.stack([(rel @ x) / depth, (rel @ up) / depth], -1)', 'test_project_orbit_camera_literal'),
+    ('camera.py', 'a = np.vdot(zm, zt) / np.vdot(zm, zm)', 'a = np.vdot(zt, zm) / np.vdot(zm, zm)',
+     'test_procrustes_similarity_and_no_reflection'),
+    ('camera.py', 'def fit_camera(points, pivot, target, rounds=24):', 'def fit_camera(points, pivot, target, rounds=0):',
+     'test_fit_camera_recovers_known_camera'),
+    ('camera.py', "return (np.asarray(vis_probs).argmax(-1) == 2) &", "return (np.asarray(vis_probs).argmax(-1) >= 1) &",
+     'test_camera_mask_visible_non_nose'),
+    ('fitter.py', 'np.minimum(HI, x0 + travel)', 'np.minimum(HI, x0 + TRAVEL)', 'test_travel_parameter_and_x_after'),
+    ('fitter.py', 'dx = bound_step(x, solve_step(r, J), x0, travel)', 'dx = bound_step(x, solve_step(r, J), x0)',
+     'test_fit_with_travel_100_reaches_far_truth'),
+    ('fitter.py', 'return list(its[k][\'x\']) if len(its) > k else', 'return list(its[k][\'x\']) if len(its) >= k else',
+     'test_travel_parameter_and_x_after'),
+    ('run_recovery.py', "True, k + 1) for k, r in enumerate(AVG_REALISM)]", "True, 1) for k, r in enumerate(AVG_REALISM)]",
+     'test_renders_for_modes'),
+    ('run_recovery.py', "{**base, 'look': dict(t['override']['look']), 'realismSeed'", "{**base, 'realismSeed'",
+     'test_renders_for_modes'),
+    ('run_recovery.py', 'out.append(np.asarray(reading[k:k + n], float).mean(0))', 'out.append(np.asarray(reading[k], float))',
+     'test_group_mean_averages_each_candidate'),
+    ('run_recovery.py', 'FITTED_FOCAL = 50', 'FITTED_FOCAL = 35', 'test_fitted_camera_override'),
+    ('recovery_specs.py', "realism_base=3_600_101, offset=70,", "realism_base=3_600_101, offset=55,", 'test_p3b_sets'),
 ]
 
 

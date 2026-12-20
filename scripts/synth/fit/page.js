@@ -14,7 +14,7 @@
 //    plan, the head step (turn and tilt), then the 'face' step through
 //    computeAlign with the photo's own fit targets. The expression is given
 //    (the start state's), not read.
-import {render} from '../page.js'
+import {render,worldPoints} from '../page.js'
 import {applySliders} from '../sample.js'
 import {sliders as sliderParams,protectedPoints,displaced,motionGuard} from '../../../src/precision/solve/parameters.js'
 import {folded} from '../../../src/precision/solve/step.js'
@@ -37,14 +37,21 @@ export function init({named,mirror,ids}){
 
 // override: page.js render override ({sliders, expression, camera, look, realismSeed, angles}).
 // Every export takes ONE argument object (server.mjs passes its args that way).
-export async function views({override,kinds=['normal','nose','chin']}){
+// augment/noiseSeed (P3b avg4 and oracle modes): write-time degradation on, sensor noise from noiseSeed.
+export async function views({override,kinds=['normal','nose','chin'],augment=false,noiseSeed=null}){
   if(!override?.sliders||!override.camera)throw Error('views: override with sliders and camera required')
   const out={}
   for(const k of kinds){
-    const r=await render(0,{override,noseView:F.kinds[k],augment:false})
+    const r=await render(0,{override,noseView:F.kinds[k],augment,noiseSeed})
     out[k]={image:r.image,camera:r.camera,labels:r.labels}
   }
   return out
+}
+
+// P3b camera fit: world-space labelled vertices and orbit pivot of a candidate state (no drawing).
+export function world({override}){
+  if(!override?.sliders)throw Error('world: override with sliders required')
+  return worldPoints(0,{override})
 }
 
 function stateOf(sliders,expression,angles){

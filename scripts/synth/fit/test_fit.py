@@ -9,7 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fitter as F  # noqa: E402
 import recovery_stats as RS  # noqa: E402
 from recovery_specs import start_of, build  # noqa: E402
-from run_recovery import candidate, CANONICAL_REALISM  # noqa: E402
+from run_recovery import candidate, CANONICAL_REALISM, renders_for, fitted_camera, group_mean  # noqa: E402
+import camera as C  # noqa: E402
+from recovery_specs import SETS  # noqa: E402
 
 
 def approx(expected, abs=1e-9):
@@ -193,6 +195,101 @@ def test_truth_reading_steps():
     pts = [[-1, 0], [1, 0], [-.5, 0], [.5, 0], [-2, -1], [2, -1], [-4, -1], [4, -1], [0, -1], [0, 1], [0, 1.5], [0, 5]]
     m = F.truth_reading([{'normal_labels': [p + [2] for p in pts]}], P)[0] * F.STEPS
     assert m.tolist() == approx([0.5, 1 / 3, 0.25, 0.5])
+
+
+# ---- P3b -------------------------------------------------------------------------------------------------------------
+
+def test_project_orbit_camera_literal():
+    uv = C.project([[0.1, 0.2, 0.0], [0.1, 0.0, 0.5]], [0, 0, 0], 0, 0, 1.0)
+    assert uv.tolist() == approx([[0.1, -0.2], [0.2, 0.0]], abs=1e-12)
+    # yaw 90: the camera sits on +x looking back at the pivot; +z is image left.
+    assert C.project([[0.0, 0.0, 0.1]], [0, 0, 0], 90, 0, 1.0).tolist() == approx([[-0.1, 0.0]], abs=1e-12)
+    # pitch 90 would be degenerate; pitch 30 at distance 2: a point on the pivot projects to the centre.
+    assert C.project([[1.0, 2.0, 3.0]], [1.0, 2.0, 3.0], 12, 30, 2.0).tolist() == approx([[0.0, 0.0]], abs=1e-12)
+
+
+def test_procrustes_similarity_and_no_reflection():
+    m = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 2.0], [0.5, 0.3]])
+    c, s = np.cos(np.radians(30)), np.sin(np.radians(30))
+    t = 2 * m @ np.array([[c, s], [-s, c]]) + [3, 4]
+    aligned, r = C.procrustes(m, t)
+    assert r == approx(0.0, abs=1e-12) and aligned.tolist() == approx(t.tolist(), abs=1e-12)
+    _, r = C.procrustes(m, m * [-1, 1])
+    assert r > 0.3
+
+
+def test_fit_camera_recovers_known_camera():
+    rng = np.random.default_rng(5)
+    pts = rng.normal(0, [0.07, 0.09, 0.05], size=(300, 3)) + [0.01, 1.62, 0.08]
+    pivot = [0.0, 1.65, 0.05]
+    target = 900 * C.project(pts, pivot, 7.0, -4.0, 0.6) @ np.array([[0.99, 0.14], [-0.14, 0.99]]) + [250, 260]
+    (yaw, pitch, dist), cost = C.fit_camera(pts, pivot, target)
+    assert abs(yaw - 7.0) < 0.3 and abs(pitch + 4.0) < 0.3 and abs(dist - 0.6) < 0.02 and cost < 1e-3
+
+
+def test_camera_mask_visible_non_nose():
+    V = {'region': np.array(['nose', 'chin', 'chin', 'eye', 'jaw'])}
+    vp = np.array([[0, 0, 1], [0, 0, 1], [1, 0, 0], [0, .4, .6], [0, .7, .3]])  # last: contour (class 1)
+    assert C.camera_mask(V, vp).tolist() == [False, True, False, True, False]
+
+
+def test_travel_parameter_and_x_after():
+    assert F.bound_step([60, 0, 0, 0], [20, 0, 0, 0], [0, 0, 0, 0], travel=100).tolist() == [20.0, 0.0, 0.0, 0.0]
+    assert F.bound_step([60, 0, 0, 0], [20, 0, 0, 0], [0, 0, 0, 0]).tolist() == [-5.0, 0.0, 0.0, 0.0]
+    assert F.probe_deltas([70, 0, 0, 0], [0, 0, 0, 0], travel=100).tolist() == [25.0, 25.0, 25.0, 25.0]
+    log = {'iterations': [{'x': [0, 0, 0, 0]}, {'x': [5, 0, 0, 0]}, {'x': [7, 0, 0, 0]}], 'final_x': [8, 1, 0, 0]}
+    assert F.x_after(log, 1) == [5, 0, 0, 0] and F.x_after(log, 2) == [7, 0, 0, 0] and F.x_after(log, 4) == [8, 1, 0, 0]
+    assert F.x_after(log, 3) == [8, 1, 0, 0]
+
+
+def test_fit_with_travel_100_reaches_far_truth():
+    truth = np.array([75, 0, 0, 0])
+    x, log = F.fit(linear([]), lambda x: True, A @ truth / 50, [0, 0, 0, 0], max_iters=6, travel=100)
+    assert x.tolist() == [75.0, 0.0, 0.0, 0.0] and log['travel'] == 100
+    x, _ = F.fit(linear([]), lambda x: True, A @ truth / 50, [0, 0, 0, 0], max_iters=6)
+    assert x[0] == 55.0
+
+
+def test_renders_for_modes():
+    t = {'override': {'expression': {}, 'camera': {'distance': .4}, 'look': {'skinTone': .5, 'light': 'sand'},
+                      'realismSeed': 3700005}, 'tag': {'identity_sliders': {}}}
+    (o, aug, ns), = renders_for(t, [0, 0, 0, 0], 'canonical')
+    assert (aug, ns, o['realismSeed'], o['look']['light']) == (False, None, 3900014, 'softbox')
+    av = renders_for(t, [0, 0, 0, 0], 'avg4')
+    assert [(r[0]['realismSeed'], r[1], r[2]) for r in av] == [(3900101, True, 1), (3900102, True, 2),
+                                                             (3900103, True, 3), (3900104, True, 4)]
+    assert all(r[0]['look']['light'] == 'softbox' for r in av)
+    (o, aug, ns), = renders_for(t, [0, 0, 0, 0], 'oracle')
+    assert (aug, ns, o['realismSeed'], o['look']) == (True, 7, 3700005, {'skinTone': .5, 'light': 'sand'})
+    (o, _, _), = renders_for(t, [0, 0, 0, 0], 'canonical', camera={'distance': 1.0})
+    assert o['camera'] == {'distance': 1.0}
+
+
+def test_group_mean_averages_each_candidate():
+    r = np.array([[1, 2, 3, 4], [3, 4, 5, 6], [10, 10, 10, 10], [0, 0, 0, 8], [2, 2, 2, 0], [4, 4, 4, 4], [5, 5, 5, 5]], float)
+    got = group_mean(r, [2, 1, 4])
+    assert [g.tolist() for g in got] == [[2, 3, 4, 5], [10, 10, 10, 10], [2.75, 2.75, 2.75, 4.25]]
+    try:
+        group_mean(r, [2, 2])
+        raise AssertionError('no error on a size mismatch')
+    except ValueError:
+        pass
+
+
+def test_fitted_camera_override():
+    assert fitted_camera(None, (4.5, -2.0, 0.55)) == {'distance': 0.55, 'focal': 50, 'yaw': 4.5, 'pitch': -2.0, 'roll': 0,
+                                                     'aimX': 0, 'aimY': 0, 'fill': .7, 'jitterX': 0, 'jitterY': 0}
+
+
+def test_p3b_sets():
+    params = [{'key': 'jawWidth', 'side': None, 'region': 'Jaw', 'lo': -100, 'hi': 100}]
+    tun, trav, jud = (build(params, **SETS[k]) for k in ('tuning', 'travel', 'judged'))
+    assert (len(tun), tun[0]['seed'], tun[0]['override']['realismSeed']) == (24, 3100001, 3600001)
+    assert (len(trav), trav[0]['seed'], trav[-1]['seed']) == (8, 3100101, 3100108)
+    assert {r['tag']['expression'] for r in trav} == {'neutral'}
+    assert all(abs(r['tag']['start'][k] - r['tag']['truth'][k]) == 70 for r in trav for k in F.SLIDERS)
+    assert [r['tag']['truth'] for r in trav] == [r['tag']['truth'] for r in tun if r['tag']['expression'] == 'neutral']
+    assert (len(jud), jud[0]['seed'], jud[-1]['seed'], jud[-1]['override']['realismSeed']) == (72, 3200001, 3200072, 3700072)
 
 
 def load_tests(loader, tests, pattern):

@@ -24,14 +24,14 @@ PROBE, MU, MAX_ITERS, MAX_DX, TRAVEL, HALVINGS, MIN_DX = 25, 0.02, 4, 40, 55, 2,
 LO, HI = -100, 100
 
 
-def limits(x0):
+def limits(x0, travel=TRAVEL):
     x0 = np.asarray(x0, float)
-    return np.maximum(LO, x0 - TRAVEL), np.minimum(HI, x0 + TRAVEL)
+    return np.maximum(LO, x0 - travel), np.minimum(HI, x0 + travel)
 
 
-def probe_deltas(x, x0, h=PROBE):
+def probe_deltas(x, x0, h=PROBE, travel=TRAVEL):
     """Per slider: +h, or -h where x + h would leave the bounds (slider range or travel)."""
-    lo, hi = limits(x0)
+    lo, hi = limits(x0, travel)
     x = np.asarray(x, float)
     return np.where(x + h <= hi, h, -h).astype(float)
 
@@ -43,9 +43,9 @@ def solve_step(r, J, mu=MU):
     return UNIT * u
 
 
-def bound_step(x, dx, x0):
+def bound_step(x, dx, x0, travel=TRAVEL):
     """Round, clip each |dx| <= MAX_DX, then keep x + dx inside the slider range and the travel limit."""
-    lo, hi = limits(x0)
+    lo, hi = limits(x0, travel)
     x = np.asarray(x, float)
     dx = np.clip(np.round(np.asarray(dx, float)), -MAX_DX, MAX_DX)
     return np.clip(x + dx, lo, hi) - x
@@ -55,7 +55,7 @@ def halve(dx):
     return np.trunc(np.asarray(dx, float) / 2)
 
 
-def fit(evaluate, valid, target, x0, max_iters=MAX_ITERS):
+def fit(evaluate, valid, target, x0, max_iters=MAX_ITERS, travel=TRAVEL):
     """evaluate([x, ...]) -> [reading, ...] (stacked readings in steps); valid(x) -> bool; target: stacked reading.
     Returns (x_hat, log)."""
     target = np.asarray(target, float)
@@ -64,13 +64,13 @@ def fit(evaluate, valid, target, x0, max_iters=MAX_ITERS):
     rc = np.asarray(evaluate([x])[0], float)
     r = target - rc
     cost = float(np.linalg.norm(r))
-    log = {'evaluations': 1, 'iterations': [], 'start_cost': cost, 'stop': 'max_iters'}
+    log = {'evaluations': 1, 'iterations': [], 'start_cost': cost, 'stop': 'max_iters', 'travel': travel}
     for _ in range(max_iters):
-        d = probe_deltas(x, x0)
+        d = probe_deltas(x, x0, travel=travel)
         probes = evaluate([x + d[j] * np.eye(4)[j] for j in range(4)])
         log['evaluations'] += 4
         J = np.stack([(np.asarray(p, float) - rc) / (d[j] / UNIT) for j, p in enumerate(probes)], 1)
-        dx = bound_step(x, solve_step(r, J), x0)
+        dx = bound_step(x, solve_step(r, J), x0, travel)
         it = {'x': x.tolist(), 'cost': cost, 'proposed': dx.tolist(), 'tries': []}
         accepted = None
         for _ in range(HALVINGS + 1):
@@ -99,7 +99,14 @@ def fit(evaluate, valid, target, x0, max_iters=MAX_ITERS):
             log['stop'] = 'small_step'
             break
     log['final_cost'] = cost
+    log['final_x'] = x.tolist()
     return x, log
+
+
+def x_after(log, k):
+    """The fit's state after at most k iterations, read from a (possibly longer) fit's log."""
+    its = log['iterations']
+    return list(its[k]['x']) if len(its) > k else list(log['final_x'])
 
 
 # ---- reading images with the P2e pipeline ------------------------------------------------------------------------

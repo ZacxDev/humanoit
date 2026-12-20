@@ -41,10 +41,20 @@ def start_of(truth, signs, offset=OFFSET):
     return out
 
 
-def build(params, seed=11):
+# P3b sets (p2-criteria.md "P3b plan" 1): numpy seed, identities, first spec seed, first realism seed, start offset,
+# expressions kept.
+SETS = {'p3': dict(seed=11, n_identities=12, first_seed=FIRST_SEED, realism_base=REALISM_BASE, offset=OFFSET),
+        'tuning': dict(seed=12, n_identities=4, first_seed=3_100_001, realism_base=3_600_001, offset=40),
+        'travel': dict(seed=12, n_identities=4, first_seed=3_100_101, realism_base=3_600_101, offset=70,
+                       expressions=('neutral',)),
+        'judged': dict(seed=13, n_identities=12, first_seed=3_200_001, realism_base=3_700_001, offset=40)}
+
+
+def build(params, seed=11, n_identities=N_IDENTITIES, first_seed=FIRST_SEED, realism_base=REALISM_BASE,
+          offset=OFFSET, expressions=None):
     rng = np.random.default_rng(seed)
-    rows, seed_no = [], FIRST_SEED
-    for k in range(N_IDENTITIES):
+    rows, seed_no = [], first_seed
+    for k in range(n_identities):
         ident = {}
         for p in params:
             if p['region'] == 'Nose':
@@ -52,9 +62,9 @@ def build(params, seed=11):
             if rng.random() < .6:
                 ident[p['key'] + (':' + p['side'] if p['side'] else '')] = int(round(rng.uniform(p['lo'] * .7, p['hi'] * .7)))
         truth = {s: int(rng.integers(-80, 81)) for s in SLIDERS}
-        start = start_of(truth, rng.choice([-1, 1], size=4))
+        start = start_of(truth, rng.choice([-1, 1], size=4), offset)
         yaw, pitch = round(float(rng.uniform(-10, 10)), 2), round(float(rng.uniform(-6, 6)), 2)
-        look = {'skinTone': round(0.03 + 0.94 * k / (N_IDENTITIES - 1), 3), 'hair': HAIRS[k % 3],
+        look = {'skinTone': round(0.03 + 0.94 * k / (n_identities - 1), 3), 'hair': HAIRS[k % 3],
                 'hairColor': HAIR_COLORS[k % len(HAIR_COLORS)], 'eyeColor': EYE_COLORS[k % len(EYE_COLORS)],
                 'light': MOODS[k % len(MOODS)], 'lightAngle': [-30, 20, 45, -50, 10, 35][k % 6], 'keyElevation': 25,
                 'exposure': 1.0}
@@ -62,9 +72,11 @@ def build(params, seed=11):
             cam = {'distance': dist, 'focal': 35, 'yaw': yaw, 'pitch': pitch, 'roll': 0, 'aimX': 0, 'aimY': 0,
                    'fill': .7, 'jitterX': 0, 'jitterY': 0}
             for name, expr in EXPRESSIONS:
+                if expressions and name not in expressions:
+                    continue
                 rows.append({'seed': seed_no,
                              'override': {'sliders': {**ident, **truth}, 'expression': dict(expr), 'camera': cam,
-                                          'look': look, 'realismSeed': REALISM_BASE + seed_no - FIRST_SEED},
+                                          'look': look, 'realismSeed': realism_base + seed_no - first_seed},
                              'tag': {'identity': k, 'distance': dist, 'expression': name, 'truth': truth,
                                      'start': start, 'identity_sliders': ident}})
                 seed_no += 1
@@ -75,8 +87,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--params', required=True)
     ap.add_argument('--out', required=True)
+    ap.add_argument('--set', default='p3', choices=sorted(SETS))
     a = ap.parse_args()
-    rows = build(json.load(open(a.params)))
+    rows = build(json.load(open(a.params)), **SETS[a.set])
     with open(a.out, 'w') as f:
         for r in rows:
             f.write(json.dumps(r) + '\n')

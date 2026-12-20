@@ -108,12 +108,18 @@ export function sensitivity(keys){
   return out
 }
 
+// The face centre the camera orbits: the head joint, raised and brought forward.
+function pivotOf(model,headJoint){
+  const pivot=new T.Vector3().fromArray(model.joints,3*headJoint)
+  pivot.y+=.052;pivot.z+=.024
+  return pivot
+}
+
 // Orbit the face centre at the spec's distance, then turn the camera so the
 // face lands off the optical axis, then crop a square around the face.
 function placeCamera(model,spec,headJoint){
   const {camera}=S,c=spec.camera
-  const pivot=new T.Vector3().fromArray(model.joints,3*headJoint)
-  pivot.y+=.052;pivot.z+=.024
+  const pivot=pivotOf(model,headJoint)
   const vfov=2*Math.atan(12/c.focal),hfov=2*Math.atan(18/c.focal)
   camera.fov=T.MathUtils.radToDeg(vfov)
   camera.aspect=FULL_W/FULL_H
@@ -175,9 +181,8 @@ function lookFor(spec,realism){
 // pair (P2e, 0 or 1): render the seed's sample with its expression replaced by
 // sample.js pairExpression (0 neutral, 1 smiling); everything else, realism
 // included, is the seed's; only the sensor-noise stream differs (noiseSeed).
-export async function render(seed,{overlay=false,check=false,labelShift=0,augment=true,override=null,noseView=null,pair=null,noiseSeed=null}={}){
-  const t0=performance.now()
-  const {ctx,renderer,scene,light,figure,color,depth,size,camera}=S
+// The sample's spec, realism draws and character state (shared by render and worldPoints).
+function prepare(seed,override,pair){
   const spec=sampleSpec(seed,{params:S.params,presets:allExpressionPresets})
   if(override){
     if(override.sliders)spec.sliders={...override.sliders}
@@ -196,7 +201,23 @@ export async function render(seed,{overlay=false,check=false,labelShift=0,augmen
   const hand=realism.hand?S.gestures.gestures[realism.hand.gesture]:null
   // override.angles (P3 real-photo fits): joint angles, e.g. a fitted head turn, over the hand's.
   const angles={...hand?handAngles(hand,S.gestures.keys,S.gestures.limits,realism.hand.jitter):{},...override?.angles}
-  const state={...ctx.s,head,look,pose:'relaxed',angles}
+  const state={...S.ctx.s,head,look,pose:'relaxed',angles}
+  return {spec,realism,look,hand,state}
+}
+
+// P3b: the labelled vertices in world space (metres) and the camera orbit pivot of a sample, without drawing.
+export function worldPoints(seed,{override=null,pair=null}={}){
+  const {state}=prepare(seed,override,pair)
+  const model=evaluatePortrait(S.ctx,state)
+  const m=S.figure.mesh.matrixWorld,v=new T.Vector3(),points=[]
+  for(const id of S.ids){v.fromArray(model.positions,3*id).applyMatrix4(m);points.push([v.x,v.y,v.z])}
+  return {points,pivot:pivotOf(model,S.ctx.body.jointNames.indexOf('head')).toArray()}
+}
+
+export async function render(seed,{overlay=false,check=false,labelShift=0,augment=true,override=null,noseView=null,pair=null,noiseSeed=null}={}){
+  const t0=performance.now()
+  const {ctx,renderer,scene,light,figure,color,depth,size,camera}=S
+  const {spec,realism,look,hand,state}=prepare(seed,override,pair)
   const model=evaluatePortrait(ctx,state)
   const env=S.envs.length?await useEnv(realism.env.index):null
   const t1=performance.now()
