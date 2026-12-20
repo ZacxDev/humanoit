@@ -338,14 +338,17 @@ test('under-eye redness stays within -100..100',()=>{
 // Lower-lid redness: the same CIELAB a* values as above, on the lid-rim zone.
 test('lower-lid redness closes on the lid-rim zone a*, and is left alone when either side has no rim reading',()=>{
   assert.equal(tone.LID_RED_PER_A,13)
+  assert.equal(tone.LID_RIM_OFFSET,1.14)
   const rim={rim:[176,124,112]},g={...goal,rim:[150,104,84]}
-  // 13 x (15.88947 - 18.63196) = -35.65 -> -36; at .55: -19.61 -> -20.
-  assert.equal(refineSkin(look,g,render(rim),1).skinLidRed,-36)
-  assert.equal(refineSkin(look,g,render(rim),.55).skinLidRed,-20)
-  // From 30: 30 - 35.65 = -5.65 -> -6. The under-eye term reads the under zone, not the rim.
+  // 13 x (15.88947 - 18.63196 + 1.14) = -20.83 -> -21; at .55: -11.46 -> -11.
+  assert.equal(refineSkin(look,g,render(rim),1).skinLidRed,-21)
+  assert.equal(refineSkin(look,g,render(rim),.55).skinLidRed,-11)
+  // From 30: 30 - 20.83 = 9.17 -> 9. The under-eye term reads the under zone, not the rim.
   const next=refineSkin({...look,skinLidRed:30},g,render(rim),1)
-  assert.deepEqual([next.skinLidRed,next.skinEyeRed],[-6,-30])
-  // 13 x (15.88947 - 54.31954) = -499.6 -> clamped.
+  assert.deepEqual([next.skinLidRed,next.skinEyeRed],[9,-30])
+  // Equal rims: the offset alone, 13 x 1.14 = 14.82 -> 15.
+  assert.equal(refineSkin(look,g,render({rim:[150,104,84]}),1).skinLidRed,15)
+  // 13 x (15.88947 - 54.31954 + 1.14) = -484.8 -> clamped.
   assert.equal(refineSkin(look,g,render({rim:[230,90,90]}),1).skinLidRed,-100)
   // No rim reading on the render, or on the photo: the user's value stays.
   assert.equal(refineSkin({...look,skinLidRed:30},g,render(),1).skinLidRed,30)

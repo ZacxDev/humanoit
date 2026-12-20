@@ -174,10 +174,13 @@ export const EYE_RED_PER_A=11
 // skin and the photo's rim is its own (from -6 to +21 a* off the under-eye on
 // the derivation rows), which skinEyeRed cannot follow. LID_RED_PER_A: 1 /
 // the median rim slope (.077 a* per unit) on the 10 derivation rows. No term
-// when either side has no rim reading.
-export const LID_RED_PER_A=13
-const lidRed=(look,goal,m,gain)=>!goal.rim||!m.rim?{}:{skinLidRed:
-  Math.round(clamp((look.skinLidRed??0)+gain*LID_RED_PER_A*(toLab(goal.rim)[1]-toLab(m.rim)[1]),-100,100))}
+// when either side has no rim reading. LID_RIM_OFFSET: at control 0 the zone
+// reads the photo's rim as less red than the eval's rim band does (median
+// zone gap minus eval gap -1.14 a* on the derivation rows), so the gap is
+// raised by that much (numbers in the commit).
+export const LID_RED_PER_A=13,LID_RIM_OFFSET=1.14
+const lidRed=(look,goal,m,gain)=>!goal.rim||!m.rim?{}:{skinLidRed:Math.round(clamp((look.skinLidRed??0)+
+  gain*LID_RED_PER_A*(toLab(goal.rim)[1]-toLab(m.rim)[1]+LID_RIM_OFFSET),-100,100))}
 export function refineSkin(look,goal,m,gain,scale,cover=true){
   const set=(v,delta)=>Math.round(clamp(v+gain*delta,0,100))
   return {...look,skin:adjusted(look.skin,...tonePair(goal,m),.96*gain,scale?.skin),
