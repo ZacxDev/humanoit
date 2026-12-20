@@ -29,6 +29,11 @@ async function install(id,root,download,progress,signal){
       const archive=join(temp,'source.zip')
       await download(archive,item,progress,signal)
       bytes=convertLips(await readFile(archive))
+    }else if(id==='mouthParser'){
+      const checkpoint=join(temp,'source.pth')
+      await download(checkpoint,item,progress,signal)
+      const {convertMouthParser}=await import('./mouth-parser-convert.mjs')
+      bytes=convertMouthParser(await readFile(checkpoint))
     }else throw Error('Unknown converter.')
     validate(bytes,files[item.key])
     const path=join(temp,item.path)

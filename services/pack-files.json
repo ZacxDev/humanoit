@@ -826,5 +826,10 @@
     "group": "textiles",
     "bytes": 513333,
     "sha256": "f234255fad663dfaf0feb3d779176f6e2faea3f9c151dd9fa520149a7d6fe464"
+  },
+  "Addons/match/mouth-parser.bin": {
+    "group": "mouthParser",
+    "bytes": 5551624,
+    "sha256": "335237eb17319dbdb1e1d07fc1fa8788430c06f80934d6447066428617730d66"
   }
 }

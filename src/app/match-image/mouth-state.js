@@ -1,128 +1,140 @@
-// Mouth appearance read from pixels, not from blendshapes. MediaPipe reads a
-// lower-lip bite (upper teeth resting on the lower lip) as mouthStretch plus
+// Mouth appearance read from the photo, not from blendshapes. MediaPipe reads
+// a lower-lip bite (upper teeth resting on the lower lip) as mouthStretch plus
 // mouthUpperUp with mouthRollLower 0; the rig renders those channels as both
 // rows of teeth edge to edge, never as a bite. It also reads some closed-lip
 // smiles with the inner lips apart, which renders a sliver of teeth. Neither
-// shows in the blendshapes; both show in the pixels.
+// shows in the blendshapes; both show in the image.
 //
-// The mouth is sampled on a grid in its own frame: u along the corner line
+// The face is parsed into lips and teeth by a learned segmenter
+// (mouth-parser.js), run on a square crop around the landmarks. The parse is
+// then sampled on a grid in the mouth's own frame: u along the corner line
 // (MediaPipe 61 -> 291, in corner spans about the midpoint), t down from the
 // top of the upper lip (point 0, t=0) to the bottom of the lower lip (point
-// 17, t=1). Each sample is scored against the lips' own colour (the median of
-// samples between the outer and inner lip contours): teeth are lighter and
-// less saturated than the lips, the cavity darker. A row profile of the two
-// scores places teeth in the mouth, so one row of teeth (a bite, an
-// upper-teeth smile) differs from two (an open smile) where a single
-// brightness number would not. Pure.
-
-export const GRID={cols:9,rows:12,u:.3,t0:0,t1:1},EDGE=.25
-// Outer lip contour: samples outside it (skin above or below the lips) are
-// not scored, nor those in its outer EDGE share toward the corner line: the
-// contour is a polygon through 20 points, so a sample at its border can be
-// skin, which is lighter and paler than the lips and would read as teeth.
+// 17, t=1). Each row gives the share of teeth, lips and inner mouth that is
+// neither (the dark cavity: inside the inner-lip contour, not lips, not
+// teeth). The profiles place the teeth and show how much lower lip is left
+// below them, so an upper row resting on a tucked lower lip (a bite), an
+// upper row over a full lower lip, two rows and a closed mouth all differ.
+// Teeth are a class here, not a colour: dim or yellow teeth still count.
+export const GRID={cols:9,rows:12,u:.3,t0:-.1,t1:1.1,sub:3},CROP=1.35
+const INNER=[78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95]
 const OUTER=[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146]
 const inside=(poly,x,y)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
-
-const lin=c=>(c/=255)<=.04045?c/12.92:((c+.055)/1.055)**2.4
-const f=v=>v>.008856?Math.cbrt(v):7.787*v+16/116
-export function lab(r,g,b){
-  const R=lin(r),G=lin(g),B=lin(b)
-  const x=f((.4124*R+.3576*G+.1805*B)/.95047),y=f(.2126*R+.7152*G+.0722*B),z=f((.0193*R+.1192*G+.9505*B)/1.08883)
-  return [116*y-16,500*(x-y),200*(y-z)]
-}
+export const LIPS=6,TEETH=7
 
 // pixels: {data, width, height, reverse?} RGBA top-down, as a face detection's
 // `photo` (detect.js); points in that detection's frame.
-function sampler(pixels){
-  const {data,width,height}=pixels,ratio=width/height,sign=pixels.reverse?-1:1
-  const at=p=>[(.5+sign*p.x/ratio)*width-.5,(.5-p.y)*height-.5]
-  const read=(x,y)=>{
-    const i=Math.max(0,Math.min(width-1,Math.round(x))),j=Math.max(0,Math.min(height-1,Math.round(y)))
-    const k=4*(j*width+i)
-    return lab(data[k],data[k+1],data[k+2])
-  }
-  return {at,read}
+const toPixel=pixels=>{
+  const {width,height}=pixels,ratio=width/height,sign=pixels.reverse?-1:1
+  return p=>[(.5+sign*p.x/ratio)*width-.5,(.5-p.y)*height-.5]
 }
 
-const median=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[s.length>>1]:NaN}
+// A size x size RGBA crop, square around the landmarks' bounding box widened
+// by CROP (bilinear), and the map from pixel coordinates into it.
+export function faceCrop(pixels,points,size){
+  const at=toPixel(pixels),xy=points.filter(Boolean).map(at)
+  const xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1])
+  const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2
+  const side=CROP*Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))
+  const x0=cx-side/2,y0=cy-side/2,k=side/size
+  const {data,width,height}=pixels,rgba=new Uint8ClampedArray(size*size*4)
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const fx=Math.max(0,Math.min(width-1,x0+(i+.5)*k-.5)),fy=Math.max(0,Math.min(height-1,y0+(j+.5)*k-.5))
+    const ix=Math.min(width-2,Math.floor(fx)),iy=Math.min(height-2,Math.floor(fy)),ax=fx-ix,ay=fy-iy
+    for(let c=0;c<3;c++){
+      const v=(1-ay)*((1-ax)*data[4*(iy*width+ix)+c]+ax*data[4*(iy*width+ix+1)+c])+ay*((1-ax)*data[4*((iy+1)*width+ix)+c]+ax*data[4*((iy+1)*width+ix+1)+c])
+      rgba[4*(j*size+i)+c]=v
+    }
+    rgba[4*(j*size+i)+3]=255
+  }
+  return {rgba,size,toCrop:([x,y])=>[(x-x0)/k-.5,(y-y0)/k-.5]}
+}
 
-// Lip colour: midpoints between outer and inner lip contour pairs.
-const UPPER_PAIRS=[[0,13],[37,82],[267,312],[39,81],[269,311]],LOWER_PAIRS=[[17,14],[84,87],[314,317],[181,178],[405,402]]
+// Inside the inner-lip contour the parser often marks only part of the teeth
+// (or none, on a blurred photo) and can miss dark lips altogether. There each
+// sample is ranked by brightness against two anchors read from the same crop:
+// the parser's own teeth there (median luma), and the lip band between the
+// outer and inner contours (median luma). Brighter than halfway to the teeth
+// anchor is teeth; with no teeth anchor, LIGHT above the lips is teeth; DARK
+// below the lips is cavity; anything else is lips (a closed seam). Outside
+// the inner contour the parser's lips and teeth are used, and the rest of the
+// outer contour counts as lips.
+export const LIGHT=20,DARK=20,ANCHOR=20
+const luma=(rgba,i)=>.299*rgba[4*i]+.587*rgba[4*i+1]+.114*rgba[4*i+2]
+const median=a=>{const s=Float64Array.from(a).sort();return s.length?s[s.length>>1]:NaN}
 
-// Score scales (CIELAB units): a sample LIGHT_SPAN lighter than the lips and
-// with at most CHROMA_KEEP of their chroma scores 1 as teeth; DARK_SPAN darker
-// scores 1 as cavity. EDGE and these: the grid point that best orders the 22
-// derivation photos of the match eval by labelled upper teeth, lower teeth
-// and cavity (numbers in the commit).
-export const LIGHT_SPAN=12,CHROMA_KEEP=.4,DARK_SPAN=30
-
-export function mouthAppearance(pixels,points){
-  if(!pixels?.data||![...OUTER,13,14].every(i=>points?.[i]))return null
-  const {at,read}=sampler(pixels)
-  const P=i=>at(points[i])
+// parse(rgba, size) -> Uint8Array(size*size) of classes (mouth-parser.js).
+export function mouthAppearance(pixels,points,parse,size=384,{light=LIGHT,dark=DARK}={}){
+  if(!pixels?.data||!parse||![0,17,61,291,...OUTER,...INNER].every(i=>points?.[i]))return null
+  const at=toPixel(pixels),P=i=>at(points[i])
   const [ax,ay]=P(61),[bx,by]=P(291)
   const span=Math.hypot(bx-ax,by-ay)
   if(!(span>4))return null
   const ex=[(bx-ax)/span,(by-ay)/span],ey=[-ex[1],ex[0]]
   const mx=(ax+bx)/2,my=(ay+by)/2
-  // Distance along ey (down the face) of a point from the corner line.
   const down=([x,y])=>(x-mx)*ey[0]+(y-my)*ey[1]
   const top=down(P(0)),bottom=down(P(17))
   if(!(bottom-top>1))return null
-  // Each lip's own colour: an upper lip is often darker than the lower, so
-  // one reference would score the upper lip as cavity and a lower-lip
-  // highlight as teeth. Rows above the inner upper lip (13) use the upper
-  // lip's, rows below the inner lower lip (14) the lower's, rows between
-  // the mean of both.
-  const ref=pairs=>{
-    const c=pairs.filter(([a,b])=>points[a]&&points[b]).map(([a,b])=>{
-      const [x1,y1]=P(a),[x2,y2]=P(b)
-      return read((x1+x2)/2,(y1+y2)/2)
-    })
-    return [median(c.map(v=>v[0])),median(c.map(v=>Math.hypot(v[1],v[2])))]
-  }
-  const up=ref(UPPER_PAIRS),lo=ref(LOWER_PAIRS),mid=[(up[0]+lo[0])/2,(up[1]+lo[1])/2]
-  const t13=(down(P(13))-top)/(bottom-top),t14=(down(P(14))-top)/(bottom-top)
-  const {cols,rows,u,t0,t1}=GRID
-  const poly=OUTER.map(P)
-  const teeth=[],cavity=[]
-  for(let r=0;r<rows;r++){
-    const t=t0+(t1-t0)*(r+.5)/rows,d=top+t*(bottom-top)
-    const [refL,refC]=t<Math.min(t13,t14)?up:t>Math.max(t13,t14)?lo:mid
-    let st=0,sc=0,n=0
-    for(let c=0;c<cols;c++){
-      const s=-u+2*u*(c+.5)/cols
-      const x=mx+s*span*ex[0]+d*ey[0],y=my+s*span*ex[1]+d*ey[1]
-      // Shrink the contour toward the corner line by EDGE.
-      const k=d/(1-EDGE)-d
-      if(!inside(poly,x+k*ey[0],y+k*ey[1]))continue
-      n++
-      const [L,A,B]=read(x,y),C=Math.hypot(A,B)
-      const light=Math.max(0,Math.min(1,(L-refL)/LIGHT_SPAN))
-      const pale=Math.max(0,Math.min(1,(1-C/Math.max(refC,1))/(1-CHROMA_KEEP)))
-      st+=light*pale
-      sc+=Math.max(0,Math.min(1,(refL-L)/DARK_SPAN))
+  const crop=faceCrop(pixels,points,size),classes=parse(crop.rgba,size)
+  const inner=INNER.map(P).map(crop.toCrop),outer=OUTER.map(P).map(crop.toCrop)
+  // Anchors over the crop pixels within the outer contour's bounding box.
+  const xs=outer.map(p=>p[0]),ys=outer.map(p=>p[1])
+  const teethL=[],lipL=[]
+  for(let j=Math.max(0,Math.floor(Math.min(...ys)));j<=Math.min(size-1,Math.ceil(Math.max(...ys)));j++)
+    for(let i=Math.max(0,Math.floor(Math.min(...xs)));i<=Math.min(size-1,Math.ceil(Math.max(...xs)));i++){
+      const k=j*size+i
+      if(inside(inner,i,j)){if(classes[k]===TEETH)teethL.push(luma(crop.rgba,k))}
+      else if(inside(outer,i,j)&&classes[k]!==TEETH)lipL.push(luma(crop.rgba,k))
     }
-    teeth.push(n?+(st/n).toFixed(3):0);cavity.push(n?+(sc/n).toFixed(3):0)
+  const lipsAt=median(lipL),teethAt=teethL.length>=ANCHOR?median(teethL):null
+  const classify=(i,j)=>{
+    const k=j*size+i,cls=classes[k]
+    if(inside(inner,i,j)){
+      if(cls===TEETH)return TEETH
+      const L=luma(crop.rgba,k)
+      if(teethAt!=null?L>=(teethAt+lipsAt)/2:L>=lipsAt+light)return TEETH
+      return L<=lipsAt-dark?0:LIPS
+    }
+    if(cls===TEETH||cls===LIPS)return cls
+    return inside(outer,i,j)?LIPS:1
   }
-  return {teeth,cavity,lips:[up.map(v=>+v.toFixed(1)),lo.map(v=>+v.toFixed(1))],...summary(teeth,cavity)}
+  const {cols,rows,u,t0,t1,sub}=GRID
+  const teeth=[],lips=[],cavity=[]
+  for(let r=0;r<rows;r++){
+    let nt=0,nl=0,nc=0,n=0
+    for(let a=0;a<sub;a++){
+      const t=t0+(t1-t0)*(r+(a+.5)/sub)/rows,d=top+t*(bottom-top)
+      for(let c=0;c<cols*sub;c++){
+        const s=-u+2*u*(c+.5)/(cols*sub)
+        const [i,j]=crop.toCrop([mx+s*span*ex[0]+d*ey[0],my+s*span*ex[1]+d*ey[1]]).map(Math.round)
+        if(i<0||j<0||i>=size||j>=size)continue
+        n++
+        const k=classify(i,j)
+        if(k===TEETH)nt++
+        else if(k===LIPS)nl++
+        else if(k===0)nc++
+      }
+    }
+    teeth.push(n?+(nt/n).toFixed(3):0);lips.push(n?+(nl/n).toFixed(3):0);cavity.push(n?+(nc/n).toFixed(3):0)
+  }
+  return {teeth,lips,cavity,anchors:{lips:+lipsAt.toFixed(1),teeth:teethAt==null?null:+teethAt.toFixed(1)},...summary(teeth,lips,cavity)}
 }
 
-// Scalar readouts of a profile: teeth in the upper and lower halves of the
-// lip height, cavity area, and the opening (rows with teeth or cavity).
-export function summary(teeth,cavity){
-  const n=teeth.length,h=n>>1,sum=a=>a.reduce((s,v)=>s+v,0)
-  return {upperTeeth:+(sum(teeth.slice(0,h))/h).toFixed(3),lowerTeeth:+(sum(teeth.slice(h))/(n-h)).toFixed(3),
-    cavityArea:+(sum(cavity)/n).toFixed(3),opening:+(teeth.reduce((s,v,i)=>s+Math.min(1,v+cavity[i]),0)/n).toFixed(3)}
+// Scalar readouts: teeth above and below the middle of the lip height, lower
+// lip left showing below the teeth, cavity, all as shares of rows.
+export function summary(teeth,lips,cavity){
+  const n=teeth.length,h=n>>1,mean=a=>+(a.reduce((s,v)=>s+v,0)/a.length).toFixed(3)
+  return {upperTeeth:mean(teeth.slice(0,h)),lowerTeeth:mean(teeth.slice(h)),lowerLip:mean(lips.slice(h)),cavityArea:mean(cavity)}
 }
 
 // Distance between two appearances: mean absolute row difference of the
-// teeth profile plus CAVITY_WEIGHT times that of the cavity profile.
-export const CAVITY_WEIGHT=0
-export function mouthDistance(a,b,cavityWeight=CAVITY_WEIGHT){
+// teeth profile, plus LIP_WEIGHT times that of the lips and CAVITY_WEIGHT
+// times that of the cavity.
+export const LIP_WEIGHT=1,CAVITY_WEIGHT=1
+export function mouthDistance(a,b,{lip=LIP_WEIGHT,cavity=CAVITY_WEIGHT}={}){
   if(!a||!b)return null
   let s=0
-  for(let i=0;i<a.teeth.length;i++)s+=Math.abs(a.teeth[i]-b.teeth[i])+cavityWeight*Math.abs(a.cavity[i]-b.cavity[i])
+  for(let i=0;i<a.teeth.length;i++)s+=Math.abs(a.teeth[i]-b.teeth[i])+lip*Math.abs(a.lips[i]-b.lips[i])+cavity*Math.abs(a.cavity[i]-b.cavity[i])
   return +(s/a.teeth.length).toFixed(4)
 }
 
@@ -184,8 +196,8 @@ export function refinements(c){
 // GEOMETRY_WEIGHT 2, KEEP_MARGIN 0.
 export const GEOMETRY_WEIGHT=2,KEEP_MARGIN=0
 export function stateScore(target,read,base,weights={}){
-  const {cavity=CAVITY_WEIGHT,geometry=GEOMETRY_WEIGHT}=weights
-  const d=mouthDistance(target,read.appearance,cavity)
+  const {geometry=GEOMETRY_WEIGHT}=weights
+  const d=mouthDistance(target,read.appearance,weights)
   if(d==null||!read.geometry||!base.geometry)return null
   const g=Math.abs(read.geometry.curve-base.geometry.curve)+Math.abs(read.geometry.eye-base.geometry.eye)/base.geometry.eye
   return +(d+geometry*g).toFixed(4)

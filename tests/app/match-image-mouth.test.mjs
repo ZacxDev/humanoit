@@ -74,15 +74,20 @@ function withPhoto(){
   const f=smiling(),points=f.points.map(p=>({...p}))
   const outer=[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146]
   outer.forEach((k,i)=>{const x=i<=10?-.1+.02*i:.1-.02*(i-10),h=1-(x/.1)**2;points[k]={x,y:-.1+(i<=10?.04:-.05)*h,confidence:1}})
-  for(const [k,y] of [[13,-.09],[82,-.09],[312,-.09],[81,-.09],[311,-.09],[14,-.11],[87,-.11],[317,-.11],[178,-.11],[402,-.11]])points[k]={x:points[k].x*0,y,confidence:1}
+  const inner=[78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95]
+  inner.forEach((k,i)=>{const x=i<=10?-.09+.018*i:.09-.018*(i-10),h=1-(x/.09)**2;points[k]={x,y:-.1+(i<=10?.01:-.01)*h,confidence:1}})
   return {...f,points,photo:photoPixels}
 }
 const bite={name:'bite',expression:{smile:.9,upperLip:.5},raw:{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1},before:.3,after:.1,tried:[]}
+// Stand-in face parser: every pixel lips. The step must hand this same
+// function to the probe and the re-check, so photo and renders read alike.
+const parser=(rgba,size)=>new Uint8Array(size*size).fill(6)
 function stateDeps({pick=bite,recheck={keep:true,chosen:.1,baseline:.3}}={}){
   const {deps:d,order}=deps(async(c,state,target)=>({state,result:{value:16,start:4,before:.7,after:.75,target}}),{pose:null,face:withPhoto()})
   const seen=[]
-  d.mouthState=async(c,state,target,cam)=>{order.push('mouthState');seen.push({lip:state.look.lipCorners,target,cam});return pick}
-  d.mouthRecheck=async(c,state,target,cam,chosen,baseline)=>{order.push('recheck');seen.push({width:state.head.values.mouthWidth,chosen:chosen.name,baseline});return recheck}
+  d.mouthParser=async()=>parser
+  d.mouthState=async(c,state,target,cam,progress,parse)=>{order.push('mouthState');seen.push({lip:state.look.lipCorners,target,cam,parse});return pick}
+  d.mouthRecheck=async(c,state,target,cam,chosen,baseline,progress,parse)=>{order.push('recheck');seen.push({width:state.head.values.mouthWidth,chosen:chosen.name,baseline,parse});return recheck}
   return {d,order,seen}
 }
 
@@ -94,10 +99,12 @@ test('mouth state runs after the appearance step and before the width step, and 
   assert.deepEqual(order,['face','appearance','mouthState','mouth','recheck'])
   assert.equal(seen[0].lip,.7)
   assert.deepEqual(seen[0].cam,camera)
-  assert.ok(seen[0].target?.teeth?.length===12,'target is the photo pixels\' mouth appearance')
+  // The photo's parse: all lips here, so no teeth and no cavity in any row.
+  assert.deepEqual(seen[0].target.teeth,Array(12).fill(0))
+  assert.equal(seen[0].parse,parser)
   // The re-check runs on the new width, against the expression the blendshapes
   // gave (the expression step replaced the editor's and cleared raw overrides).
-  assert.deepEqual(seen[1],{width:16,chosen:'bite',baseline:{expression:{smile:.9},raw:{}}})
+  assert.deepEqual(seen[1],{width:16,chosen:'bite',baseline:{expression:{smile:.9},raw:{}},parse:parser})
   assert.deepEqual(ctx.s.head.expression,{smile:.9,upperLip:.5})
   assert.deepEqual(ctx.s.head.rawExpression,{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1})
   assert.equal(log.edits,1)
@@ -115,11 +122,12 @@ test('mouth state: the detected expression comes back when the re-check at the n
 })
 
 test('mouth state: kept as detected, or not probed without a photo or a registration',async()=>{
-  for(const variant of ['baseline','nophoto','noplacement']){
+  for(const variant of ['baseline','nophoto','noplacement','noparser']){
     const {ctx,log}=editor()
     ctx.s.head.expression={frown:.3};ctx.s.head.rawExpression={jawFwd:.2}
     const {d,order}=stateDeps({pick:{kept:'baseline',before:.2,tried:[]}})
     if(variant==='nophoto')d.detect=async()=>({pose:null,face:smiling()})
+    if(variant==='noparser')d.mouthParser=async()=>null
     if(variant==='noplacement'){const compute=d.compute;d.compute=async(...a)=>{const r=await compute(...a);return {...r,outcome:{...r.outcome,placements:[]}}}}
     await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
     assert.deepEqual(ctx.s.head.expression,{smile:.9},variant)

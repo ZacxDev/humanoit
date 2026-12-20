@@ -6,77 +6,111 @@ import assert from 'node:assert/strict'
 import {mouthAppearance,mouthCandidates,chooseMouthState,mouthGeometry,stateScore,refinements} from '../../src/app/match-image/mouth-state.js'
 
 // A synthetic 200x200 mouth: corners (50,100) and (150,100), outer lip from
-// y 80 (point 0) to y 124 (point 17). Bands of colour by pixel row.
+// y 80 (point 0) to y 124 (point 17). Bands of colour by pixel row; a stand-in
+// parser returns the class of the nearest of four colours, so these tests
+// cover the sampling and profiles, not the network (mouth-parser tests).
 const W=200,H=200
 const OUTER=[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146]
-function scene(bands,{top=80,bottom=124,inner=[86,106]}={}){
+const INNER=[78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95]
+const SKIN=[222,172,150],LIP=[176,82,92],TEETH=[244,242,236],DARK=[38,18,22]
+const parse=(rgba,size)=>{
+  const out=new Uint8Array(size*size),ref=[[SKIN,1],[LIP,6],[TEETH,7],[DARK,0]]
+  for(let i=0;i<size*size;i++){
+    let best=0,bd=Infinity
+    for(const [c,k] of ref){const d=(rgba[4*i]-c[0])**2+(rgba[4*i+1]-c[1])**2+(rgba[4*i+2]-c[2])**2;if(d<bd){bd=d;best=k}}
+    out[i]=best
+  }
+  return out
+}
+function scene(bands,{top=80,bottom=124,inner=[100,100]}={}){
   const data=new Uint8ClampedArray(W*H*4)
-  const skin=[222,172,150],lip=[176,82,92]
   const inLips=(x,y)=>{const t=(x-100)/50;if(Math.abs(t)>=1)return false;const h=1-t*t;return y>=100-(100-top)*h&&y<=100+(bottom-100)*h}
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-    let c=inLips(x,y)?lip:skin
+    let c=inLips(x,y)?LIP:SKIN
     for(const [y0,y1,col] of bands)if(inLips(x,y)&&y>=y0&&y<y1)c=col
     data.set([...c,255],4*(y*W+x))
   }
   // Detector points (image heights about the centre, y up).
   const pt=(x,y)=>({x:(x-W/2)/H,y:.5-y/H,confidence:1})
   const points=[]
+  const edge=(x,h,half=50)=>{const t=(x-100)/half;return 100+h*(1-t*t)}
   // Outer contour: 61 .. 291 along the upper lip edge, back along the lower.
-  const edge=(x,h)=>{const t=(x-100)/50;return 100+h*(1-t*t)}
   OUTER.forEach((k,i)=>{const x=i<=10?50+10*i:150-10*(i-10);points[k]=pt(x,i<=10?edge(x,top-100):edge(x,bottom-100))})
+  // Inner contour: corners at x 55 and 145, from y inner[0] down to inner[1].
+  INNER.forEach((k,i)=>{const x=i<=10?55+9*i:145-9*(i-10);points[k]=pt(x,i<=10?edge(x,inner[0]-100,45):edge(x,inner[1]-100,45))})
   points[0]=pt(100,top);points[17]=pt(100,bottom);points[61]=pt(50,100);points[291]=pt(150,100)
-  // Inner lip contour (13 upper, 14 lower) and its neighbours.
-  for(const [k,x] of [[13,100],[82,90],[312,110],[81,80],[311,120]])points[k]=pt(x,inner[0])
-  for(const [k,x] of [[14,100],[87,90],[317,110],[178,80],[402,120]])points[k]=pt(x,inner[1])
+  // The crop is square around the landmarks: give it a face-sized frame.
+  points[10]=pt(100,20);points[152]=pt(100,180);points[234]=pt(20,100);points[454]=pt(180,100)
   return {pixels:{data,width:W,height:H},points}
 }
-const TEETH=[244,242,236],DARK=[38,18,22]
 const rows=a=>a.map(v=>v>=.5?1:0)
+const read=s=>mouthAppearance(s.pixels,s.points,parse,128)
+// Rows are 4.4 px tall from y 75.6 (t -0.1 .. 1.1 of the 80..124 lip height):
+// row r spans 75.6+4.4r .. 80+4.4r.
 
-test('appearance: a closed mouth shows no teeth and no cavity rows',()=>{
-  const {pixels,points}=scene([])
-  const a=mouthAppearance(pixels,points)
+test('appearance: a closed mouth is all lips, with no teeth or cavity',()=>{
+  const a=read(scene([]))
   assert.deepEqual(rows(a.teeth),[0,0,0,0,0,0,0,0,0,0,0,0])
   assert.deepEqual(rows(a.cavity),[0,0,0,0,0,0,0,0,0,0,0,0])
-  // The contour is a polygon through 20 points: skin between it and the
-  // curved lip edge must not be sampled (it is lighter and paler than the lips).
-  assert.equal(Math.max(...a.teeth),0)
+  // Rows 1..10 (y 80..124) are inside the outer lip contour, which counts as
+  // lips where the parser marks neither lips nor teeth.
+  assert.deepEqual(rows(a.lips),[0,1,1,1,1,1,1,1,1,1,1,0])
 })
 
-test('appearance: each lip is read against its own colour, and a saturated highlight is not teeth',()=>{
-  // A darker upper lip (L ~10 below the lower) over a closed seam at y 100.
-  const dark=scene([[80,100,[140,58,70]],[100,124,[196,100,110]]],{inner:[100,100]})
-  assert.deepEqual(rows(mouthAppearance(dark.pixels,dark.points).cavity),[0,0,0,0,0,0,0,0,0,0,0,0])
-  // A light but saturated band on the lower lip (gloss over red lips), 20 L
-  // above the lip and as chromatic (C 39 vs 41): at most a trace of teeth.
-  const gloss=scene([[102,108,[236,140,150]]],{inner:[100,100]})
-  assert.ok(Math.max(...mouthAppearance(gloss.pixels,gloss.points).teeth)<.15)
+test('appearance: one row of upper teeth over a full lower lip, a bite, and two rows differ',()=>{
+  // Upper row only: teeth y 86..100, lower lip from 100 down to 124.
+  const upper=read(scene([[86,100,TEETH]],{inner:[86,100]}))
+  // Bite: the same teeth reach y 108 over a lower lip tucked under them.
+  const bite=read(scene([[86,108,TEETH]],{inner:[86,100]}))
+  // Two rows: teeth y 86..112, lower lip 112..124.
+  const two=read(scene([[86,100,TEETH],[100,112,TEETH]],{inner:[86,112]}))
+  assert.deepEqual(rows(upper.teeth),[0,0,1,1,1,1,0,0,0,0,0,0])
+  // Each row has 3 sub-rows: a band ending at 108 fills 1 of row 7's
+  // (107.1, 108.5, 110.0), one ending at 112 fills 1 of row 8's.
+  assert.deepEqual(rows(bite.teeth),[0,0,1,1,1,1,1,0,0,0,0,0])
+  assert.deepEqual(rows(two.teeth),[0,0,1,1,1,1,1,1,0,0,0,0])
+  // Lower lip left below the teeth: from row 6 for the upper row, row 7 for
+  // the bite.
+  assert.deepEqual(rows(upper.lips).slice(6),[1,1,1,1,1,0])
+  assert.deepEqual(rows(bite.lips).slice(6),[0,1,1,1,1,0])
+  assert.ok(upper.lowerLip>bite.lowerLip&&bite.lowerLip>two.lowerLip,`${upper.lowerLip} ${bite.lowerLip} ${two.lowerLip}`)
 })
 
-test('appearance: one row of upper teeth differs from two rows by where the teeth are',()=>{
-  // Upper row: teeth from the inner upper lip (86) down to 100; lower lip below.
-  const one=scene([[86,100,TEETH]],{inner:[86,100]})
-  const two=scene([[86,100,TEETH],[100,112,TEETH]],{inner:[86,112]})
-  const a=mouthAppearance(one.pixels,one.points),b=mouthAppearance(two.pixels,two.points)
-  // Rows are 44/12 px tall from y 80, sampled at their centres 81.8, 85.5,
-  // 89.2, 92.8, 96.5, 100.2, 103.8, 107.5, 111.2, ...
-  assert.deepEqual(rows(a.teeth),[0,0,1,1,1,0,0,0,0,0,0,0])
-  assert.deepEqual(rows(b.teeth),[0,0,1,1,1,1,1,1,1,0,0,0])
-  assert.ok(b.lowerTeeth>a.lowerTeeth+.2,`${b.lowerTeeth} vs ${a.lowerTeeth}`)
+test('appearance: dark inner mouth counts as cavity only inside the inner-lip contour',()=>{
+  const open=read(scene([[86,95,TEETH],[95,104,DARK],[104,112,TEETH]],{inner:[86,112]}))
+  assert.deepEqual(rows(open.cavity),[0,0,0,0,1,1,1,0,0,0,0,0])
+  assert.deepEqual(rows(open.teeth),[0,0,1,1,0,0,0,1,0,0,0,0])
+  // The same dark band with the inner contour closed (a seam at 100): not cavity.
+  const seam=read(scene([[95,104,DARK]],{inner:[100,100]}))
+  assert.equal(Math.max(...seam.cavity),0)
 })
 
-test('appearance: a dark cavity between the rows scores as cavity, not teeth',()=>{
-  const {pixels,points}=scene([[86,95,TEETH],[95,104,DARK],[104,112,TEETH]],{inner:[86,112]})
-  const a=mouthAppearance(pixels,points)
-  assert.deepEqual(rows(a.cavity),[0,0,0,0,1,1,1,0,0,0,0,0])
-  assert.deepEqual(rows(a.teeth),[0,0,1,1,0,0,0,1,1,0,0,0])
+test('appearance: inside the inner contour, brightness against the parser anchors decides what it missed',()=>{
+  // Dim teeth (luma ~180) the parser calls lips: brighter than the lips by far
+  // more than LIGHT, with no teeth anchor: teeth.
+  const DIM=[196,184,150]
+  const dimParse=(rgba,size)=>parse(rgba,size).map(k=>k===7?6:k)
+  const dim=scene([[86,100,DIM]],{inner:[86,100]})
+  const a=mouthAppearance(dim.pixels,dim.points,(r,n)=>dimParse(r,n),128)
+  // Row 2 (y 84.4..88.8) is mostly outside the inner contour, which curves
+  // down toward the corners: there the missed teeth stay lips.
+  assert.deepEqual(rows(a.teeth),[0,0,0,1,1,1,0,0,0,0,0,0])
+  // Dark lips the parser misses altogether (all background), apart at the
+  // inner contour with nothing but more lip inside: lips, not cavity.
+  const darkLip=[70,48,46]
+  const missed=(rgba,size)=>new Uint8Array(size*size)
+  const d=scene([[80,124,darkLip]],{inner:[96,104]})
+  const b=mouthAppearance(d.pixels,d.points,missed,128)
+  assert.equal(Math.max(...b.cavity),0)
+  assert.equal(Math.max(...b.teeth),0)
 })
 
-test('appearance: no pixels or missing lip points read as nothing',()=>{
+test('appearance: no pixels, no parser or missing lip points read as nothing',()=>{
   const {pixels,points}=scene([])
-  assert.equal(mouthAppearance(null,points),null)
+  assert.equal(mouthAppearance(null,points,parse),null)
+  assert.equal(mouthAppearance(pixels,points,null),null)
   const missing=[...points];delete missing[17]
-  assert.equal(mouthAppearance(pixels,missing),null)
+  assert.equal(mouthAppearance(pixels,missing,parse),null)
 })
 
 test('candidates: the states change only the lip-parting channels and keep the smile',()=>{
@@ -94,7 +128,7 @@ test('candidates: the states change only the lip-parting channels and keep the s
 })
 
 // A profile with teeth in `teeth` rows and cavity in `cavity` rows.
-const prof=(teeth=[],cavity=[])=>({teeth:Array.from({length:12},(_,i)=>teeth.includes(i)?1:0),cavity:Array.from({length:12},(_,i)=>cavity.includes(i)?1:0)})
+const prof=(teeth=[],cavity=[])=>({teeth:Array.from({length:12},(_,i)=>teeth.includes(i)?1:0),lips:Array(12).fill(0),cavity:Array.from({length:12},(_,i)=>cavity.includes(i)?1:0)})
 const geometry={curve:.05,eye:.3,span:.7}
 
 test('chooser: a bite photo picks the bite render, then refines its amount',async()=>{

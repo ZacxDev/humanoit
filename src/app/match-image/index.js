@@ -71,6 +71,8 @@ export const defaults={
   appearance:async(...args)=>(await import('../appearance/solve.js')).computeAppearance(...args),
   mouth:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthWidth(...args),
   mouthState:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthState(...args),
+  // Optional: without the face-parser package the mouth state is not read.
+  mouthParser:async()=>(await import('../auto-align/detect.js')).loadMouthParser().catch(()=>null),
   mouthRecheck:async(...args)=>(await import('../auto-align/fit-iris.js')).recheckMouthState(...args),
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),
@@ -283,14 +285,16 @@ export async function matchImage(ctx,file,deps=defaults){
             // The mouth as the photo's pixels show it (mouth-state.js): the
             // blendshapes read a lip bite as an open mouth. After the
             // appearance step, so lips and teeth render in the matched look.
-            const target=found.face.photo?.data?mouthAppearance(found.face.photo,found.face.points):null
-            if(!deps.mouthState||!facePlacement||!target)continue
-            const pick=await deps.mouthState(ctx,state,target,facePlacement.camera,watch.progress)
+            if(!deps.mouthState||!deps.mouthParser||!facePlacement||!found.face.photo?.data)continue
+            const parse=await deps.mouthParser()
+            const target=parse?mouthAppearance(found.face.photo,found.face.points,parse):null
+            if(!target)continue
+            const pick=await deps.mouthState(ctx,state,target,facePlacement.camera,watch.progress,parse)
             if(stopped())return {cancelled:true}
             if(pick?.name){
               const baseline={expression:{...state.head.expression??{}},raw:{...state.head.rawExpression??{}}}
               done(step,{name:pick.name,expression:pick.expression,raw:pick.raw,baseline,before:pick.before,after:pick.after,tried:pick.tried,target})
-              mouthPick={target,step,applied:steps.at(-1).applied}
+              mouthPick={target,parse,step,applied:steps.at(-1).applied}
             }else if(pick)steps.push({step,skipped:'as detected',info:{...pick,target}})
             continue
           }
@@ -307,7 +311,7 @@ export async function matchImage(ctx,file,deps=defaults){
               // new width; otherwise the detected expression goes back.
               if(mouthPick&&deps.mouthRecheck){
                 const {applied}=mouthPick
-                const check=await deps.mouthRecheck(ctx,state,mouthPick.target,facePlacement.camera,applied,applied.baseline,watch.progress)
+                const check=await deps.mouthRecheck(ctx,state,mouthPick.target,facePlacement.camera,applied,applied.baseline,watch.progress,mouthPick.parse)
                 if(stopped())return {cancelled:true}
                 applied.recheck=check
                 if(!check.keep)done(mouthPick.step,{...applied.baseline,name:'baseline',reverted:true,recheck:check})

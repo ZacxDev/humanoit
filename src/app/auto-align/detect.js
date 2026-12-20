@@ -172,3 +172,17 @@ export async function detectHands(image){
       points:points.map(({x,y,z})=>({x:(x-.5)*ratio,y:.5-y,z}))}
   })
 }
+
+// Face parser for the photo match's mouth state (package 'mouthParser',
+// match-image/mouth-parser.js). Returns parse(rgba, size) -> classes.
+let mouthParser
+export async function loadMouthParser(){
+  mouthParser??=Promise.all([modelBytes('mouthParser'),import('../match-image/mouth-parser.js')]).then(([bytes,m])=>{
+    const model=m.readMouthParser(bytes)
+    return (rgba,size)=>{
+      if(size!==model.size)throw Error('Mouth parser input must be '+model.size+' px.')
+      return m.argmax(m.parseFace(model,rgba))
+    }
+  }).catch(e=>{mouthParser=null;throw e})
+  return mouthParser
+}

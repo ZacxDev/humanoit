@@ -17,6 +17,8 @@ export const groups={
     use:'Legacy body rig and studio shading. Repack the v1.2.2 rig locally.'},
   anatomy:{title:'Facial anatomy',publisher:'BodyParts3D',license:'CC BY 4.0',terms:'./licenses/BodyParts3D.txt',
     use:'Skull geometry for tissue simulation. Run the atlas converter locally.'},
+  mouthParser:{title:'Mouth parts',publisher:'EasyPortrait authors',license:'EasyPortrait licence',terms:'./licenses/EasyPortrait.txt',
+    use:'Lips and teeth in a dropped photo, for the photo match\'s mouth state. Run the converter locally.'},
   lips:{title:'Lip relief',publisher:'Lee Perry-Smith',license:'CC BY 3.0',terms:'./licenses/LipScan.txt',
     use:'Filtered displacement from the Infinite scan. Run the lip converter locally.'},
   textiles:{title:'After Hours textile detail',publisher:'Humanoit · private authoring',revision:'after-hours-textiles-v1',
@@ -71,7 +73,11 @@ export const conversions={
   lips:{...groups.lips,bytes:43603192,key:'Addons/portrait/lip-scan/height.r8',path:'height.r8',
     url:'https://casual-effects.com/g3d/data10/research/model/lpshead/lpshead.zip',
     sha256:'cc683bb006de4c1770ffbf0ec6da64c02df0173398001013b3782814b6d619ca',
-    use:'Extract lip surface detail locally from the Infinite scan. Reopen the project to apply it.'}
+    use:'Extract lip surface detail locally from the Infinite scan. Reopen the project to apply it.'},
+  mouthParser:{...groups.mouthParser,bytes:12927841,key:'Addons/match/mouth-parser.bin',path:'mouth-parser.bin',
+    url:'https://rndml-team-cv.obs.ru-moscow-1.hc.sbercloud.ru/datasets/easyportrait/experiments/models/fast_scnn-fp.pth',
+    sha256:'3aaf831544249b208fc7de31b8d6fd317c220cd5496e64902bfcb3b57ac4c98e',
+    use:'Download the EasyPortrait face parser and convert it locally (BatchNorm folded, same outputs).'}
 }
 for(const [id,item] of Object.entries(conversions))Object.freeze(Object.assign(item,{
   revision:id+'-v1-'+files[item.key].sha256
