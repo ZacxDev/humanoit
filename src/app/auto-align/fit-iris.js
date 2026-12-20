@@ -5,6 +5,7 @@ import {detect} from './detect.js'
 import {irisFractions,refineIris} from './iris-height.js'
 import {eyeOpening,mouthSpan,chooseSmileScale} from './eye-open.js'
 import {chooseMouthWidth} from '../match-image/mouth.js'
+import {chooseMouthState,mouthAppearance,mouthGeometry,stateScore} from '../match-image/mouth-state.js'
 
 // Render the model from the reference camera and run the photo's face
 // detector on it: the same detector on both images includes corneal
@@ -95,5 +96,38 @@ export async function fitMouthWidth(ctx,state,target,camera,progress){
       return r?.error?null:mouthSpan(r.points)
     })
     if(result)return {state:at(result.value),result}
+  }finally{probe.dispose()}
+}
+
+// Photo match: the mouth state (closed, upper teeth, bite, open) whose render
+// looks like the photo's mouth to the same detector (see
+// match-image/mouth-state.js). target: the photo's mouthAppearance. Returns
+// the chooser's result (kept: 'baseline' or a state) or nothing.
+const posed=(state,c)=>({...state,head:{...state.head,expression:{...c.expression},rawExpression:{...c.raw}}})
+async function readMouth(ctx,probe,state,c){
+  const r=await probe.read(ctx.fitIdentity(false,posed(state,c)))
+  return r?.error?null:{appearance:mouthAppearance(r.photo,r.points),geometry:mouthGeometry(r.points)}
+}
+export async function fitMouthState(ctx,state,target,camera,progress){
+  if(!target||!state.head||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
+  const probe=frontProbe(ctx,state,camera)
+  try{
+    return await chooseMouthState(target,state.head.expression??{},async c=>{
+      await progress('Matching the mouth',true)
+      return readMouth(ctx,probe,state,c)
+    })
+  }finally{probe.dispose()}
+}
+
+// After the mouth width changed: score the chosen state and the baseline
+// again on the new width. Returns {keep, chosen, baseline} scores.
+export async function recheckMouthState(ctx,state,target,camera,chosen,baseline,progress){
+  const probe=frontProbe(ctx,state,camera)
+  try{
+    await progress('Checking the mouth',true)
+    const base=await readMouth(ctx,probe,state,baseline),pick=await readMouth(ctx,probe,state,chosen)
+    if(!base?.appearance||!base.geometry||!pick?.appearance)return {keep:false,chosen:null,baseline:null}
+    const a=stateScore(target,pick,base),b=stateScore(target,base,base)
+    return {keep:a!=null&&a<b,chosen:a,baseline:b}
   }finally{probe.dispose()}
 }
