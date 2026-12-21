@@ -1,4 +1,4 @@
-# Handoff: humanoit-image-drop-match — 2026-12-19
+# Handoff: humanoit-image-drop-match — 2026-12-20
 
 ## Run this first — the index, one command
 ```bash
@@ -12,7 +12,17 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 
 ## State now
 - Remotes: `fork` = git@github.com:ZacxDev/humanoit.git (ALL pushes/PRs, `gh pr create -R ZacxDev/humanoit --base main`); `origin` = azakhary upstream (NEVER). `handoff_doc.py --push` pushes to `origin` → it is refused (no access); push the commit to `fork` by hand.
-- **fork/main @ 48a4cdf.** Earlier merges: #1 feature (+#2 hands, #3 hair styles, #4 skin/freckles), #5 to main, #6 hair colour/smile-scale/eye opening/mouth width, #8 eval harness + manifest + audit (`claudedocs/match-image-generalisation-audit.md`), #9 hair colour from hair mask + freckle detector rework, #10 region classes + stale frontProbe fix + mouth width fitted on a render, then #11/#13/#14/#17. **Skin PRs merged since:**
+- **fork/main @ 325681c (2026-12-20).** Merged 2026-12-20:
+  - #27 98a5e29: new skin control `skinEyeRed` (under-eye redness, −100..100, default 0) plus a fit term (`EYE_RED_PER_A=11`). Judged under-eye a* +4.53 → −0.02; skin dE median 3.19 → 2.78. It missed its rim bars (shipped by operator choice).
+  - #28 325681c: new skin control `skinLidRed` (lower-lid rim band) plus a fit term (`LID_RED_PER_A=13`, `LID_RIM_OFFSET=1.14`). The rim zone is `rimZone` in `transfer.js`. `LOWER_MARGIN` in `portrait/periocular.js` is the one coefficient set for the JS and the generated GLSL lid curve, with a tie test. Judged rim a* +3.72 → +0.36; rows with a render rim redder than the photo 22 → 13. Gate 33/33.
+- **Upstream Humanoit 1.2 (azakhary, b995bd4)** is an LLM wizard with skills, plus Gemini image generation and Tripo3D. Codex review: `/tmp/hd-codex/cmp/answer.md`. Operator decisions:
+  - "keep fork, merge upstream soon";
+  - "use upstream's portrait hair". Upstream retired the Unreal haircuts Short Casual and Bob Straight (e80dd95). Don't restore them.
+  - "quality first, show progress" for drop time.
+  - Branch `chore/merge-upstream-1.2` (worktree `humanoit-upstream`; real merge aa624d9).
+  - Round 1 failed: gate 18/33, skin dE 2.60 → 4.85. The fallback hairstyle's fringe darkened the measured skin. Mouth width also got worse (1.00 → 2.35) after upstream's lip and teeth rendering changes.
+  - Round 2 (mouth-width fix + portrait hair) is in flight. Criteria and results: `/tmp/hd-merge/criteria.md`.
+- **Earlier state, fork/main @ 48a4cdf.** Earlier merges: #1 feature (+#2 hands, #3 hair styles, #4 skin/freckles), #5 to main, #6 hair colour/smile-scale/eye opening/mouth width, #8 eval harness + manifest + audit (`claudedocs/match-image-generalisation-audit.md`), #9 hair colour from hair mask + freckle detector rework, #10 region classes + stale frontProbe fix + mouth width fitted on a render, then #11/#13/#14/#17. **Skin PRs merged since:**
   - #18 efc1feb, #19 ee1a90f.
   - #20 042a409: one cielab converter, `seedSkin`/`fitOutcome`, `STEP_LIMIT` 48, no reach floor.
   - #21 6834546: when a lip channel pins at 0, the lip coat goes to full coverage (tried once per fit). The lip latch is deleted.
@@ -37,6 +47,27 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
   - hue floor: teenboy
   - lit-set chroma: watkins, sotomayor
   - side light: jemison
+- **Nose, resumed 2026-12-20 as a closed-loop fitter (operator: "this isn't impossible").** Gate 3 was demoted to a diagnostic, with recovered-slider error as the bar. Each round below wrote its criteria before running, on new seeds. Synthetic single-photo median error per slider, in slider units, from a start of 40 (noseWidth / noseLength / tipAngle / wingFlare):
+
+  | Round | Median error | Note |
+  |---|---|---|
+  | Product today | ~40 / 30 / 40 / 40 | |
+  | P3 | 10 / 14.5 / 14 / 15 | beats the product 2.5–4× |
+  | P3b (fitted camera) | 11 / 15 / 15 / 18 | |
+  | P3c (lighting estimated from skin outside the nose) | 9.5 / 11.5 / 15 / 15 | |
+  | Oracle (true lighting/degradation) | 5–6 / 7.5–8 / 7.5–8 / 9.5–10 | |
+
+  - All rounds fail bar A (median ≤ 10).
+  - The residual is a lighting and degradation mismatch between target and candidate. P3b and P3c traded bias for spread.
+  - P3d (in flight) trains a lighting-invariant reading on the cluster with a lighting-pair consistency loss.
+  - **Operator decision:** if wingFlare alone fails, drop it from the photo fit and keep the slider manual.
+  - Code: `feat/nose-synth`. Outputs: `/tmp/hd-nose-synth/p3/`; archive: `~/workspace/nose-train/archive/p3/`.
+- **Mouth (2026-12-20), PARKED until the upstream merge lands** (upstream changed the lip and teeth rendering).
+  - **Rig:** both a closed smile and a bite are reachable. The bite needs raw channels `upperLip .5` + lower-lip roll-in + `jawBack 1`.
+  - **Round 1 (draft #29):** a render-candidate mouth-state step. Bites 1/4. Closed smiles 8 → 9.
+  - **Round 2 (`feat/match-mouth-r2` a050aad):** EasyPortrait Fast-SCNN parser (CC BY-SA-style licence; every parser that also separates upper lip, lower lip and inner mouth is non-commercial) plus a brightness-rank teeth rule. Bites 3/8 against a bar of 4. Gate 32/33.
+  - Levers and criteria: `/tmp/hd-mouth/criteria.md` ("Parked").
+- **Lid-rim runaway: PARKED.** On 6/86 rows `skinLidRed` ends at ±100. A step cap missed the redder-rim bar (18 against ≤ 16). Cap + rim term in the shared loss missed 4 bars. Untried: choose the lid control separately from the skin best-pass. Branch `feat/match-lid-runaway` d32c4ee; notes in `/tmp/hd-rim/criteria-runaway.md`.
 - **Nose: PARKED after P2e (2026-12-19).** P2e added expression-paired training (neutral + smiling renders of the same face, consistency loss, λ 0.1 chosen on held-out pairs). Gate 3 still fails: M2 0.329, M3 0.230, M4 0.20003 vs < 0.2. At equal length the loss moves gate 3 by only −0.01 to −0.02 of a step; M2 does not respond. P2e code is on `feat/nose-synth` (ae11b95 and later); its outputs are in `~/workspace/nose-train/archive/p2e/`. Before P2e: branch `feat/nose-synth` @ f38f1f0 on fork. Criteria, results and parked notes are in the criteria file archived at `~/workspace/nose-train/archive/`. It is a synthetic-trained dense 607-vertex landmark net (stage 1 whole face, stage 2 native nose crop, stage 3 native chin crop). Gates 1, 2, 4 and 5 pass (held-out 0.40% IOD, slopes ~1.0). Gate 3 (smile consistency) fails: M2 0.332, M3 0.256, M4 0.238 vs a 0.20 limit. Training ran on the homelab cluster GPU (ad hoc namespace; stt-nemotron scaled down during jobs and restored).
 - **Open PRs (2026-12-19):** #12 `feat/match-pose-eval` (pose agent), #15 DRAFT `feat/match-pose-arms`, #16 DRAFT parked `feat/match-pose-seed-arms`, #7 DRAFT parked `feat/match-nose-vlm`. #7 is the vision-model nose fit (Civitai orchestrator, `google/gemini-3.6-flash`); it failed 4 rounds of pre-registered criteria, 874 Buzz spent, and its plumbing + results are in the PR body. `feat/match-nose` @ 152e02e is an earlier landmark attempt, not accepted.
 - **Still open:**
@@ -48,12 +79,13 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 - **Nothing is serving.** The 5848 editor + 5868 Companion (run from `humanoit-drop`) are down. Not verified in the browser since PR #6.
 
 ## Next steps (ranked)
-1. humanoit: pose agent (#12 `feat/match-pose-eval`) after Dec 22. Rebase onto main first. forcing: user
-2. humanoit: red lid rims. Add an under-eye hue control to the skin material and a fit term for it; criteria first (rim a* vs photo on the derivation rows), judged on the 23, gate output in the PR. forcing: none
-3. humanoit: skin drift, open ideas: set the target light level from the render's studio light; mask beard in the eval's skinLab (this re-baselines every bar). Write criteria first; paste the gate output in the PR. forcing: none
-4. humanoit: nose. Parked after P2e. M4 alone might clear with a wider λ grid (0.3, 1.0) and a second seed (~2 h cluster), but M2 needs a different lever (a joint nasion/tip/chin view, or the 384 px stage-2 input). Resume only by operator choice. forcing: user
-5. humanoit: mouth pose. Needs a lip-bite detector (or render check) and derivation photos with bites; parked until then. forcing: none
-6. humanoit: wrap-up cleanup. Remove the remaining worktrees once their work is done (`humanoit-eval`, `-refine`, `-nose`, `-nosenorm`, `-nosevlm` if PR #7 closed, `-nose-synth` while the nose stays parked, `-handoff2`, `-handoff3` once this doc merges, `/tmp/hd-skin/wt-main`, `/tmp/hd-pose/wt-main`, `/tmp/hd-eval/wt-main`; the merged skin/appear/region/views/handoff/solve-test/eyes worktrees were already removed 2026-12-19); delete scratch `/tmp/hd-*` (private photo data under `/tmp/hd-lm/private`, `/tmp/hd-eval/private`, `/tmp/hd-nosevlm/private`, `/tmp/hd-appear/private-row.json`, `/tmp/hd-refine/private`). Keep `/tmp/hd-eval` (eval images) until the effort ends. forcing: none
+1. humanoit: land the upstream 1.2 merge (`chore/merge-upstream-1.2`). Round 2 adds portrait hair and the mouth-width fix, and times a real drop by stage, with staged progress if it is slower. No-regression bars against 325681c; audit, then ask the operator before merging. Every in-flight branch rebases onto it afterwards. forcing: user
+2. humanoit: pose agent (#12 `feat/match-pose-eval`) after Dec 22. Rebase onto main first, after the upstream merge. forcing: user
+3. humanoit: nose P3d result. On pass, a product PR for the closed-loop fitter (without wingFlare if it alone fails). On fail, park with levers. forcing: none
+4. humanoit: mouth round 3 on the merged main. First re-run the rig reachability grid, then BiSeNetV2 EasyPortrait (same licence) or more bite derivation. Training needs the operator's OK. forcing: none
+5. humanoit: lid-rim runaway, separate lid-control selection (parked; 6/86 rows). forcing: none
+6. humanoit: skin drift, open ideas: set the target light level from the render's studio light; mask beard in the eval's skinLab (this re-baselines every bar). Write criteria first; paste the gate output in the PR. forcing: none
+7. humanoit: wrap-up cleanup. Also `humanoit-rim`, `-edge`, `-runaway`, `-mouth`, `-upstream`, `-docs` once their work lands, and `/tmp/hd-codex/cmp/{upstream,fork}` worktrees. Remove the remaining worktrees once their work is done (`humanoit-eval`, `-refine`, `-nose`, `-nosenorm`, `-nosevlm` if PR #7 closed, `-nose-synth` while the nose stays parked, `-handoff2`, `-handoff3` once this doc merges, `/tmp/hd-skin/wt-main`, `/tmp/hd-pose/wt-main`, `/tmp/hd-eval/wt-main`; the merged skin/appear/region/views/handoff/solve-test/eyes worktrees were already removed 2026-12-19); delete scratch `/tmp/hd-*` (private photo data under `/tmp/hd-lm/private`, `/tmp/hd-eval/private`, `/tmp/hd-nosevlm/private`, `/tmp/hd-appear/private-row.json`, `/tmp/hd-refine/private`). Keep `/tmp/hd-eval` (eval images) until the effort ends. forcing: none
 
 ## Defects (batched)
 - Upper-lip measure +1.11 vs +1.0 tolerance after PR #9 on 4 rows — accepted: committed values identical outside hair (detector reads a render with different hair).
@@ -87,6 +119,8 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 - **Civitai orchestrator:** ignores `image_url` (model answers blind) — use camelCase `imageUrl`; `reasoningEffort: "minimal"`; identical calls billed 1–10 Buzz. Token = civitai CLI OAuth (≈1 h), never refresh it from a second process (refresh-token rotation logs the CLI out).
 - **Agents after a crash:** resuming via SendMessage spawned a DUPLICATE of each running agent (both edited the same worktree/branch; nose branch was reset + re-split at 23:09). Check for a still-live old instance before resuming.
 - **Host load:** at load 35–50 the devrc heavy-command hook times out (>5 s) and fails CLOSED with a misleading "guard_core.py must sit beside this hook" message — it's load, not a missing file.
+- **Outbound requests:** subagents twice put the operator's email in a "polite" User-Agent when calling public APIs (Poly Haven 2026-12-18, Openverse 2026-12-20; one request each). Every brief that may call the web must forbid the operator's name or email in any request.
+- **Host saturation (2026-12-20):** load ~90 with 4 agents plus other sessions; k3s restarted twice and the orchestrating session crashed twice. Run evals at `--jobs 2`, and re-run cut-off runs cleanly instead of stitching rows.
 - `/proc/<pid>/cmdline` has NULs: the `grep` wrapper (ugrep) won't match it; use `tr '\0' ' ' </proc/<pid>/cmdline | command grep -q …`.
 - **Browser:** `browser_read` with `url` opened a NEW tab (hits "Another Humanoit tab is using the editor"); reload the existing tab via `browser_eval` `location.reload()` instead. Drop recipe: fetch `/hdtest/<img>` → File → DataTransfer → dragenter/dragover/drop at `.viewport` centre; toasts via MutationObserver into `window.__hdToasts`. Test images must be served from `<tree>/output/web/hdtest/` (CSP) and are wiped by every rebuild.
 - **Ruled out:** nose width from MediaPipe landmarks — alar points track rig width ~0.15× and the smile ~1.5×; a broad nose and the operator's small one read the same ratio. via: measurement
