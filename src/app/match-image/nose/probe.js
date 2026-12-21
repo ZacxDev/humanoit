@@ -61,5 +61,18 @@ export function noseProbe(ctx,state,camera){
     for(let i=0;i<NATIVE;i++)rgba.set(buf.subarray(4*NATIVE*i,4*NATIVE*(i+1)),4*NATIVE*(NATIVE-1-i))
     return {rgba,w:NATIVE,h:NATIVE,points:toView(p,square),square}
   }
-  return {render,dispose:()=>surface.dispose()}
+  // The render's upper-lip and chin readings as the match eval takes them from MediaPipe (measures.js RATIOS upperLip
+  // 0-13, chinHeight 17-152, over the outer eye span), on the face fit's own correspondences (auto-align/features.js)
+  // and the rig's outer canthi, projected through the photo's front camera. Exact geometry, no render.
+  function lipChin(m){
+    const view=probeView(ctx,m,camera,FRAME_W,FRAME_H)
+    const at=id=>{v.fromArray(m.positions,3*id).applyMatrix4(figure.mesh.matrixWorld).project(view);return [v.x*FRAME_W/2,v.y*FRAME_H/2]}
+    const [top,inner,lower,chin,exR,exL]=LIP_CHIN.map(at)
+    const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),eyes=d(exR,exL)
+    return [d(top,inner)/eyes,d(lower,chin)/eyes]
+  }
+  return {render,lipChin,dispose:()=>surface.dispose()}
 }
+
+// Upper lip top (MediaPipe 0), upper inner lip (13), lower lip (17), chin (152), outer canthi (rig, for 33 / 263).
+export const LIP_CHIN=[2909,2905,2879,2977,VERTEX.ex[0],VERTEX.ex[1]]

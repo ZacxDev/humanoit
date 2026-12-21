@@ -82,7 +82,7 @@ export async function evaluate({bytes,type,crop,view}){
     expression:step.region==='expression'?applied:undefined,head:step.region==='head'?applied:undefined,
     mouth:step.region==='mouth'&&applied?{value:applied.value,start:applied.start,before:applied.before,after:applied.after,target:applied.target}:undefined,
     // The nose fit's report (applied, or the silent skip's): sliders, readings in P2 steps, stop and stage times.
-    nose:step.region==='nose'?(({dx,start,x,target,final,evaluations,stop,iterations,ms})=>({dx,start,x,target,final,evaluations,stop,iterations,ms}))(applied??report??{}):undefined,
+    nose:step.region==='nose'?(({dx,start,x,target,final,evaluations,stop,iterations,lips,ms})=>({dx,start,x,target,final,evaluations,stop,iterations,lips,ms}))(applied??report??{}):undefined,
     face:step.region==='face'&&applied?{mouth:run.steps.find(s=>s.step===step)?.results?.[0]?.mouth?.value,smile:run.steps.find(s=>s.step===step)?.results?.[0]?.smile?.scale}:undefined}))
   const face=found?.face
   const slimFace=f=>f&&{matrix:f.matrix,retry:!!f.retry,crop:f.crop,photo:f.photo?.height?{height:f.photo.height}:undefined,blendshapes:f.blendshapes&&Object.fromEntries(Object.entries(f.blendshapes).map(([k,v])=>[k,+v.toFixed(4)])),

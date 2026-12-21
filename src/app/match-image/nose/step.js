@@ -10,6 +10,9 @@ import {POINTS,noseMeasures,inSteps} from './points.js'
 import {adjusted,protectedPoints,displaced,motionGuard} from '../../../precision/solve/parameters.js'
 import {folded} from '../../../precision/solve/step.js'
 
+// Hold the upper lip and chin: a candidate whose render upper-lip or chin reading (probe.js lipChin) differs from the
+// start state's by more than this share is invalid, like the other protections. null = not held.
+export const LIP_HOLD=null
 export const MAX_SIDE=2048 // the photo is read at its own resolution, capped on the long side
 
 export function imagePixels(image,maxSide=MAX_SIDE){
@@ -52,9 +55,16 @@ export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
     const start=ctx.fitIdentity(false,state).head.anchor.slice()
     const pins=protectedPoints(rig,state.head),safe=motionGuard(rig,ctx.body,state.head,true)
     const candidate=x=>({...state,head:adjusted(state.head,nose.params,x.map((v,i)=>v-nose.x0[i]))})
+    const lips0=probe.lipChin?.(ctx.fitIdentity(false,state))
+    const lips=[]  // [x, upperLip, chinHeight] for every evaluated state (report)
+    const held=m=>{
+      if(LIP_HOLD==null||!lips0)return true
+      const r=probe.lipChin(m)
+      return r.every((v,i)=>Math.abs(v/lips0[i]-1)<=LIP_HOLD)
+    }
     const valid=x=>{
-      const s=candidate(x),anchor=ctx.fitIdentity(false,s).head.anchor
-      return !pins.some(i=>displaced(start,anchor,i))&&!folded(ctx.body.triangles,start,anchor)&&safe(s.head)
+      const s=candidate(x),m=ctx.fitIdentity(false,s),anchor=m.head.anchor
+      return !pins.some(i=>displaced(start,anchor,i))&&!folded(ctx.body.triangles,start,anchor)&&safe(s.head)&&held(m)
     }
     // The chin does not move with the nose sliders: read it once, on the start state's native chin view.
     t=now()
@@ -68,7 +78,9 @@ export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
         const key=x.join()
         if(!cache.has(key)){
           let a=now()
-          const view=await probe.render(ctx.fitIdentity(false,candidate(x)),'nose')
+          const m=ctx.fitIdentity(false,candidate(x))
+          if(lips0)lips.push([[...x],...probe.lipChin(m)])
+          const view=await probe.render(m,'nose')
           ms.renders+=now()-a;a=now()
           const p=toFrame(await readView(net,view,'nose'),view.square)
           ms.reads+=now()-a
@@ -83,7 +95,7 @@ export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
     ms.total=now()-t0
     const dx=x.map((v,i)=>v-nose.x0[i])
     const report={start:nose.x0,x,target,final:(await evaluate([x]))[0],evaluations:log.evaluations,stop:log.stop,
-      iterations:log.iterations.length,ms:Object.fromEntries(Object.entries(ms).map(([k,v])=>[k,Math.round(v)]))}
+      iterations:log.iterations.length,lips:lips0?{start:lips0,evals:lips}:null,ms:Object.fromEntries(Object.entries(ms).map(([k,v])=>[k,Math.round(v)]))}
     if(dx.every(v=>!v))return {skipped:'nose unchanged',...report}
     return {dx,...report}
   }finally{
