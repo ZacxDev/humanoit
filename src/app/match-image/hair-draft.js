@@ -111,17 +111,21 @@ export function draftDesign(spec,{fringe}){
 // calls persist() only when it commits, so a cancelled or refused match leaves
 // no asset behind. Returns {groom, color, item, name, fibers, persist}.
 export async function draftHair(design){
-  const [{designHair,finishDesign},{authorHair},{encodeAsset},{saveAsset,assetId},{validateGroom}]=await Promise.all([
+  const [{designHair,finishDesign},{authorHair},{encodeAsset},{saveAsset,assetId},{validateGroom},{recordDraft}]=await Promise.all([
     import('../../hair-studio/design/fit.js'),import('../../hair-studio/author.js'),import('../../hair-studio/import.js'),
-    import('../storage.js'),import('../../hair-studio/curves.js')])
+    import('../storage.js'),import('../../hair-studio/curves.js'),import('../../hair-studio/draft-registry.js')])
   const {data,groom,color,name}=authorHair(designHair(design).recipe)
   finishDesign(groom,design)
   validateGroom(groom,true)
   const bytes=encodeAsset(data)
   const item={id:await assetId(bytes),name:name.slice(0,144)}
+  // Provenance for the asset terms (export-terms.js photoDraft): drafted here, from these strands.
+  groom.source={kind:'photo-draft',asset:item.id}
   const persist=async()=>{
     const saved=await saveAsset(bytes,name)
     if(saved.id!==item.id)throw Error('Drafted hair asset changed before it was saved.')
+    // This browser drafted it: the only place the research-label exemption comes from.
+    await recordDraft(item.id)
   }
   return {groom,color,item,name,fibers:data.fibers,persist}
 }
@@ -133,7 +137,6 @@ export function draftReason(message=''){
   if(/Too little visible hair/.test(message))return 'too little hair to draft'
   if(/One side is missing/.test(message))return 'one side of the hair not visible'
   if(/Use one front face/.test(message))return 'no single front face'
-  if(/research-only hair is hidden/.test(message))return 'research hair hidden'
   return 'hair draft failed'
 }
 

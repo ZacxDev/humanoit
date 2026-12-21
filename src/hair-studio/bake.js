@@ -107,6 +107,9 @@ export function readStyle(bytes){
   if(!files['style.json']||files['style.json'].length>recipeLimit)throw Error('Missing hair recipe.')
   const data=JSON.parse(strFromU8(files['style.json']))
   if(data.version!==1||typeof data.color!=='string'||!/^#[0-9a-f]{6}$/i.test(data.color)||!data.groom||data.groom.pending)throw Error('Invalid hairstyle')
+  // Provenance is not imported: a .hair archive cannot claim to be a photo-match
+  // draft (export-terms.js photoDraft), so an imported custom cut stays fail-closed.
+  delete data.groom.source
   validateGroom(data.groom,!!files['wig.bin'])
   if(data.groom.cut==='custom')validateGroomAsset(data.groom,decodeAsset(files['wig.bin']))
   return {...data,asset:data.groom.cut==='custom'?files['wig.bin']:undefined}

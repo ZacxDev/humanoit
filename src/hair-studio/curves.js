@@ -30,6 +30,10 @@ export function validateGroom(g,hasWig,{project=false}={}){
   const limits={length:[35,160],curl:[0,100],part:[-100,100],volume:[-30,100],hold:[0,98]}
   check(g&&typeof g.cut==='string'&&(knownCut(g.cut)||project&&retiredCut(g.cut)))
   check(g.strandOnly===undefined||typeof g.strandOnly==='boolean')
+  // The photo match's provenance marker (export-terms.js photoDraft): only on a
+  // strand-only cut, naming a content-addressed (sha256) asset.
+  check(g.source===undefined||g.strandOnly===true&&g.source&&typeof g.source==='object'&&
+    g.source.kind==='photo-draft'&&/^[0-9a-f]{64}$/.test(g.source.asset)&&Object.keys(g.source).length===2)
   if(g.strandOnly)check(g.cut==='custom'&&g.pending===false)
   for(const key of ['endHeight','edgeHeight','tipVariation'])if(g[key]!==undefined)
     check(g.strandOnly&&Number.isInteger(g[key])&&(key==='tipVariation'?num(g[key],0,15):num(g[key],500,1750)))

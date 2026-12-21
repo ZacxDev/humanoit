@@ -1,6 +1,7 @@
 import {preference} from '../app/preferences.js'
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {createExportNotice} from '../epic/export-terms.js'
+import {isDrafted} from './draft-registry.js'
 
 const researchNotice=[
   'Portrait hair generated with SAFE-Hair. Internal noncommercial research only.',
@@ -19,8 +20,29 @@ const confirmResearch=createExportNotice('humanoit.export.safe-hair.v1','Portrai
   <p>By selecting “I agree and download”, I agree to these terms for this and subsequent portrait hair exports in this tab.</p>`)
 
 export function researchHair(groom,asset,assetId){
-  return groom?.cut==='custom'&&!original.has(assetId)&&!!(groom.strandOnly||asset?.strandOnly||asset?.follicleIds)
+  return groom?.cut==='custom'&&!original.has(assetId)&&!photoDraft(groom,assetId)&&
+    !!(groom.strandOnly||asset?.strandOnly||asset?.follicleIds)
 }
+
+// A hairstyle the viewport photo match drafted (match-image/hair-draft.js):
+// upstream's procedural design tools (hair-studio/design, author.js) on the
+// MediaPipe hair mask and face landmarks of the user's own photo. No SAFE-Hair,
+// USC-HairSalon or face-parsing data is involved, so it is not research-only.
+// Still fail-closed: the marker names the content-addressed strand asset it
+// was drafted as, so changed strands (a refit, another wig) no longer match
+// it. Edits on the same asset keep it: brush work, and a blend, which needs
+// two saves of the same strand asset (blend-file.js checkPair) and keeps the
+// base groom (blend.js planBlend). The asset must also be one THIS browser drafted
+// (draft-registry.js): a project or .hair file from elsewhere cannot vouch for
+// itself. Imported .hair archives also drop the marker (bake.js readStyle).
+export const PHOTO_DRAFT='photo-draft'
+export function photoDraft(groom,assetId){
+  return groom?.cut==='custom'&&!!groom.strandOnly&&groom.source?.kind===PHOTO_DRAFT&&
+    typeof assetId==='string'&&groom.source.asset===assetId&&isDrafted(assetId)
+}
+export const photoDraftNotice=['Procedural hair drafted from your photo in Humanoit:',
+  'MediaPipe hair segmentation and face landmarks, and the Humanoit hair design tools.',
+  'No SAFE-Hair, USC-HairSalon or face-parsing data.'].join('\n')
 
 // Neutral exports switch even a wireframe viewport back to Studio. Inspect
 // the exported look before building the rig, independent of preview shading.
@@ -40,6 +62,7 @@ function sourceTerms(groom,asset,assetId){
   if(!groom)return
   if(groom.cut==='custom'&&original.has(assetId))
     return {confirm:()=>true,notice:original.get(assetId)+' · Humanoit Content Library\nhttps://humanoit.dev/licenses/index.html#library'}
+  if(photoDraft(groom,assetId))return {confirm:()=>true,notice:photoDraftNotice}
   if(researchHair(groom,asset,assetId))
     return {confirm:confirmResearch,notice:researchNotice}
 }
