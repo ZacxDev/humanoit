@@ -152,7 +152,7 @@ test('remembered approvals do not have a time limit',async t=>{
 test('status only probes the selected authorized feature',async t=>{
   const {send,pair,probes}=await fixture(t)
   const auth=await pair()
-  for(const feature of ['cloth','garment','voice','keys','hair','lips','mcp','connection']){
+  for(const feature of ['cloth','garment','voice','keys','hair','lips','wizard','mcp','connection']){
     const route='/v1/status?feature='+feature
     assert.equal((await send(route,{'access-control-request-method':'GET'},'OPTIONS')).status,204)
     assert.equal((await (await send(route)).json()).paired,false)
@@ -160,7 +160,7 @@ test('status only probes the selected authorized feature',async t=>{
   }
   for(const invalid of ['','secret','voice&feature=keys','voice&unused=true'])
     assert.equal((await send('/v1/status?feature='+invalid,auth)).status,404)
-  assert.equal(probes(),8)
+  assert.equal(probes(),9)
 })
 
 test('approval and session expiry, bounded pending requests and process reset',t=>{
@@ -278,4 +278,25 @@ test('the package catalog requires a grant and accepts no arbitrary path or inst
   const options={...grant,'X-Humanoit':models.face.revision}
   assert.equal((await send(modelRoute('face'),options,'POST','custom destination')).status,400)
   assert.equal((await send(modelRoute('face'),options,'POST')).status,200)
+})
+
+test('New Human requests use exact paired POST routes and strip browser tokens',async t=>{
+  const calls=[]
+  const {send,pair}=await fixture(t,(req,res)=>{
+    calls.push([req.url,req.headers['x-humanoit'],req.headers.authorization])
+    res.end()
+  })
+  const auth=await pair()
+  for(const operation of ['generate','scan','poll']){
+    const path='/api/humanoit/wizard/'+operation
+    const options={'access-control-request-method':'POST','access-control-request-headers':'authorization, x-humanoit, content-type'}
+    assert.equal((await send(path,options,'OPTIONS')).status,204)
+    assert.equal((await send(path,{},'POST')).status,401)
+    assert.equal((await send(path,{...auth,origin:preview},'POST')).status,401)
+    assert.equal((await send(path,auth)).status,405)
+    assert.equal((await send(path+'?task=123',auth,'POST')).status,404)
+    assert.equal((await send(path,{...auth,'x-humanoit':'wizard'},'POST')).status,200)
+    assert.deepEqual(calls.splice(0),[[path,'wizard',undefined]])
+  }
+  assert.equal((await send('/api/humanoit/wizard/template',auth)).status,404)
 })

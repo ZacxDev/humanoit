@@ -1,9 +1,13 @@
+import {activePipeline} from '../studio/preview-pipelines.js'
+import {paletteUrl} from '../portrait/iris-palette.js'
+import {irisPreview} from '../portrait/iris-fibres.js'
 import {eyeFields,eyeLook,paintEye,materialPreset,readMaterialPreset,applyMaterialPreset,opticalKeys} from '../portrait/eye-settings.js'
 import {headPanel} from './face-panel.js'
 import {gazePad,setGaze} from './gaze.js'
+import {worldTarget} from './gaze-target.js'
 import {Color} from 'three'
 import {div,h,span,button,tool,toggle,select,choose,row,info,component,slider,section,pressed,fmt,attr,clamp,download,readFile,slug} from './ui.js'
-import {eyePresets,eyeLimits,eyePatterns,eyeAsset,eyeMatches,checkedPair,creatorEyesOn,
+import {eyePresets,eyeLimits,eyePatterns,eyeMatches,checkedPair,creatorEyesOn,
   editedPair,pairFor,eyeSide,defaultEyes,namedEyes} from '../portrait/creator-eyes.js'
 import {prepareEyeMaps,hasEyeMaps} from '../portrait/eye-atlas.js'
 import './eye-panel.css'
@@ -12,6 +16,8 @@ const proceduralPairs=[
   materialPreset({eyeColor:'#597d66',eyeInnerColor:'#b4b77d',eyeInnerMix:46,eyeSeed:230,eyeFurrows:74,eyeRing:69,eyeRelief:64},'Jade'),
   materialPreset({eyeColor:'#684522',eyeInnerColor:'#e0a053',eyeInnerMix:49,eyeSeed:419,eyeFibres:82,eyeCrypts:59,eyeWetness:76},'Chestnut')
 ]
+// The illustrated eye responds to these channels in portrait/anime.js.
+const illustratedMotion=new Set(['blink','blinkL','blinkR','squint','lookX','lookY'])
 const key='ultrahuman.eye-presets.v1'
 const selected=s=>pairFor(s.look,s.preset)
 const hex=c=>'#'+new Color(...c).getHexString()
@@ -25,6 +31,14 @@ function store(ctx,all){
 const label=(name,id=0)=>name+' '+String(id).padStart(3,'0')
 export function eyePanel(ctx){
   const panel=div('param-body creator-eye-panel')
+  const illustrated=ctx.s.look.animeFace&&activePipeline(ctx.s.look).id==='anime'
+  if(illustrated){
+    const note=ctx.sub==='Motion'?'The illustrated eyes support gaze, blinks and squint. The native face has more lid controls.':
+      'These controls edit the native eyes. The illustrated face has its own eye shape and colors.'
+    panel.append(div('pad stack',info(note),button('Show native face',()=>ctx.edit(s=>{
+      s.look.animeFace=false
+    },'commit',{panel:true}),'Eye','secondary fill','Turn off Anime face rig and keep the Anime fill')))
+  }
   const current=()=>selected(ctx.s)
   const side=ctx.eyeSelection??='both'
   const active=side==='both'?['left','right']:[side]
@@ -37,10 +51,15 @@ export function eyePanel(ctx){
   const frame=tool('Focus','Frame selected eyes',()=>ctx.focus('eyes'))
   const face=tool('ScanFace','Frame the face',()=>ctx.focus('head'))
   if(ctx.sub==='Motion'){
-    const target=gazePad(()=>ctx.s.head.expression,(x,y,p)=>ctx.edit(s=>setGaze(s.head,x,y),p))
+    const release=()=>{ctx.gazeGoal=null}
+    const target=gazePad(()=>ctx.s.head.expression,(x,y,p)=>ctx.edit(s=>{
+      release()
+      setGaze(s.head,x,y)
+    },p))
     ctx.watch(target.refresh)
-    const pose=ctx.body.head.expressions.filter(c=>c.group==='Eyes').map(c=>component(ctx,c,s=>s.head.expression))
-    panel.append(div('pad stack',ctx.eyes.control,target.root),section(ctx,'Eye pose',pose,true))
+    const pose=ctx.body.head.expressions.filter(c=>c.group==='Eyes'&&(!illustrated||illustratedMotion.has(c.id)))
+      .map(c=>component(ctx,c,s=>s.head.expression,{onSet:['lookX','lookY'].includes(c.id)?release:null}))
+    panel.append(div('pad stack',ctx.eyes.control,target.root),worldTarget(ctx),section(ctx,'Eye pose',pose,true))
     return panel
   }
   if(ctx.sub!=='Presets')panel.append(div('eye-toolbar',switches,face,frame))
@@ -62,7 +81,7 @@ export function eyePanel(ctx){
   const applyPreset=async preset=>{
     if(ctx.loading)return
     const next=preset.eyes,s=ctx.s
-    if(next&&!hasEyeMaps(next))await ctx.task('Loading iris textures…',async()=>{await prepareEyeMaps(next);return true})
+    if(next&&!hasEyeMaps(next))await ctx.task('Preparing eyes…',async()=>{await prepareEyeMaps(next);return true})
     if(s!==ctx.s||next&&!hasEyeMaps(next))return
     edit(look=>applyMaterialPreset(look,preset),'commit',true)
   }
@@ -176,8 +195,9 @@ function presetsPanel(ctx,panel,current,enabled,setPair,applyPreset){
     apply.disabled=pick===-1
   }
   for(const [i,entry] of eyePresets.entries()){
-    const thumb=attr(h('img'),{src:eyeAsset('preset-'+String(i+1).padStart(2,'0')+'.webp'),alt:'',draggable:false})
-    const tile=attr(h('button','eye-tile',thumb,span('',String(i+1).padStart(2,'0'))),{type:'button',title:entry.label,'aria-label':entry.label})
+    const number=String(i+1).padStart(2,'0')
+    const thumb=attr(h('img'),{src:'./thumbs/features/eye-'+number+'.webp',alt:'',draggable:false})
+    const tile=attr(h('button','eye-tile',thumb,span('',number)),{type:'button',title:entry.label,'aria-label':entry.label})
     tile.onclick=e=>{pick=i;refreshPick();if(!e.detail)setPair(entry)}
     tile.ondblclick=()=>setPair(entry)
     grid.append(tile)
@@ -234,7 +254,7 @@ function creatorPanel(ctx,panel,read,set,active,edit){
   const colorPlane=prefix=>{
     const label=prefix+' color',u=prefix+'ColorU',v=prefix+'ColorV'
     const dot=h('i'),map=attr(div('iris-plane',dot),{role:'group','aria-label':label+' field',tabindex:0})
-    map.style.backgroundImage='url("'+eyeAsset('picker.png')+'")'
+    map.style.backgroundImage='url("'+paletteUrl()+'")'
     const field=(k,label)=>{
       const input=attr(h('input','eye-number'),{type:'number',min:0,max:1,step:'any','aria-label':prefix+' '+label})
       ctx.watch(()=>{if(document.activeElement!==input)input.value=fmt(read().Iris[k],4)})
@@ -275,7 +295,7 @@ function creatorPanel(ctx,panel,read,set,active,edit){
   }
   const pattern=div('iris-grids')
   for(const [index,id] of eyePatterns.entries()){
-    const image=attr(h('img'),{src:eyeAsset('pattern-'+(index+1)+'.webp'),alt:'',draggable:false})
+    const image=attr(h('img'),{src:irisPreview(index+1),alt:'',draggable:false})
     const tile=attr(h('button','iris-pattern',image),{title:id,'aria-label':id,type:'button'})
     tile.onclick=()=>set('Iris',{IrisPattern:id})
     ctx.watch(()=>pressed(tile,read().Iris.IrisPattern===id))

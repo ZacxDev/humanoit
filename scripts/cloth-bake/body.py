@@ -14,7 +14,11 @@ import numpy as np
 def _build():
     src = Path(__file__).resolve().with_suffix('.cpp')
     key = hashlib.blake2s(src.read_bytes(), digest_size=10).hexdigest()
-    cache = Path.home() / '.cache' / 'forma' / 'cloth'
+    # Companion and setup pass the resolved cache, including an older one.
+    cache = Path(os.environ.get('HUMANOIT_CLOTH_CACHE') or Path(
+        os.environ.get('HUMANOIT_HOME') or Path.home() / 'Humanoit') / 'Caches' / 'cloth-native')
+    if not cache.is_absolute():
+        sys.exit('HUMANOIT_HOME requires an absolute path.')
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
     windows = sys.platform == 'win32'
     suffix = '.dll' if windows else '.so'

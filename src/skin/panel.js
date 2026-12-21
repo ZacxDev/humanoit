@@ -1,3 +1,4 @@
+import {directLibrary} from '../platform/library-cache.js'
 import './panel.css'
 import {download} from '../app/download.js'
 import {skinValues,readSkinFile} from './file.js'
@@ -44,7 +45,7 @@ export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,on
   const textureChanged=()=>{
     libraryStatus.textContent=material.userData.skinLibraryStatus||''
     libraryStatus.hidden=!libraryStatus.textContent||library.value==='procedural'
-    openPackages.hidden=!packages||libraryStatus.hidden||!stage.figure.surface.library?.failed
+    openPackages.hidden=directLibrary||!packages||libraryStatus.hidden||!stage.figure.surface.library?.failed
     textureStatus.textContent=material.userData.bodyTextureStatus||''
     textureStatus.hidden=!textureStatus.textContent
   }
@@ -113,8 +114,17 @@ export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,on
     if(name==='Body detail'&&!stage.figure.surface.uniforms.bodyDetailMap.value){
       box.querySelectorAll('.sk-row').forEach(row=>row.remove())
       const note=document.createElement('p')
-      note.textContent='Body detail needs the local 2K skin pack. Restart the editor server after installing it.'
+      note.className='sk-missing'
+      note.textContent='Body detail needs the optional Skin detail package.'
       box.append(note)
+      if(packages){
+        const setup=document.createElement('button')
+        setup.type='button'
+        setup.className='sk-packages'
+        setup.textContent='Open Packages'
+        setup.onclick=packages
+        box.append(setup)
+      }
       return
     }
     if(name==='Body detail'){

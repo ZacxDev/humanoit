@@ -148,45 +148,6 @@ def conform(neutral, masks):
     return packed(data, 2)
 
 
-def dental(data, names, models):
-    src = Cursor(data)
-    count, lookup = src.number(), {}
-    for _ in range(count):
-        require(src.number() == len(models))
-        key = src.text()
-
-        def block(kind="f4"):
-            shape = (src.number(), src.number())
-            return shape, src.vector(kind, shape[0] * shape[1])
-
-        _, baseline = block()
-        dims, transform = block()
-        require(dims[1] == len(baseline))
-        ranges = {src.text(): block("i4")[1] for _ in models}
-        lookup[key] = (dims, baseline, transform, ranges)
-    src.end()
-
-    patches = models[0][1]
-    require(set(lookup) == set(patches))
-    # The runtime reads dimensions, indices and coefficients from a single
-    # float32 stream. The neutral shape is already in the conform archive.
-    chunks = [center for center, _ in models[1:]]
-    for patch in patches:
-        dims, baseline, transform, ranges = lookup[patch]
-        chunks.extend((dims, baseline, transform))
-        for i, (name, (_, part)) in enumerate(zip(names, models, strict=True)):
-            modes, ids, weights = part[patch]
-            first, end = ranges[name]
-            require(end - first == len(modes))
-            chunks.append((first, end))
-            if i:
-                chunks.extend(((len(ids),), ids, weights, modes))
-    raw = b"".join(np.asarray(chunk, dtype="<f4").tobytes() for chunk in chunks)
-    meta = {"sha256": hashlib.sha256(raw).hexdigest(), "regions": list(patches),
-            "inputs": [len(record[0]) for record in patches.values()]}
-    return packed(raw, 5), (json.dumps(meta, indent=2) + "\n").encode()
-
-
 def dna(data):
     cursor = Cursor(data, ">")
     require(bytes(cursor.take(3)) == b"DNA" and cursor.number(2) == 2)
@@ -476,13 +437,9 @@ def convert(inputs, outputs):
             target.write(data)
 
     save("Runtime/posing/skin-v1.bin", skin_map(binary("skin_model.binary")))
-    expressions = ["geo_and_bindpose", "McornerPull_Mstretch_MupperLipRaise_MlowerLipDepress_tgt", "jaw_open"]
-    models = [expression(binary(name + ".pca")) for name in expressions]
-    save("Runtime/head/conform-v1.bin", conform(models[0], config("masks_face")))
-    teeth, metadata = dental(binary("genecode_local.binary"), expressions, models)
-    save("Runtime/head/dental-model.bin", teeth)
-    save("Tables/head/dental-model.json", metadata)
-    del models, teeth
+    neutral = expression(binary("geo_and_bindpose.pca"))
+    save("Runtime/head/conform-v1.bin", conform(neutral, config("masks_face")))
+    del neutral
     body = body_info(binary("body_model.dna"))
     save("Runtime/presets/regions-v1.bin", region_map(body, config("region_landmarks")))
     names, planes = mask_planes(binary("pipeline_presets.masks.bin"))

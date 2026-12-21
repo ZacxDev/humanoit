@@ -1,9 +1,11 @@
 ---
 name: humanoit-clothing
-description: Create, coordinate or review editable Humanoit clothing, footwear and accessories. Judge photographic fidelity against references in the 3D editor and deliver through Clothing → Library and the appropriate package path.
+description: Create, coordinate or review editable Humanoit clothing, footwear and accessories. Judge photographic fidelity against references in the 3D editor for project fits, wizard decisions and Clothing Library delivery.
 ---
 
 # Make clothing for Humanoit
+
+**Start here for every piece.** Read [Photographic material review](references/materials.md) or `humanoit://clothing-materials` as well. In New Human, follow [Project garments](../humanoit-wizard/SKILL.md#project-garments) or `humanoit://wizard`. Use the approved dressed Preview views as the comparison targets. Use original photographs only to check fine details. Stay in the active project. Skip the Library implementation and delivery sections. Never change source, packages or presets, import vendor assets or spend on swatches to complete a wizard fit.
 
 ## Visual acceptance comes first
 
@@ -11,7 +13,7 @@ description: Create, coordinate or review editable Humanoit clothing, footwear a
 
 **Give every maker this brief, with the original images and the specific piece filled in.**
 
-> Make **[piece]** for **[wearer and look]** from **[reference or brief]**. Open every relevant original yourself. Identify what makes this particular piece unmistakable. Match **[defining features]** exactly. After each significant change, put the actual Humanoit render beside the original at the same angle and scale. Ask “Why isn't it exact?” Fix the largest difference, render again and check the other views. Keep going down to the smallest visible difference. Return the matched views and the least convincing close-up. A working implementation is only a candidate.
+> Make **[piece]** for **[wearer and look]** from **[reference or brief]**. Open every relevant reference yourself. Identify what makes this particular piece unmistakable. Match **[defining features]** exactly. After each significant change, put the actual Humanoit render beside the target at the same angle and scale. Ask “Why isn't it exact?” Fix the largest difference, render again and check the other views. Keep going down to the smallest visible difference. Return the matched views and the least convincing close-up. A working implementation is only a candidate.
 
 Use Sand crop top and Sand track shorts as a benchmark for care. Choose construction and physics separately for each piece. Even a basic or a stylized design needs convincing real materials. For a text-only brief, define the intended fit, fabric and distinctive construction first. Label assumptions about unseen details.
 
@@ -28,7 +30,7 @@ For each piece, check shape, construction, color and light response separately. 
 
 ## Read the garment and check the result
 
-1. **Match the view.** Use the requested character or a fresh Petite (`asian`) in an isolated project. Match pose, perspective, crop and lighting as closely as possible. Keep that camera fixed for iterations. Compare full silhouettes first, then equal-scale crops. Also check the usual Studio lighting.
+1. **Match the view.** Use the requested character. For a Library study without a specified wearer, use a fresh Petite (`asian`) in an isolated project. Match pose, perspective, crop and lighting as closely as possible. Keep that camera fixed for iterations. Compare full silhouettes first, then equal-scale crops. Also check the usual Studio lighting.
 2. **Trace each edge.** Follow it through every turn. Which panel continues, which ends, which passes underneath? Where does the cloth grip, bridge or hang free? Mark landmarks such as shoulder, waist, cuff and hem relative to the body. Fix the pattern and local ease before adding detail. Preserve intentional fullness. Remove unexplained bulk, floating fabric, sag and bunching at their source.
 3. **Build the visible structure.** Model thickness wherever it changes the outline, overlap, highlight or contact shadow. Use the finished panel edge to place returns, binding, stitch channels and hardware. Keep fine grain in the material. Remove dark lines, symmetric joins or repetitive wrinkles the reference doesn't show. Place folds where tension, compression or gravity explains them.
 4. **Match color under light.** Sample corresponding rendered midtone patches away from highlights and seams. Check trim, shadows and grazing highlights separately. Tune base color, roughness, sheen, grain scale and normal strength against those views. A matching swatch can still look like the wrong textile. Preserve the scene and the wearer's body.
@@ -36,23 +38,92 @@ For each piece, check shape, construction, color and light response separately. 
 
 **Sand example.** In profile, the front leg binding sweeps up into the snap strip. The back hem ends underneath. Two mirrored strips missed that construction. The rolled lip and recessed stitching need to catch light edge-on. The rear panel also needed less length under the seat while retaining the front folds. For a loose coat, the equivalent check might be how the lapel rolls over the facing while the hem hangs clear.
 
-## Who can accept the work
+## Work a gathered wrap dress from the pattern outward
 
-Use [Photographic material review](references/materials.md) for every garment, shoe and accessory. It covers Nano Banana swatches, normal, roughness and occlusion maps, tile processing and the visual acceptance checks.
+Before drawing, identify the features that would give the piece away in a small crop. On a wrap dress these might be the two shoulder peaks, the direction of the sleeve valleys, the depth of the V, the rolled diagonal edge, the turned cuff and compression into the waist. Mark which edge is above the other at every crossing. For a separate apron, add its pocket mouth, waist gathers, hip clearance and tie roots. Record a first miss even if the rest of the piece looks convincing.
+
+**Classify each span before comparing lengths.** Measure the sewn parts of curves, including partial spans. Check endpoint correspondence and direction in 3D.
+
+| Join | Construction and check |
+| --- | --- |
+| Ordinary seam | Match the seam lengths and notches. Check for twist or gaps. |
+| Eased join | Distribute a small, deliberate surplus over a specified span. Check for smooth volume without visible puckering. |
+| Gather | Name the longer side, support, ratio and fold count. Mark where each ridge starts, turns and fades. Inspect the settled peaks and valleys. Equal spans can remove the needed fullness. |
+| Fold or return | Allocate cloth for the turn and underside. Check thickness in profile and the moving shadow under the lip. |
+| Free edge | Finish the edge and leave the unsupported length free to lift or swing. Check it against adjacent layers through motion. |
+
+**Shoulder and cuff.** Split the sleeve cap at the limits of the gathers. Shorten the support span or add cloth on the cap side according to the target. Align the endpoints in the initial arrangement. For example, gathering 90 mm onto 60 mm gives 1.5× fullness. With three soft folds and 45 mm reach, 6 mm cap spacing provides five steps per fold. These are trial dimensions. Use the settled silhouette to correct the cut. Let the folds die into the sleeve and make a separate folded cuff where the material turns.
+
+The following `humanoit_set_pattern` preview isolates this join on two flat test panels. Replace V with the current outfit version. Coordinates are in mm, Y down. Both panels share a layout origin. The upper edge of the support is pinned for this test only. Adapt the seam to an actual sleeve before wearing it.
+
+~~~json
+{
+  "version":"V", "preview":true,
+  "pattern":{
+    "kind":"custom","spacing":12,
+    "panels":[
+      {"id":"support","layout":{"x":0,"y":0},"points":[{"x":-30,"y":0,"pin":true},{"x":30,"y":0},{"x":30,"y":24},{"x":-30,"y":24}]},
+      {"id":"cap","layout":{"x":0,"y":0},"spacing":6,"points":[{"x":-45,"y":24},{"x":45,"y":24},{"x":45,"y":124},{"x":-45,"y":124}]}
+    ],
+    "seams":[{"a":{"panel":"cap","edge":0},"b":{"panel":"support","edge":2,"start":1,"end":0},
+              "ease":{"side":"a","count":3,"reach":45,"profile":"soft"}}],
+    "pins":[]
+  }
+}
+~~~
+
+- `ease.side` names the longer span on a different panel. Allow at least four steps per fold and two across the reach. Use `profile:"pleat"` for a folded return and `press` (0–100) for crease strength. Keep skirt block pleats separate. Unequal lengths or a valid preview alone cannot show how much fullness survives welding and settling.
+- Read `meshBudget` from `humanoit_read_pattern`. Refine just the small cap or return with `panel.spacing` (5–100 mm). Omit to inherit the pattern distance. The denser side controls joint sampling. Knife pleats share rows. Check per-panel costs, vertex counts and totals with `preview:true`. If over budget, coarsen a broad plain panel and inspect the transition.
+- To refine within a vertex budget, preview `humanoit_set_pattern` with `{"version":"V","id":"INSTANCE","preview":true,"refine":{"panels":["cap","cuff"],"spacing":5,"maxVertices":8000}}`. Use real panel IDs. Inspect the achieved distances in `meshBudget.panels`. The editor tries 5 mm first and backs off on the selected panels if needed. Unselected panels keep their distances while shared joins can gain samples. Apply the same request with `preview:false`, then bake and inspect again. The chosen density stays fixed during motion.
+- For a worn pattern call `humanoit_inspect_sewing` with `{"id":"INSTANCE"}` and file access. Compare `aMm`, `bMm` and `ratioAtoB` to the plan. Check local mesh density in `meshBudget`. Investigate unsupported islands, disconnected trim and any panel pinned at every vertex. Verify any surplus in the baked result with the textile detail off first.
+- For an elastic cuff, try `"elastic":{"enabled":true,"ratio":0.92,"strength":0.6}` on the point starting the outgoing edge. The NeDO spring targets 92% of the fitted edge length. Fabric stiffness, welded edges and pins affect actual contraction. Test on a free span and re-bake before comparing relaxed and stretched fit.
+
+**Crossing and waist.** Extend one front behind the other to make the V. Sew the facing to its own edge. Anchor the overlap at actual waist or side seams. For a localized fastening, a `pattern.tacks` entry such as `{"a":{"panel":"front","x":30,"y":260},"b":{"panel":"facing","x":8,"y":48},"length":3,"strength":1}` connects two points on the cloth. Substitute points inside the real panels in their 2D draft coordinates. Arrange them close first. A tack can stretch. Each costs two marks against the 1,024 point-pin budget. Check where it lands after meshing and under load. Avoid fully skin-pinned strips tracing the diagonal. They cannot give the edge a natural roll. Retest V depth, moving shadow and side profile as the arms lower.
+
+**Check unexpected underlayers.** Isolate each suspected layer on a copy before changing coverage. In `humanoit_list_outfit`, `studioBase.top` and `.bottom` indicate active painted sections. Where a sewn piece fully replaces a section, set `baseCoverage` to `top`, `bottom`, `both` or `none` with `humanoit_adjust_garment` or `humanoit_set_pattern`. This changes a whole section while worn. Usually leave an apron at `none`. Inspect all angles and motion, then hide the piece and check restoration. Never hide a gap in the pattern by changing coverage.
+
+**Isolate the cause.** Pause motion and exit Pattern. With control and capture access, try `humanoit_garment_fit_map` with `{"id":"INSTANCE","version":"V","map":"strain","angle":"front"}`. Inspect the fold roots for compression (blue) or extension (yellow to red) relative to the arranged shape. Repeat with `"map":"contact"` for body proximity (red within 5 mm, blue at 10 mm or more). These diagnostics cannot establish pressure, penetration or clearance between garments. Inspect the apron against the dress in side view. Fix the neutral shape first. Restore the intended textile, then match weave pitch, deep valleys, sheen and highlight width at full length and up close. Never paint broad folds or shadows from the reference onto the panels.
+
+## Sewn clothing in motion
+
+- **Pin only where the body holds the garment.** A pinned edge binds every sample along it to nearby skin. Point pins also follow skin. Start with the waistband of an apron or the supported shoulder spans of a dress. Check which part of the wearer each attachment follows when the arms lower and the legs separate.
+- **Sew details to the garment.** Join pocket sides, bindings, cuffs, gathers and bow roots to the panels that carry them. Keep the pocket opening, skirt hem and tie ends free where they should move. A floating piece needs a join or a real support. Pinning its perimeter to the body can make a still look plausible while pulling it apart in motion. Inspect point pins on free folds and justify any fully pinned panel.
+- **Check both solves.** A successful Bake drape covers one pose. Before review, run Body → Dynamic with the complete visible outfit. Wait for the final NeDO playback. Watch the arms lower, check the waist, cuffs, seams, apron edges and hem from front and side, and inspect the loop boundary. Reject spikes, holes, frozen folds and layer crossings. Retest after changing the cut, wearer, pins, drape or layer order.
+- **For a paired editor**, use `humanoit_check_garment_motion` with the current outfit version. Inspect the returned images and per-layer pin counts. The three decoded samples are a spot check. Record the backend, angles and times actually inspected. Keep missing motion evidence **UNVERIFIED** and visible problems **REWORK**.
+
+## Make each correction measurable
+
+Match the pose, lens, framing, light and exposure before measuring. Register the pair using multiple independent anchors outside the defect. Keep the same physical span on the wearer in both crops. Inspect a full front and profile, native detail for **each** defining feature and the weakest view. A resized thumbnail cannot reveal stitch structure. Keep a side or oblique view in reserve. Inspect lowered arms separately from a T-pose match.
+
+Use `humanoit_capture_garment_detail` with `{"id":"INSTANCE","version":"V","angle":"front","area":"shoulder","side":"left","size":1024}` for a native crop. In a standalone check, reuse the returned `roi` instead of `area` with the same `expectedCameraKey`. Confirm the pose, exposure and matching scale yourself. For wizard evidence, also include the `wizard` object with the declared feature, then inspect the published pair. Follow `humanoit://wizard` for placement and crop calibration.
+
+Keep one private row per feature with the target ID and crop, construction, first miss, correction, latest paired crop, protected neighbor and verdict. Example with illustrative numbers
+
+| Target | Construction and first miss | Correction and recheck |
+| --- | --- | --- |
+| Left sleeve, front, 60 mm span | Cap gathered into yoke. One broad ridge where three peaks rise. | Add cap fullness and refine locally. Three peaks now visible, outer one too low by 4 px. Cuff position unchanged. Attach the new crop and mark REWORK. |
+
+For a dull sleeve, compare 90th minus 10th percentile grayscale intensity inside the same fabric patch in both frames. Exclude background, seams and skin. Record the two rectangles, image IDs, scale and lighting. A narrower range may come from shallow folds, the finish or the light. Hold two fixed and test the third. Also compare ridge direction and depth in profile. No score can clear a visible defect.
+
+## Who can accept the work
 
 Before splitting work, compare the originals for duplicates and true variations. A loose hem and a half tuck may share one cut. Record what changes per look. Give each maker and critic the skill, relevant views, wearer, pose, adjacent layers and material targets. Assign file ownership, shared swatches, integration and packaging once. If feedback changes the brief, update everyone affected and reopen earlier decisions.
 
 1. **Maker** — Reject your own visible misses. If a shared shader, cut or solver prevents a match, show the lead the failing crop and request the specific change. Keep working on the rest. Never lower the bar to fit a file assignment.
-2. **Independent critic in parallel work** — Inspect the originals and candidate images before reading the maker's assessment. Give a verdict for each piece. For each miss, name the view, what the original does, what the render does and what must change. Recheck the same crop after correction. A maker cannot approve their own submission.
-3. **Lead** — Personally open the matched images for **every look** in the final editor configuration. Inspect the complete dressed wearer, including hair contact, accessories, layers, hosiery, soles and relaxed limbs. Zoom into the weakest detail of each piece. Send every remaining miss back, including ones the critic missed. Recheck affected looks after integration, map changes or a new solve. When working solo, perform a fresh critical review yourself.
+2. **Independent critic** — Compare the target images directly with the latest candidate before seeing maker notes, prior verdicts or scores. Give a verdict for each piece. For each miss, name the view, what the original does, what the render does and what must change. Recheck the same crop after correction. A maker cannot approve their own submission.
+3. **Lead** — Personally open the matched images for **every look** in the final editor configuration. Inspect the complete dressed wearer, including hair contact, accessories, layers, hosiery, soles and relaxed limbs. Zoom into the weakest detail of each piece. Send every remaining miss back, including ones the critic missed. Recheck affected looks after integration, map changes or a new solve. If no independent reviewer is available, keep the review UNVERIFIED. Never invent a reviewer or sign for two roles.
 
-Keep a short private record per piece with the comparison, defect, correction and new evidence. One outstanding piece keeps the look open. Tests, zero collisions, loaded maps, elapsed time and iteration counts never confer visual approval.
+Show work in progress immediately. Keep every open issue visible on resume. One outstanding piece keeps the look open. Tests, zero collisions, loaded maps, elapsed time and iteration counts never confer visual approval.
 
 - **REWORK** — A visible discrepancy remains. Correct it and repeat the comparison.
 - **UNVERIFIED** — Get the missing view, solve or review. If a concrete blocker survives the available fixes, show the evidence and report the work as unfinished.
-- **PASS** — The lead has inspected the final evidence, rechecked every reported defect and can find no visible discrepancy in the requested clothing.
+- **PASS** — The independent critic, maker and lead all pass this version. The lead personally reopened each corrected crop and closed every defect. Request normal approval immediately for that piece.
 
-## Build in the editor
+In New Human bind the visible IDs and defining features with `apparelBrief` before previewing each piece. Follow `nextStep` to gather full views, matched details, a material sweep and sewn motion. Record `apparelVerdict` in critic, maker and lead order as described in `humanoit://wizard`.
+
+Only the user can accept an unfinished wizard draft with **Accept as shown**. Preserve this choice, outstanding differences and missing checks through assembly. A draft decision never confers PASS. A comparison with an accepted save establishes persistence only. Reopen the approved references to judge likeness.
+
+## Library development only
 
 In `src/clothing/`, inspect the nearest working garment before adding a new type.
 

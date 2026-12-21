@@ -1,3 +1,5 @@
+import {addFootShapeControls} from './foot-shape-controls.js'
+import {responseControls} from './foot-response.js'
 import {addNailControls} from './nail-controls.js'
 // Left and right DNA joints have mirrored local frames. The same signed
 // local rotation therefore creates a visually mirrored gesture.
@@ -74,10 +76,12 @@ angle(feet,'Sole','archFlex','Longitudinal arch',-8,12)
 angle(feet,'Sole','metatarsalFan','Metatarsal fan',-2,7)
 action(feet,'Sole','padCompression','Pad loading')
 action(feet,'Sole','plantarFolds','Flexion creases')
+addFootShapeControls(shape)
 shape(feet,'Ankle','ankleWidth','Width',-15,18)
 shape(feet,'Ankle','ankleOffset','Ankle side offset',-5,5,'mm',.1)
 shape(feet,'Ankle','ankleDepth','Depth',-15,18)
 shape(feet,'Ankle','ankleBone','Ankle bones',-2,2.5,'mm',.1)
+shape(feet,'Sole','footResidual','Footsie surface fit',0,100)
 shape(feet,'Sole','forefootWidth','Ball width',-14,16)
 shape(feet,'Sole','forefootTaper','Forefoot taper',-15,14)
 shape(feet,'Sole','innerBall','Inner ball fullness',-4,5,'mm',.1)
@@ -160,6 +164,7 @@ export const digitPresets={
   ballet:{area:feet,label:'Turn out',values:{ankleTurn:21,ankleFlex:-6,ballFlex:8}}
 }
 addNailControls({shape,angle,hands,fingers,feet,toes,labels,action,digitControls})
+digitControls.push(...responseControls)
 const keys=Object.fromEntries(digitControls.map(c=>[c.id,c]))
 export function controlsFor(settings,side,kind){
   const values=Object.create(null)

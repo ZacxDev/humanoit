@@ -1,6 +1,5 @@
 import {Vector3} from 'three'
 import {poseFromFit} from '../head/index.js'
-import {readClip} from './clip.js'
 import {loadRoutine} from './routines.js'
 import {animateIdentity} from './frame.js'
 import {createDynamics} from '../dynamics/engine.js'
@@ -8,10 +7,10 @@ import {createLayer} from '../clothing/layers.js'
 import {prepareContacts} from '../clothing/contact.js'
 import {encodePreview} from './preview-encode.js'
 
-export async function bake({body,model,state,items,template,fit,cuff,db,tracks,start,end,fps,warm,overlap}){
-  const clip=await loadRoutine(template,id=>readClip(id,tracks[id]),db.raw)
+export async function bake({body,model,state,items,template,fit,cuff,db,start,end,fps,warm,overlap}){
+  const clip=await loadRoutine(template,undefined,db.raw)
   body.dynamicPreview=true
-  body.head={previewPose:settings=>poseFromFit(db,body.anchor,settings,fit)}
+  body.head={rawControls:db.raw,previewPose:settings=>poseFromFit(db,body.anchor,settings,fit)}
   for(const cages of [model.rest.breastCages,model.rest.gluteCages]){
     for(const cage of cages??[]){
       for(const v of [cage.root,cage.normal,...cage.rest,...cage.upright])Object.setPrototypeOf(v,Vector3.prototype)

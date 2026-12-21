@@ -18,6 +18,14 @@ const runtime={
   win:{x64:['97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc','48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e']}
 }
 
+// The data root, as in services/humanoit-home.mjs: HUMANOIT_HOME or ~/Humanoit.
+// The command changes directory, so it stops on a relative root before it
+// downloads or writes anything.
+const shellGuard='case "${HUMANOIT_HOME:-/}" in /*) ;; *) echo \'HUMANOIT_HOME requires an absolute path.\' >&2; exit 1;; esac'
+const powershellGuard="if ($env:HUMANOIT_HOME -and $env:HUMANOIT_HOME -notmatch '^([A-Za-z]:[\\\\/]|[\\\\/]{2})') { throw 'HUMANOIT_HOME requires an absolute path.' }"
+const shellRoot='${HUMANOIT_HOME:-${HOME:?}/Humanoit}'
+const powershellRoot="$(if ($env:HUMANOIT_HOME) { $env:HUMANOIT_HOME } else { Join-Path $HOME 'Humanoit' })"
+
 function shellRuntime(platform,hash){
   const os=platform==='linux'?'linux':'darwin'
   const select=arch=>{
@@ -29,7 +37,7 @@ function shellRuntime(platform,hash){
     "if command -v node >/dev/null && node -e 'var v=process.versions.node.split(\".\"); process.exit(+v[0]>22||+v[0]===22&&+v[1]>=12?0:1)'; then :; else "+
       'case "$(uname -m)" in arm64|aarch64) '+select('arm64')+';; x86_64|amd64) '+select('x64')+
       ";; *) echo 'Unsupported CPU. Install Node.js 22.12 or later.' >&2; exit 1;; esac",
-    'tools="${HOME:?}/Humanoit/Tools"',
+    'tools="'+shellRoot+'/Tools"',
     'runtime="$tools/$pkg/bin/node"',
     'if [ ! -e "$runtime" ]; then '+
       'echo "Installing $pkg for Humanoit..."; '+
@@ -48,7 +56,7 @@ function windowsRuntime(){
   return [
     "$runtime=Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source",
     "if ($runtime) { try { if ([version](& $runtime -p 'process.versions.node') -lt [version]'22.12.0') { $runtime=$null } } catch { $runtime=$null } }",
-    "if (-not $runtime) { $tools=Join-Path $HOME 'Humanoit/Tools'",
+    "if (-not $runtime) { $tools=Join-Path "+powershellRoot+" 'Tools'",
     "$runtime=Join-Path $tools '"+pkg+"/node.exe'",
     "if (-not (Test-Path -LiteralPath $runtime)) { Write-Host 'Installing Node.js for Humanoit...'",
     "$tmp=Join-Path ([IO.Path]::GetTempPath()) ('humanoit-node.'+[guid]::NewGuid().ToString('N'))",
@@ -82,7 +90,7 @@ export function companionCommand(manifest,origin,platform){
   // Quote the protocol constraint because zsh expands words beginning with "=".
   const curl=(windows?'curl.exe':'curl')+" -qfsSL --proto-redir '=https' --max-redirs 1 --max-filesize "+maxCompanionBytes+" '"+url+"' -o "
   const hash=platform==='linux'?'sha256sum':'shasum -a 256'
-  const release='Humanoit/Companion/'+sha.slice(0,16)
+  const release='Companion/'+sha.slice(0,16)
   const fresh=windows?[
     "$dir=Join-Path ([IO.Path]::GetTempPath()) ('humanoit.'+[guid]::NewGuid().ToString('N'))",
     "$null=New-Item -ItemType Directory -Path $dir",
@@ -102,11 +110,11 @@ export function companionCommand(manifest,origin,platform){
   // Older manifests only pin the ZIP and still need the original download.
   // For current releases, authenticate the local verifier before running it.
   const select=!installer?fresh:windows?[
-    "$release=Join-Path $HOME '"+release+"'",
+    "$release=Join-Path "+powershellRoot+" '"+release+"'",
     "if (Test-Path -LiteralPath $release) { $entry=Join-Path $release 'install.mjs'",
     "if ((Get-FileHash -Algorithm SHA256 -LiteralPath $entry).Hash -ne '"+installer+"') { throw \"Companion changed. Move $release aside and try again.\" } } else { "+fresh+" }"
   ].join('; '):[
-    'release="${HOME:?}/'+release+'"',
+    'release="'+shellRoot+'/'+release+'"',
     'if [ -e "$release" ] || [ -L "$release" ]; then '+
       '(cd "$release" && echo "'+installer+'  install.mjs" | '+hash+' -c -) || '+
       '{ echo "Companion changed. Move $release aside and try again." >&2; exit 1; }; '+
@@ -114,12 +122,14 @@ export function companionCommand(manifest,origin,platform){
   ].join(' && ')
   const command=windows?[
     "& { $ErrorActionPreference='Stop'",
+    powershellGuard,
     select,
     windowsRuntime(),
     "& $runtime $entry",
     "if ($LASTEXITCODE -ne 0) { throw 'Companion stopped. Review the message above.' } }"
   ].join('; '):'('+[
     'umask 077',
+    shellGuard,
     select,
     '{ '+shellRuntime(platform,hash)+'; }',
     'exec "$runtime" "$entry"'

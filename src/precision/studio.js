@@ -16,7 +16,7 @@ import './studio.css'
 import {download,button,tool,h,div,span,select,clamp,pressed,attr,icon,$} from '../app/ui.js'
 import {faceBalance} from './balance/panel.js'
 import {createViewport} from './viewport.js'
-import {faceDocument,parseFace,sharedKey,draftKey} from './document.js'
+import {faceDocument,faceJSON,readFaceFile,parseFace,sharedKey,draftKey} from './document.js'
 import {groups,curves,definition,locationName,newPoints} from './features.js'
 import {appearanceControls} from '../portrait/complexion.js'
 import {maxPoints} from '../head/precision.js'
@@ -395,12 +395,11 @@ function header(){
   const undoBtn=tool('Undo2','Undo',()=>travel(true)),redoBtn=tool('Redo2','Redo',()=>travel(false))
   undoBtn.id='undo';redoBtn.id='redo'
   const open=tool('FileUp','Import face',()=>file('.json',async f=>{
-    // Reserve 700 KB for the optional encoded lip chart.
-    if(f.size>1.2e6)throw Error('Face file too large')
+    const data=await readFaceFile(f)
     await head.enableCreator()
-    doc=parseFace(JSON.parse(await f.text()),head);expression='';header();update()
+    doc=parseFace(data,head);expression='';header();update()
   }))
-  const exp=tool('Download','Export face',()=>download(JSON.stringify(doc,null,2),doc.name+'.face.json','application/json'))
+  const exp=tool('Download','Export face',()=>download(faceJSON(doc),doc.name+'.face.json','application/json'))
   const brand=div('brand',attr(h('img'),{src:'./humanoit.png',alt:'',width:24,height:24}),'Humanoit',span('','Face Studio'))
   title.onchange=()=>{doc.name=title.value.trim()||'Untitled face';update()}
   const preset=faceSelect('Base identity',{...head.presets,...head.nativePresets},selectedPreset(doc.head),v=>{

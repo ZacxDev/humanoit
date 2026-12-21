@@ -1,11 +1,11 @@
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
-import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {mkdir,readFile,writeFile,rename} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import {turnaround} from '../scripts/hair-studio/turnaround.mjs'
 import {providerConfig} from './api-keys.mjs'
+import {humanoitPaths} from './humanoit-home.mjs'
 import {safeHairService} from './safe-hair.mjs'
 
 const tripo='https://openapi.tripo3d.ai/v3'
@@ -156,10 +156,11 @@ export function createService(env,dir,fetcher=fetch){
 }
 function setup(server){
   const env=providerConfig(server)
-  const service=createService(env,join(homedir(),'.forma','hair-jobs'))
+  const service=createService(env,humanoitPaths().hairJobs)
   const safe=safeHairService()
   // A closed panel can resume its job. A stopped Companion releases its workers.
   server.httpServer?.once('close',safe.close)
+  server.trackBackgroundJob?.(()=>safe.busy)
   server.middlewares.use('/api/forma-hair',async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Content-Type','application/json')

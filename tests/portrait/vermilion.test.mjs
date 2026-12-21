@@ -1,4 +1,3 @@
-import {addonPath} from '../../services/addon-path.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -20,9 +19,6 @@ test('lip coordinates cover the seam, follow each rim and exclude the body',asyn
     assert.ok(Math.abs(band.getY(id)-sign)<.01)
   }
   for(let i=24049;i<band.count;i++)assert.equal(band.getX(i),-24)
-  const scan=readFileSync(addonPath('portrait/lip-scan/height.r8'))
-  assert.equal(scan.length,512*256)
-  assert.ok(scan.some(v=>v>152)&&scan.some(v=>v<104))
 })
 
 test('diffusion conserves constant colour and has no directional bias',()=>{

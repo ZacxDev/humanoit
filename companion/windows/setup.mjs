@@ -39,9 +39,15 @@ function checkout(root, name, url, revision, run) {
   return dir
 }
 
-export function installCloth({root, bakeCommand} = nativeRuntime(), run = execute) {
+// uv keeps its cache and the Python it downloads in the Humanoit data root.
+export function uvEnv(paths, env = process.env) {
+  return {...env, UV_CACHE_DIR: paths.uvCache, UV_PYTHON_INSTALL_DIR: paths.python, UV_PYTHON_PREFERENCE: 'only-managed'}
+}
+
+export function installCloth({root, paths, bakeCommand} = nativeRuntime(), run = execute) {
+  const uv = (args, options) => run('uv.exe', args, {...options, env: uvEnv(paths)})
   run('git.exe', ['--version'])
-  run('uv.exe', ['--version'])
+  uv(['--version'])
   mkdirSync(root, {recursive: true})
   const source = checkout(root, 'source', 'https://github.com/Ni-zav/nedo-blender.git',
     '50feb2ca5fa6e9c20010ca0a78c32f7b3c757720', run)
@@ -54,11 +60,11 @@ export function installCloth({root, bakeCommand} = nativeRuntime(), run = execut
   const python = cloth.program
   if (!existsSync(python)) {
     if (existsSync(venv)) throw new Error(`Incomplete Python environment in ${venv}. Move it aside and run setup again.`)
-    run('uv.exe', ['venv', '--python', '3.12', venv])
+    uv(['venv', '--python', '3.12', venv])
   }
-  run('uv.exe', ['pip', 'install', '--python', python, 'numpy==2.5.5', 'scipy==1.18.1', source])
+  uv(['pip', 'install', '--python', python, 'numpy==2.5.5', 'scipy==1.18.1', source])
   run(python, [...cloth.args, '--probe'], cloth.options)
-  run('uv.exe', ['pip', 'install', '--python', python, 'warp-lang==1.18.0'])
+  uv(['pip', 'install', '--python', python, 'warp-lang==1.18.0'])
   run(garment.program, [...garment.args, '--probe'], garment.options)
 }
 

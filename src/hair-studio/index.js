@@ -15,8 +15,8 @@ import {contactField,garmentSurfaces} from './contact.js'
 import {earColliders} from './preview.js'
 import {simulate,shakeForce,dt} from './dynamics.js'
 import {strands} from './render.js'
+import {illustratedLocks} from './anime-locks.js'
 import {decodeAsset,fittedGeometry,validateGroomAsset} from './import.js'
-import {bindEpicRoots} from './epic-grooms.js'
 
 // Compare the actual fitted output before retiring a reusable bake. A new
 // garment field can differ entirely below the tips, even on the same body.
@@ -32,7 +32,7 @@ export function hairStudio(body,parent){
   parent.add(root)
   let bind,project,base,asset,key,shapeKey,source,view,current,physics,request,model,look,colliders,canShow,lastHead
   let contact,scalp,fitKey,stats,liveTime=null,liveField,liveUpdate,live
-  let shakeWorker
+  let shakeWorker,illustration
   let mode='Hybrid',preferred,lastGroom,playing,brushing=false,shakeToken=0
   const session=lockSession(root,()=>{
     const restart=physics&&!playing&&root.visible&&wantsLocks()
@@ -56,9 +56,13 @@ export function hairStudio(body,parent){
     }
     return layers
   }
+  function releaseView(){
+    illustration?.dispose();illustration=null
+    view?.dispose();view=null
+  }
   function clear(){
     stop()
-    session.bind(null);view?.dispose();view=null
+    session.bind(null);releaseView()
     liveField=liveUpdate=null;brushing=false
     source?.removeFromParent();source?.geometry.dispose();source?.material.dispose()
     contact=scalp=fitKey=stats=liveTime=current=null
@@ -318,12 +322,12 @@ export function hairStudio(body,parent){
       base=s.cut==='custom'?{...asset,cut:s.cut}:{...preset(s.cut),cut:s.cut}
       const roots=new Float32Array(base.src.length/N)
       for(let k=0;k<roots.length;k+=3)roots.set(base.src.subarray(k*N,k*N+3),k)
-      bind=base.anchors?bindEpicRoots(base,body,base.links.length):(project??=projector(body,true,true))(roots)
+      bind=(project??=projector(body,true,true))(roots)
       base.roots=roots
       if(base.fibers){
         const points=new Float32Array(base.fibers.length/N)
         for(let k=0;k<points.length;k+=3)points.set(base.fibers.subarray(k*N,k*N+3),k)
-        base.bindFibers=base.anchors?bindEpicRoots(base,body):project(points)
+        base.bindFibers=project(points)
         base.fiberRoots=new Float32Array(points.length)
       }
       key=null
@@ -333,7 +337,7 @@ export function hairStudio(body,parent){
     const {cut,density,length,part,volume,curl,clump,frizz,hold,zones,edits}=s
     if(!Number.isInteger(density)||density<1||density>20000||!knownCut(cut))throw Error('Invalid hair preset or strand count.')
     const geometryEdits=edits.filter(e=>e.op!=='Tint'&&e.op!=='Untint')
-    const next=JSON.stringify([cut,density,length,part,volume,curl,clump,frizz,hold,zones,geometryEdits,s.endHeight,s.tipVariation])
+    const next=JSON.stringify([cut,density,length,part,volume,curl,clump,frizz,hold,zones,geometryEdits,s.curlGuides,s.endHeight,s.tipVariation])
     const layers=m.preview?null:surfaces(m)
     const signature=layers?surfaceFit(fitKey,layers,matrix):fitKey
     const edited=key!==next||!base.prev||roots.some((x,i)=>Math.abs(x-base.prev[i])>.00001)
@@ -348,9 +352,7 @@ export function hairStudio(body,parent){
     const styled=style(base,s,roots)
     const fibers=children(base,styled,s)
     const follow=cut==='custom'&&!base.strandOnly&&s.fit?.follow?{base,groom:s}:null
-    // The close crop is fixed to the scalp. Its nape hairs should stay on
-    // the skin instead of being routed around the collar like long locks.
-    stats=base.closeCrop?null:settle(styled,fibers,field,follow)
+    stats=settle(styled,fibers,field,follow,s.curlGuides)
     trimFibers(base,fibers,s)
     fitKey=signature
     if(!edited&&view&&identical(current.out,styled.out)&&identical(view.fibers.out,fibers.out)){
@@ -362,7 +364,7 @@ export function hairStudio(body,parent){
       session.view?.useSurface(contact)
       return
     }
-    stop();view?.dispose()
+    stop();releaseView()
     current=styled
     scalp=scalpField(body,head)
     contact=field
@@ -417,8 +419,15 @@ export function hairStudio(body,parent){
     nextWorld.multiplyMatrices(parent.parent.matrixWorld,nextSkull.matrix).multiply(root.matrix).multiply(view.mesh.matrix)
     return view.prepareOrder(nextWorld,sample,slots)
   }
+  // The live preview temporarily substitutes a solid illustration. Keep
+  // diagnostics and the editable groom independent of the selected style.
+  function prepareAnime(pipelineLook){
+    if(!root.visible||!view||!look?.groom||source?.visible||mode==='Guides'||mode==='Locks')return
+    illustration??=illustratedLocks(base,current,view)
+    return illustration.prepare(api,{...look,animeShading:pipelineLook.animeShading??pipelineLook.pipelineSettings?.anime})
+  }
   let radius
-  const api={root,update,shake,stop,display,prepareMotion,bakeInput,ensureLocks,prepareOrder,
+  const api={root,update,shake,stop,display,prepareMotion,bakeInput,ensureLocks,prepareOrder,prepareAnime,
     watchLocks:session.watch,get lockStatus(){return session.status},
     get locks(){return session.bake},get hybrid(){return session.view},
     brush(active){brushing=active;display();if(view)material(!!playing)},

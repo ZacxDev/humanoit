@@ -1,19 +1,13 @@
 import {Color,Vector4} from 'three'
-import epicTables from '../epic/tables.js'
-const catalog=epicTables['studio/slot-index.json']
+import {catalog,levels,slotKeys,slotTitle} from './material-layout.js'
 import {eyeGraph,graphParameters,graphFields} from '../portrait/eye-graph.js'
 import {lashColor} from '../portrait/lash-color.js'
-export {catalog}
-export const slotKeys=Object.keys(catalog)
-export const levels=slotKeys.filter(k=>k.startsWith('LOD'))
+export {catalog,levels,slotKeys,slotTitle}
 export const activeAt=(key,level)=>catalog[key]?.levels?.includes(level)===true
 export const slotFile=k=>'material'+k
 export const materialFiles=slotKeys.map(slotFile)
 export const inheritSource=look=>!look.creatorMaterials?.enabled||look.creatorMaterials.inherit===true
 export const newSlotSet=()=>({enabled:false,inherit:false,lod:levels[0],items:{}})
-export const slotTitle={LOD0:'Face · LOD 0',LOD1:'Face · LOD 1',LOD2:'Face · LOD 2',LOD3:'Face · LOD 3',LOD4:'Face · LOD 4',
-  LOD5to7:'Face · LOD 5–7',EyeLeft:'Left eye',EyeRight:'Right eye',EyeShell:'Eye shell',
-  LacrimalFluid:'Tear film',Teeth:'Teeth',Eyelashes:'Eyelashes',EyelashesHiLods:'Eyelashes · high LOD',Body:'Body'}
 export function materialSlot(look,key){
   const m=look.creatorMaterials
   if(!m?.enabled)return

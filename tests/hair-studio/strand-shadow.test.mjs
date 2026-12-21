@@ -224,6 +224,7 @@ test('the first active motion sample shares the rest lattice and blends without 
   const {view,prepare,compile,shadows}=fixture(t)
   prepare()
   const {uniforms}=compile(),rest=uniforms.strandDensity.value
+  const fittedGrid=uniforms.strandGrid.value.clone()
   shadows.restore()
   const sample=mm=>{
     for(let j=0;j<N;j++)view.motion.image.data[j*4]=mm*.001
@@ -232,10 +233,91 @@ test('the first active motion sample shares the rest lattice and blends without 
     return center(uniforms)
   }
   assert.ok(Math.abs(sample(2.01))<.0001)
+  const moving=uniforms.strandDensity.value
+  assert.notEqual(moving,rest)
+  // Equal cell sizes alone leave the coarser shadow levels out of phase.
+  assert.deepEqual(uniforms.strandGrid.value,fittedGrid)
+  for(const axis of ['width','height','depth'])assert.equal(moving.image[axis],rest.image[axis])
+  for(const texture of [rest,moving]){
+    assert.equal(texture.generateMipmaps,true)
+    assert.equal(texture.minFilter,T.LinearMipmapLinearFilter)
+    assert.equal(texture.magFilter,T.LinearFilter)
+  }
+  assert.ok(moving.image.data.every((value,i)=>value===rest.image.data[4*i]))
   const transition=sample(5)
   assert.ok(transition>.00025&&transition<.0045)
   assert.ok(Math.abs(sample(12)-.012)<.001)
   assert.equal(sample(5),transition)
   sample(0)
   assert.equal(uniforms.strandDensity.value,rest)
+})
+
+// HAIR_BROWSER=1 node --test tests/hair-studio/strand-shadow.test.mjs
+if(process.env.HAIR_BROWSER==='1')test('broad light filters distant hair under the jaw while contact stays sharp',async t=>{
+  const {build}=await import('esbuild'),{chromium}=await import('playwright-core')
+  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
+    import * as T from 'three'
+    import {createStrandShadows} from './src/hair-studio/strand-shadow.js'
+    window.probe={T,createStrandShadows}
+  `},bundle:true,write:false})
+  const browser=await chromium.launch({channel:'chrome',headless:true})
+  t.after(()=>browser.close())
+  const page=await browser.newPage(),errors=[]
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+  await page.addScriptTag({content:bundle.outputFiles[0].text})
+  const result=await page.evaluate(()=>{
+    const {T,createStrandShadows}=window.probe
+    const renderer=new T.WebGLRenderer(),scene=new T.Scene(),group=new T.Group()
+    renderer.shadowMap.enabled=true
+    renderer.setSize(128,4)
+    const camera=new T.OrthographicCamera(-.048,.048,.0001,-.0001,.01,1)
+    camera.position.z=.5
+    const geometry=new T.PlaneGeometry(.096,.0002,64,1)
+    const skin=new T.Mesh(geometry,new T.MeshStandardMaterial())
+    skin.receiveShadow=true
+    skin.material.defines.STUDIO_PREVIEW=1
+    const data=new Uint8Array(32**3),grid=new T.Data3DTexture(data,32,32,32)
+    grid.format=T.RedFormat
+    grid.generateMipmaps=true
+    grid.minFilter=T.LinearMipmapLinearFilter
+    grid.magFilter=T.LinearFilter
+    const hair=new T.Object3D()
+    hair.material={visible:true,defines:{FINE_STRANDS:1},uniforms:{
+      extinction:{value:grid},gridOrigin:{value:new T.Vector3().setScalar(-.096)},gridScale:{value:1/.006},offsetMode:{value:0}
+    }}
+    const view={mesh:hair,fibers:{ids:[0]},motion:{version:0,image:{data:new Float32Array(4)}}}
+    const shadows=createStrandShadows(group,{view})
+    group.add(hair,skin)
+    const ambient=new T.AmbientLight(0xffffff,2.4)
+    const lights=Array.from({length:3},()=>new T.DirectionalLight(0xffffff,0))
+    scene.add(group,ambient,...lights)
+    scene.onBeforeRender=(r,s,c)=>shadows.prepare(r,c)
+    scene.onAfterRender=()=>shadows.restore()
+    const gl=renderer.getContext(),bytes=new Uint8Array(128*4)
+    function contrast(direction,distance,rim=false){
+      // Identical mirrored bands of hair, two cells wide, with two-cell gaps.
+      data.fill(0)
+      for(let z=0;z<32;z++)for(let x=0;x<32;x++)if(x%4<2)
+        data[x+32*(16+direction*distance+32*z)]=60
+      grid.needsUpdate=true
+      const n=geometry.attributes.normal
+      for(let i=0;i<n.count;i++)n.setXYZ(i,0,direction,0)
+      n.needsUpdate=true
+      ambient.intensity=rim?0:2.4
+      lights[2].intensity=rim?2:0
+      lights[2].position.set(0,direction,0)
+      renderer.render(scene,camera)
+      gl.readPixels(0,1,128,1,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
+      const row=bytes.filter((_,i)=>i%4===0)
+      return Math.max(...row)-Math.min(...row)
+    }
+    return {under:contrast(-1,5),above:contrast(1,5),contact:contrast(-1,1),
+      rimUnder:contrast(-1,9,true),rimAbove:contrast(1,9,true),error:gl.getError()}
+  })
+  assert.deepEqual(errors,[])
+  assert.equal(result.error,0)
+  // The clear side and nearby hair must still cast visible shadows.
+  assert.ok(result.above>40&&result.contact>40&&result.rimAbove>40)
+  assert.ok(result.under<result.above*.4)
+  assert.ok(result.rimUnder<result.rimAbove*.4)
 })

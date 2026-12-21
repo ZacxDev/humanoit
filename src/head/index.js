@@ -1,10 +1,8 @@
-import {pinnedVertices} from './sculpt.js'
+import {dentalFrames,jawMatrix} from './dental-frame.js'
 import {createCoupling} from './coupling.js'
 import {createWeld} from './weld.js'
 import {headFrame as frame} from './projection.js'
 import {shapeCrowns,styleSmile} from './dental-identity.js'
-import {toothWeights} from './teeth.js'
-import {dentalChannels,dentalParameters} from './dental.js'
 import {neckBlend} from './neck.js'
 import {createSupport} from './support.js'
 import {jawFit} from './jaw.js'
@@ -16,7 +14,7 @@ import {enableHandleMath} from './handle-math.js'
 import {makeStrokeTool} from './strokes.js'
 import {ocularFit} from './ocular.js'
 import {precisionLayer,lidClosure} from './precision.js'
-import {smoothingLayer} from './smoothing.js'
+import {smoothingLayer,smoothingPins} from './smoothing.js'
 import {createAnatomy} from './anatomy.js'
 import {readHead,HEAD,JOINTS,LEFT,RIGHT,LIDS} from './archive.js'
 import {readLibrary,registerNeutral as storeNeutral,nativeIdentity,importedNeutral} from './library.js'
@@ -39,8 +37,6 @@ function fitVariants(db,delta,{teeth={},lashes:style='default'},imported){
   const native=db.native.slice()
   if(imported?.clean)native.set(imported.mesh.subarray(0,LIDS*3))
   else for(let i=0;i<LIDS*3;i++)native[i]+=delta[i+JOINTS*3]
-  const weights=toothWeights(teeth)
-  for(let i=0;i<weights.length;i++)if(weights[i])addMode(native,HEAD*3,db.toothModes,db.toothModesScale,i,weights[i])
   shapeCrowns(db,native,HEAD*3,LEFT-HEAD,teeth)
   const lash=typeof style==='number'?style:lashes.findIndex(x=>x.id===style)
   // Apply the centroid translation of the roots to each
@@ -62,7 +58,7 @@ function fitVariants(db,delta,{teeth={},lashes:style='default'},imported){
     const correction=imported.lashCorrection
     for(let i=0;i<correction.length;i++)native[i+LIDS*3]+=correction[i]
   }
-  addMode(native,LIDS*3,db.lashModes,db.lashModesScale,lash-1,1)
+  if(lash>0)addMode(native,LIDS*3,db.lashModes,db.lashModesScale,lash-1,1)
   return native
 }
 
@@ -143,11 +139,10 @@ export async function loadHead(data,options={}){
   const support=createSupport(db,anchor)
   const sculpt=createAnatomy(db,anchor),jaw=jawFit(db,anchor),orbit=ocularFit(db,anchor)
   let socket,patches
-  const dental=dentalChannels()
   const layout={dnaToAnchor:db.fit,lashBase:base.slice(LIDS*3),blinkLeft:db.raw.indexOf('eyeBlinkL'),blinkRight:db.raw.indexOf('eyeBlinkR'),teethBase:base.slice(HEAD*3,LEFT*3),eyeLeftBase:base.slice(LEFT*3,RIGHT*3),eyeRightBase:base.slice(RIGHT*3,LIDS*3),teeth:db.teethFaces,toothUV:db.toothUV,eyeLeft:db.eyeLeftFaces,eyeRight:db.eyeRightFaces,
-    teethAtlas:{vertex:db.teethAtlasVertex,faces:db.teethAtlasFaces,uv:db.teethAtlasUV},
     lashAtlas:{vertex:db.lashAtlasVertex,faces:db.lashAtlasFaces,uv:db.lashAtlasUV},
     strips:db.strips,stripCounts:db.stripCounts,stripTop:db.stripTop}
+  layout.jaws=dentalFrames(db,layout.teethBase)
   let identityKey,delta,geometryKey,cached,imported,shapeKey,projected
   function registerNeutral(id,snapshot){
     const entry=storeNeutral(db,id,snapshot),input=entry.imported
@@ -178,7 +173,7 @@ export async function loadHead(data,options={}){
     return Object.hasOwn(allPresets,id)||!!nativeIdentity(db,id)
   }
   function fit(settings,preview){
-    const {expression,rawExpression,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,smoothing,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,neckFit,...shape}=settings
+    const {expression,rawExpression,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,smoothing,localSmoothing,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,neckFit,...shape}=settings
     const key=JSON.stringify(shape)
     if(key!==shapeKey){
       const entry=importedNeutral(db,shape)
@@ -195,18 +190,14 @@ export async function loadHead(data,options={}){
       smoothingKey=undefined
       identityKey=id
     }
-    const finish=JSON.stringify([smoothing,!!preview])
+    const finish=JSON.stringify([smoothing,localSmoothing,!!preview])
     if(finish!==smoothingKey){
       imported=importedNeutral(db,shape)
       delta=unfiltered
       fieldState=preview??{}
-      if(smoothing){
+      if(smoothing||localSmoothing){
         relax??=smoothingLayer(db,anchor,data.triangles)
-        const pins=settings.pins?.length?pinnedVertices(listing.markers(settings),settings):new Set()
-        if(points?.strength!==0)for(const [i,v] of Object.entries(points?.points??{})){
-          if(v?.[0]===0&&v[1]===0&&v[2]===0)pins.add(+i)
-        }
-        delta=relax(delta,smoothing,pins,fieldState)
+        delta=relax(delta,smoothing,smoothingPins(listing,settings),fieldState,localSmoothing)
       }
       if(imported&&delta!==projected)imported.clean=false
       smoothingKey=finish
@@ -248,7 +239,7 @@ export async function loadHead(data,options={}){
   // Slice views here so cloning a small table never copies the whole archive.
   function motionTables(){
     const tables={}
-    for(const key of ['raw','native','fit','mask','toothUV','toothModes','toothModesScale','assetLashes',
+    for(const key of ['raw','native','fit','mask','toothUV','assetLashes',
       'stripCounts','rootOffsets','rootIds','strips','lashModes','lashModesScale','psdRows','psdCols',
       'psdValues','jointControlOffsets','jointChannels','jointValues','parents','bindLocal',
       'bindRot','bindOrigin','skinWeights','skinOffsets','skinIds']){
@@ -266,6 +257,11 @@ export async function loadHead(data,options={}){
     const key=JSON.stringify([local,inspectTeeth,!!preview])
     if(key!==geometryKey){
       let fitted=fit(settings,preview)
+      // Solve contacts in the fitted identity before applying expression.
+      const resting=toAnchor(anchor,db,fitted)
+      const restMouth=resting.subarray(3*HEAD,3*LEFT)
+      const [upper,lower]=layout.jaws.map(j=>jawMatrix(j,restMouth))
+      const closedFrame=upper.invert().multiply(lower).elements
       // Only the named muscle controls switch to the volume. Direct joint
       // edits, gaze and the legacy brow channels retain their native behavior.
       // Bind to the resting surface before the lid or pose correctives run.
@@ -275,13 +271,25 @@ export async function loadHead(data,options={}){
       const raw=inspectTeeth?new Float32Array(263):(simulate?jointsOnly:express)(settings,fitted,delta)
       const posing=closeLids(delta,socket.open,raw,socket)
       if(posing!==delta)fitted=fitVariants(db,posing,settings,imported)
-      const channels=inspectTeeth?dental(dentalParameters(db,patches),settings.teeth?.jawOpen):undefined
-      const posed=toAnchor(anchor,db,rig(fitted,posing,styleSmile(db,raw,settings.smileStyle),undefined,channels,settings.anatomy))
+      // The inspection pose uses the ordinary facial rig. It never enters
+      // the stored expression, neutral DNA, or animation tracks.
+      let pose
+      if(inspectTeeth){
+        const width=Math.abs(resting[3*6135]-resting[3*12074])
+        const depth=resting[3*12104+1]-resting[3*12071+1]
+        const spread=clamp(.63+(.050-width)*12,.31,.8)
+        const exposure=clamp((depth-.018)*12,-.13,.11)
+        const open=clamp(settings.teeth?.jawOpen??0,0,1)
+        pose=jointsOnly({expression:{smile:.62,stretch:spread,upperLip:clamp(.95+exposure,0,1),
+          lowerLip:clamp(.897+exposure+.105*open,0,1),jawOpen:.052+.898*open+.092*open*(1-open)}})
+      }else pose=styleSmile(db,raw,settings.smileStyle)
+      const posed=toAnchor(anchor,db,rig(fitted,posing,pose,undefined,undefined,settings.anatomy))
       const p=inspectTeeth?posed:compress(posed,raw,settings.smileCompression)
       if(simulate)volume.deform(rest,p.subarray(0,HEAD*3),expr)
       const part=(lo,hi)=>p.subarray(3*lo,hi===undefined?p.length:3*hi)
+      const {jawOpen,...dentition}=settings.teeth??{}
       cached={brows:settings.anatomy,scale:clamp(Number(settings.scale??1),.75,1.3),anchor:part(0,HEAD),teeth:part(HEAD,LEFT),eyeLeft:part(LEFT,RIGHT),eyeRight:part(RIGHT,LIDS),
-        lashes:part(LIDS),lashStyle:settings.lashes??'default',inspectTeeth,raw,layout}
+        dentition:{...dentition,closedFrame},lashes:part(LIDS),lashStyle:settings.lashes??'default',inspectTeeth,raw,layout}
       if(fieldState.levels)fields.set(cached.anchor,fieldState.levels)
       recipe={projected}
       geometryKey=key
@@ -318,7 +326,7 @@ export async function loadHead(data,options={}){
     registerPreset(db,id,identity(settings),delta,listing.markers(settings).map(m=>m.vertex))
   }
   options.onProgress?.(1)
-  return {controls,presets,nativePresets,expressions,expressionPresets,teethControls,lashes,rawControls:db.raw,reliefCount:db.reliefCount??0,
+  return {controls,presets,nativePresets,expressions,expressionPresets,teethControls,lashes,rawControls:db.raw,mappedExpressions:db.mappedExpressions,reliefCount:db.reliefCount??0,
     precisionOffset:precision.offset,facePreview,
     ...listing,stroke,enableCreator,enablePicking,get picker(){return picker},transformInfo,editRegion,get direct(){return !!db.dmt},mirrorVertex:id=>db.mirror[id],canDetail:id=>id>=0&&id<HEAD&&db.mask[id]>=.9,apply,couple,previewPose,previewState,motionTables,neutral,binding,archiveFace,openFaceState,hasIdentity,registerNeutral,measure:measurements(db)}
 }

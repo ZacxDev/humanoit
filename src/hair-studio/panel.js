@@ -19,6 +19,9 @@ import {paintSelection} from './paint-selection.js'
 import {refineLocks} from './lock-refine-panel.js'
 import {resetEdits} from './reset-edits.js'
 import {referenceTools} from './reference.js'
+import {blendTools} from './blend-panel.js'
+import {silhouetteTools} from './silhouette-panel.js'
+import {fitTools} from './fit-panel.js'
 import './studio.css'
 
 const sessions=new WeakMap()
@@ -100,6 +103,13 @@ export function hairPanel(ctx,colors){
   }
   async function load(file,key,generated=false){
     if(!file||!alive())return
+    if(/\.locks\.json$/i.test(file.name)){
+      if(file.size>1e6)throw Error('Choose a lock recipe under 1 MB.')
+      const {authorHair}=await import('./author.js')
+      const {data,groom,color,name}=authorHair(JSON.parse(await file.text()))
+      if(alive())await preview(groom,data,name,color,false)
+      return
+    }
     if(/\.hair$/i.test(file.name)){
       const entry=await readHairFile(file)
       if(alive())await applyStyle(ctx,entry)
@@ -112,6 +122,7 @@ export function hairPanel(ctx,colors){
     }else data=file==='sample'?example():await readWig(file)
     if(!data||!alive())return
     const fit={...fitDefaults,...data.fit}
+    if(data.up)fit.up=data.up
     const checkPlacement=!key&&file!=='sample'&&!data.fit
     await preview({...settings('custom'),pending:true,fit},data,file.name||'Practice bob',data.color,checkPlacement)
   }
@@ -146,7 +157,7 @@ export function hairPanel(ctx,colors){
     actions.append(reset)
     return div('stack',amount,variation,actions)
   }
-  const open=button('Import',guard(ctx,async()=>load(await readFile('.glb,.obj,.hair'))),'Upload','link','Open a .hair style or a hair-only OBJ or GLB')
+  const open=button('Import',guard(ctx,async()=>load(await readFile('.glb,.obj,.hair,.locks.json'))),'Upload','link','Open a .hair style, .locks.json recipe or hair-only OBJ or GLB')
   const remove=()=>ctx.edit(st=>{
     Object.assign(st.look,{hair:'none',showHair:true})
     delete st.look.groom;delete st.attachments.groom
@@ -258,32 +269,63 @@ export function hairPanel(ctx,colors){
       'Automatic placement was uncertain. Check Rotate, Size and Lift before growing hair.':
       'Orbit to check the ears and nape. Approve only when the wig fits.')
     if(s.edits.length||s.lockGroups||s.rootOffsets||s.guideWidths)msg.textContent+=' A new solve clears strokes, refinements, painted roots and saved groups.'
+    msg.setAttribute('role','status')
+    const bar=attr(h('progress','groom-progress'),{max:100,'aria-label':'Growing hair'})
+    bar.hidden=true
     const run=button('Approve shape & grow hair',async()=>{
       if(run.disabled)return
       const cancel=new AbortController()
-      abort.signal.addEventListener('abort',()=>cancel.abort(),{once:true})
+      const signal=AbortSignal.any([abort.signal,cancel.signal])
       stop.onclick=()=>cancel.abort()
-      run.disabled=true;stop.hidden=false;fit.inert=true
+      run.disabled=run.hidden=fit.inert=true
+      stop.hidden=bar.hidden=false
+      bar.removeAttribute('value')
       msg.textContent='Preparing the hair solver…'
+      function progress(p){
+        bar.value=p
+        msg.textContent='Growing 20,000 strands · '+p+'%'
+      }
       try{
         const {positions,indices,flowMap}=studio.asset
-        const curves=await solve(studio.source.geometry,s.fit,p=>msg.textContent='Solving 20,000 strands · '+p+'%',cancel.signal,flowMap,flowMap?.coverage?studio.scalpRadius:null)
+        const curves=await solve(studio.source.geometry,s.fit,progress,signal,flowMap,flowMap?.coverage?studio.scalpRadius:null)
         if(!alive())return
+        stop.hidden=true
+        bar.value=100
+        msg.textContent='Preparing the preview…'
         const g=finishSolve(s,curves)
         await preview(g,{positions,indices,flowMap,...curves},draft.item.name,draft.color)
-        ctx.notify('Hair ready · '+curves.links.length.toLocaleString()+' strands')
-      }catch(e){if(msg.isConnected)msg.textContent=e.message;else ctx.error(e)}
-      finally{run.disabled=false;stop.hidden=true;fit.inert=false}
+        if(ctx.s===state)ctx.notify('Hair ready · '+curves.links.length.toLocaleString()+' strands')
+      }catch(e){
+        if(alive())msg.textContent=cancel.signal.aborted?'Solve cancelled. Your fit is unchanged.':e.message
+        else if(ctx.s===state&&e.message!=='Solve cancelled')ctx.error(e)
+      }finally{
+        run.disabled=run.hidden=fit.inert=false
+        stop.hidden=bar.hidden=true
+        stop.onclick=null
+      }
     },'Waypoints','primary fill')
     const stop=button('Cancel solve',null,'X','secondary fill');stop.hidden=true
-    const fit=div('stack',toggle('Wire overlay',s.wire,v=>redraw(g=>g.wire=v,'commit')),
+    const up=draft?.data?.up
+    const axis=up&&row('Up axis',select('Wig up axis',[['auto','Auto · '+up.toUpperCase()+' up'],['y','Y up'],['z','Z up']],
+      draft.axis??'auto',value=>redraw(g=>{
+        draft.axis=value
+        const selected=value==='auto'?up:value
+        if(g.fit.up===selected)return
+        g.fit.up=selected
+        // Only replace untouched automatic values. Keep manual adjustments.
+        for(const [key,initial] of Object.entries(draft.data.fit??{})){
+          const previous=g.fit.up===up?fitDefaults[key]:initial
+          if(g.fit[key]===previous)g.fit[key]=g.fit.up===up?initial:fitDefaults[key]
+        }
+      },'commit')))
+    const fit=div('stack',axis,toggle('Wire overlay',s.wire,v=>redraw(g=>g.wire=v,'commit')),
       row('Grooming',select('Grooming',[['follow','Follow mesh'],['raw','Original flow'],['comb','Combed'],['bangs','Combed with bangs']],
         s.fit.follow?'follow':!s.fit.comb?'raw':s.fit.bangs?'bangs':'comb',
         v=>redraw(g=>{g.fit.follow=v==='follow';g.fit.comb=v==='comb'||v==='bangs';g.fit.bangs=v==='bangs'},'commit'))),
       toggle('Smooth long waves',!!s.fit.longLocks,v=>redraw(g=>g.fit.longLocks=v,'commit')),
       row('Parting',select('Parting',['Auto','Center','Left','Right','Whorl'].map((v,i)=>[i,v]),s.fit.parting,v=>redraw(g=>g.fit.parting=+v,'commit'))),
       ...[['Hairline','hairline',-45,55,'°'],['Over chest','drape',-150,150,'mm'],['Chest sweep','sweep',-100,100,'mm'],['Size','scale',40,220,'%'],['Height','height',40,180,'%'],['Depth','depth',40,180,'%'],['Lift','y',-130,130,'mm'],['Forward','z',-150,150,'mm'],['Across','x',-120,120,'mm'],['Rotate','yaw',-180,180,'°'],['Pitch','pitch',-180,180,'°']].map(a=>field(...a,'fit')))
-    area.append(titleRow('Fit the wig'),msg,run,stop,fit)
+    area.append(titleRow('Fit the wig'),msg,bar,run,stop,fit)
     return area
   }
   const status=attr(info(''),{role:'status'})
@@ -349,6 +391,8 @@ export function hairPanel(ctx,colors){
     }
     area.append(choose('Display hair',modes,studio.mode,show,'groom-display'),status,rebuild)
     const disposeReference=referenceTools(ctx,ui,area)
+    silhouetteTools(ctx,ui,area,abort.signal)
+    fitTools(ctx,ui,area,abort.signal)
     area.append(titleRow('Brush'),choose('Hair brush',[['Orbit','Pan'],'Select','Sculpt','Shape','Grab','Comb','Puff','Smooth','Scissors','Cut','Grow','Part','Pin','Tint','Untint','Roots'],ui.tool,tool,'dense'),
       row('Section',select('Hair section',regions.map((r,i)=>[i,r]),ui.zone,k=>{ui.zone=+k;ctx.panel(true)})))
     const groups=lockGroups(ctx,ui,area)
@@ -406,6 +450,7 @@ export function hairPanel(ctx,colors){
       else cleanup=tracing?shapeTool(ctx,ui):brush(ctx,ui,selecting?groups.select:undefined)
     }
     refineLocks(ctx,ui,area)
+    blendTools(ctx,ui,area)
     const detailed=toggle('Detailed strands',s.strandDetail,value=>redraw(g=>g.strandDetail=value,'commit'))
     const adaptive=toggle('Adaptive viewport',adaptiveStrands(s),value=>redraw(g=>g.adaptiveStrands=value,'commit'))
     const preview=div('stack',adaptive,info('Uses fewer triangles while you work. Turn off to inspect every strand at full detail. Photos and exports keep full detail.'))

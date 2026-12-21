@@ -309,3 +309,25 @@ test('the translucent edge can tilt independently of the plate and skin',()=>{
   assert.deepEqual(read(0,0),base)
   disposeToePlates(mesh)
 })
+
+test('fitted perfusion updates a live nail bed on one side and keeps opaque polish intact',()=>{
+  const {sync,mesh}=fixture()
+  const look={skin:'#e2c1b5',nailTint:0,footDetail:{left:{studySkin:0}}}
+  const [plate,,,,,other]=sync(look)
+  const color=plate.geometry.attributes.color
+  const base=color.array.slice(),opposite=other.geometry.attributes.color.array.slice()
+  look.footDetail.left.studySkin=100
+  assert.equal(sync(look)[0],plate)
+  assert.ok(color.getX(0)>base[0]&&color.getZ(0)<base[2])
+  assert.deepEqual(other.geometry.attributes.color.array,opposite)
+  look.nailTint=100
+  sync(look)
+  const polish=color.array.slice(0,3)
+  look.footDetail.left.studySkin=0
+  sync(look)
+  assert.deepEqual(color.array.slice(0,3),polish)
+  look.nailTint=0
+  sync(look)
+  assert.deepEqual(color.array,base)
+  disposeToePlates(mesh)
+})

@@ -1,6 +1,7 @@
 import {createLegLift} from '../extremities/lift.js'
 import {createToeRelax} from '../extremities/relax.js'
 import {restProfile} from '../extremities/rest-profile.js'
+import {springProfile} from '../dynamics/toe-spring.js'
 
 // Only the display frame is lifted. The fitted model remains the input to
 // edits, measurements, history and export. Reverse the same path on a tap.
@@ -19,7 +20,10 @@ export function footLift(ctx){
   function show(full=false){
     const t=phase*phase*(3-2*phase)
     const pose=lift(source,leg,t)
-    const frame={...relax(pose,leg,t,restProfile(ctx.s.digits,leg)),airToes:true,airToeSide:leg,airToeAmount:t}
+    const digits=ctx.s.digits,spring=springProfile(digits,leg)
+    const profile=spring?{spring,load:(digits[leg]?.padCompression??digits.padCompression??50)*.01,
+      moving:true,inspect:true,applied:source.springPose?.[leg]}:restProfile(digits,leg)
+    const frame={...relax(pose,leg,t,profile),airToes:true,airToeSide:leg,airToeAmount:t}
     const {base,delta}=surface
     for(let i=0;i<base.length;i++)delta[i]=frame.positions[i]-base[i]
     ctx.clothing.previewSurface(surface,frame)

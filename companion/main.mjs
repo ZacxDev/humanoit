@@ -3,15 +3,15 @@
 import {createServer} from 'node:net'
 import {mcpPorts} from './ports.mjs'
 import {readFileSync} from 'node:fs'
-import {join,resolve} from 'node:path'
-import {homedir} from 'node:os'
+import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createCompanion} from './server.mjs'
 import {nativeCapabilities} from './native.mjs'
 import {libraryProtocol} from '../services/content-catalog.mjs'
 import {packageRoutes} from '../services/package-catalog.mjs'
-import {companionPaths} from '../services/companion-install.mjs'
+import {companionPaths,humanoitPaths} from '../services/humanoit-home.mjs'
 import {packageHandler} from '../services/package-service.mjs'
+import {wizardService} from '../services/wizard.mjs'
 import {apiKeys} from '../services/api-keys.mjs'
 import {hairService} from '../services/hair-studio.mjs'
 import {lipService} from '../services/lips.mjs'
@@ -42,10 +42,10 @@ export async function chooseBridgePort(candidates=mcpPorts){
 }
 
 export async function capabilities(key){
-  const services={packages:{available:true,tools:true,library:libraryProtocol},connection:{available:true},keys:{available:true},hair:{available:true},lips:{available:true}}
+  const services={packages:{available:true,api:1,security:1,tools:true,library:libraryProtocol},connection:{available:true},keys:{available:true},wizard:{available:true,api:1},hair:{available:true},lips:{available:true}}
   if(!key||key==='mcp'){
     const port=await chooseBridgePort()
-    services.mcp=port?{available:true,backend:'stdio',port,command:process.execPath,
+    services.mcp=port?{available:true,api:1,backend:'stdio',port,command:process.execPath,
       args:[fileURLToPath(new URL('../mcp/server.mjs',import.meta.url))]}:
       {available:false,reason:'All MCP ports are busy. Close another assistant connection, then check again.'}
   }
@@ -55,18 +55,20 @@ export async function capabilities(key){
   return key?native:{...services,...native}
 }
 
-export function companionServer({origins:allowed=origins(),port=5868}={}){
+export function companionServer({origins:allowed=origins(),port=5868,grants,updates}={}){
   const handlers=[]
-  const grantFile=join(homedir(),'Humanoit','PrivateAssets','Companion','connections.json')
-  const server=createCompanion({origins:allowed,port,capabilities,services,grantFile})
+  const grantFile=humanoitPaths().connections
+  const server=createCompanion({origins:allowed,port,capabilities,services,grantFile,grants,updates})
   // Adapt only the mount-prefix convention used by our local middleware.
   // The companion validates the exact route and origin before dispatch.
   const middlewares={use(prefix,handler){
     if(typeof prefix==='function')handlers.push({prefix:'',handler:prefix})
     else handlers.push({prefix,handler})
   }}
-  for(const service of [apiKeys,hairService,lipService,voiceService,clothService])
-    service.configureServer({middlewares,httpServer:server})
+  const background=[]
+  server.backgroundBusy=()=>background.some(busy=>busy())
+  for(const service of [apiKeys,wizardService,hairService,lipService,voiceService,clothService])
+    service.configureServer({middlewares,httpServer:server,trackBackgroundJob:busy=>background.push(busy)})
   const packages=packageHandler(companionPaths())
   function services(req,res){
     if(packageRoutes.has(req.url))return packages(req,res)
@@ -77,8 +79,8 @@ export function companionServer({origins:allowed=origins(),port=5868}={}){
   return server
 }
 
-export function startCompanion(){
-  const server=companionServer()
+export async function startCompanion(release){
+  const server=release?await (await import('./update.mjs')).managedServer(release,companionServer):companionServer()
   server.on('error',error=>{
     console.error(error.code==='EADDRINUSE'?'Port 5868 is in use. Check whether Humanoit Companion is already running.':'Could not start Humanoit Companion.')
     process.exitCode=1

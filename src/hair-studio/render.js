@@ -238,7 +238,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
   // The hair is one batch. Keep depth testing against skin and clothes, but
   // let neighboring fibers contribute fractional coverage to the same pixel.
   const material=new T.ShaderMaterial({side:T.DoubleSide,uniforms,lights:fine,
-    defines:{CLOSE_CROP:!!base.closeCrop,SHARED_RIBBON:shared,FINE_STRANDS:fine,FIBER_SHAPE:!!(fibers.widths||fibers.times)},
+    defines:{SHARED_RIBBON:shared,FINE_STRANDS:fine,FIBER_SHAPE:!!(fibers.widths||fibers.times)},
     transparent:true,depthWrite:false,forceSinglePass:true,
     vertexShader:`
       #ifndef FINE_STRANDS
@@ -268,9 +268,6 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
       ${headwearGLSL}
       float gap(vec3 q){return (textureLod(bodyField,q,0.).r*255.-128.)*.0005;}
       vec3 drape(vec3 p){
-        #ifdef CLOSE_CROP
-        return p;
-        #else
         if(p.y>1.53)return p;
         for(int pass=0;pass<3;pass++){
           vec3 q=((p-fieldOrigin)/${cell}+.5)/fieldSize;
@@ -285,16 +282,10 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
           p+=r<1.e-6?vec3(0,.012,0):g/r*min(.025,(.006-d)*min(1.4,.012/r));
         }
         return p;
-        #endif
       }
       ${scalpProjectionGLSL}
       vec3 outsideSkin(vec3 point,float station){
         vec3 r=point-skinOrigin;
-        #ifdef CLOSE_CROP
-        // A radial lookup cannot distinguish hair behind the ear from
-        // skin on its front, nor resolve the neck opening below the skull.
-        if(r.y<.018&&r.z<.043)return point;
-        #endif
         float len=length(r);
         if(station==0.||len>.2||len<1.e-6||r.y<-.135)return point;
         // A rounded-up index jumps to the next clearance at the start of

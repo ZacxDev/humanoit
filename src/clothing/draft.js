@@ -1,5 +1,6 @@
 import {createElement,PenTool,Spline,Tangent,MousePointer2,Scissors,Pin,FlipHorizontal2} from 'lucide'
 import {div,span,h,attr,tool,button,clamp,pressed} from '../app/ui.js'
+import {attachmentPoints} from './pattern-tacks.js'
 import {validatePattern,sampleEdge,edgeLength,mirrorPanel,splitEdge,removePoint,cutPanel} from './pattern.js'
 import {panelBounds,transformPanel,edgeParameter,setLength,seamLength,nextPanelId,dropPanel,reversedSeam} from './draft-tools.js'
 import {drawDraft,svgElement} from './draft-render.js'
@@ -261,7 +262,7 @@ export function createDraft({host,onChange,onSelect=()=>{},onWidth=()=>{},onClos
     }else{
       const bounds=panelBounds(p)
       const field=(key,name)=>num(key.toUpperCase(),bounds[key],'Panel '+name+' in millimetres',v=>edit((n,p)=>{
-        transformPanel(p,n.pins,{x:bounds.x,y:bounds.y,[key==='w'?'sx':'sy']:v/bounds[key]})
+        transformPanel(p,attachmentPoints(n),{x:bounds.x,y:bounds.y,[key==='w'?'sx':'sy']:v/bounds[key]})
       },true),.1)
       const grain=num('Grain',p.grain||0,'Grain angle in degrees',v=>edit((n,p)=>{p.grain=v}),-360,360)
       const del=trash('Delete panel and its seams');del.disabled=pattern.panels.length<2
@@ -327,7 +328,7 @@ export function createDraft({host,onChange,onSelect=()=>{},onWidth=()=>{},onClos
       // Separate the two pieces on paper so each side of the cut can
       // be sewn independently. The layout frame follows it in 2D.
       const q=find(next,other),right=Math.max(...next.panels.map(p=>{const b=panelBounds(p);return b.x+b.w}))
-      transformPanel(q,next.pins,{dx:right-panelBounds(q).x+60})
+      transformPanel(q,attachmentPoints(next),{dx:right-panelBounds(q).x+60})
       mode='edit'
       return {panel:other}
     },true,panel)
@@ -424,7 +425,7 @@ export function createDraft({host,onChange,onSelect=()=>{},onWidth=()=>{},onClos
         }
         feedback='Edge '+(hit.edge+1)+'   ·   '+edgeLength(panel,hit.edge).toFixed(1)+' mm'
       }else{
-        transformPanel(panel,pattern.pins,{dx:delta.x,dy:delta.y})
+        transformPanel(panel,attachmentPoints(pattern),{dx:delta.x,dy:delta.y})
         feedback='Move '+panel.name+'   ·   '+delta.x.toFixed(1)+' / '+delta.y.toFixed(1)+' mm'
       }
       prompt(feedback||'Drag to adjust. Esc cancels.')

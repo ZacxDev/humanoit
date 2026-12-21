@@ -1,8 +1,8 @@
+import {directLibrary} from '../platform/library-cache.js'
+import {prepareAtlas} from '../head/tissue/atlas/index.js'
 import {neckFitControls} from '../survey/neck.js'
 import tables from '../epic/tables.js'
 import {atlasKey} from '../../services/package-catalog.mjs'
-import {nativePack} from '../platform/packages.js'
-import {web} from '../platform/host.js'
 import {faceMeasurement} from './selection-properties.js'
 import {faceLibrary} from "./face-library.js"
 import {pairedButton} from './dual-blend.js'
@@ -20,7 +20,9 @@ import {anatomyRows,precisionPanel,startPrecision,selectPrecision,regionPresets}
 import {h,div,span,button,tool,choose,toggle,select,row,titleRow,info,slider,section,component,groupBy,fmt,clamp,pressed,attr} from './ui.js'
 import {allPresets} from '../head/catalog.js'
 import {faceSelect} from './face-select.js'
-import {faceSettings} from './models.js'
+import {setFaceIdentity} from './face-recipe.js'
+import {bodyPreset} from './studio-presets.js'
+import {activePipeline} from '../studio/preview-pipelines.js'
 const dimensions=['Horizontal','Vertical','Depth']
 const axes=['Pitch','Yaw','Roll']
 // Older studio documents can still contain values outside the UI.
@@ -40,11 +42,10 @@ export function headPanel(ctx){
       // Reset replaces the identity and clears from-body residuals.
       // The evaluator, landmark layout and current expression stay in place.
       const old=s.head
-      s.head=faceSettings('neutral',old)
+      setFaceIdentity(s,'neutral')
       for(const k of ['detailScale','hfVariant','hfStrength','hfRegions','hfIterations','symmetry','added','removed','pins',
         'pairedLayout','markerSize','markerSpeed','bounds','hideDuringDrag','regularization','threshold','stabilize'])
         if(Object.hasOwn(old,k))s.head[k]=old[k]
-      delete s.attachments.face
     },'commit',{panel:true}),'RotateCcw','secondary fill','Use the default face while keeping the body and head scale'),
     button('Align neck to body',async()=>{
       if(!head.direct)await ctx.task('Preparing neck alignment…',()=>head.enableCreator())
@@ -112,9 +113,9 @@ export function headPanel(ctx){
       },phase,{neck:true}),{saved:read})
     })
     function changeHead(id){
-      ctx.edit(s=>{s.head=faceSettings(id,s.head)},'commit',{panel:true})
+      ctx.edit(s=>setFaceIdentity(s,id),'commit',{panel:true})
     }
-    const restore=button('Restore original head',()=>changeHead(ctx.file?.faceId||'neutral'),'RotateCcw','secondary fill')
+    const restore=button('Restore original head',()=>changeHead(ctx.file?.faceId||bodyPreset(ctx.s.preset)?.face||'neutral'),'RotateCcw','secondary fill')
     const shortcuts=div('face-shortcuts',
       button('Eyes & lids',()=>ctx.switchTab('Eyes',false,'Shape'),'','secondary','Adjust the eyes individually'),
       button('Brows',()=>{ctx.tabs.Hair='Brows & lashes';ctx.switchTab('Hair')},'','secondary','Edit brows and lashes'),
@@ -124,7 +125,7 @@ export function headPanel(ctx){
     const panel=div('param-body',
       faceLibrary(ctx),
       div('pad stack',balance.root,frameTools,shortcuts,
-        button('Surface smoothing',()=>{startPrecision(ctx,'Smooth');ctx.switchSub('Precision')},'','secondary fill')),
+        button('Surface smoothing',()=>{startPrecision(ctx,'Smooth');ctx.switchSub('Precision')},'Brush','secondary fill','Smooth or restore a spot directly on the face')),
       section(ctx,'Neck fit',neckRows,true),
       creatorHead(true),
       section(ctx,'Additional shape controls',[
@@ -154,16 +155,31 @@ export function headPanel(ctx){
     return panel
   }
   if(ctx.sub==='Expression'){
+    const anime=ctx.s.look.animeFace&&activePipeline(ctx.s.look).id==='anime'
     const presets=div('chip-grid')
     for(const [id,e] of Object.entries(head.expressionPresets)){
+      if(anime&&!['neutral','smile','laugh','surprise','blink'].includes(id))continue
       const b=button(e.label,()=>ctx.edit(s=>{s.head.expression={...e.values};s.head.rawExpression={}},'commit',{panel:true}),'','chip')
       b.dataset.id=id;presets.append(b)
       ctx.watch(()=>pressed(b,JSON.stringify(ctx.s.head.expression)===JSON.stringify(e.values)&&!Object.keys(ctx.s.head.rawExpression).length))
     }
     const target=gazePad(()=>ctx.s.head.expression,(x,y,phase)=>ctx.edit(s=>setGaze(s.head,x,y),phase))
     ctx.watch(target.refresh)
-    const anatomySetup=info(web&&!nativePack()?'Add Facial anatomy to the selected folder or open the editor with Companion.':'Facial anatomy is required for upper-face tissue simulation.')
-    const install=button('Set up facial anatomy',async()=>{
+    if(anime){
+      const supported=['blink','blinkL','blinkR','squint','browRaise','smile','purse','jawOpen']
+      return div('param-body',div('pad stack',titleRow('Anime face rig'),presets,target.root,ctx.eyes.control,
+        info('These expressions drive the illustrated face in Full view.')),
+        grouped(head.expressions.filter(c=>supported.includes(c.id)),c=>component(ctx,c,s=>s.head.expression),4))
+    }
+    async function withAtlas(action){
+      const state=ctx.s
+      try{
+        await prepareAtlas()
+        if(ctx.s===state&&ctx.tab==='Face'&&ctx.sub==='Expression')return await action()
+      }catch(error){ctx.panel(true);ctx.error(error)}
+    }
+    const anatomySetup=directLibrary?null:info('Facial anatomy is required for upper-face tissue simulation.')
+    const install=directLibrary?null:button('Set up facial anatomy',async()=>{
       install.disabled=true
       try{
         const {ensureModel}=await import('./package-install.js')
@@ -172,13 +188,13 @@ export function headPanel(ctx){
       finally{install.disabled=false}
     },'Download','secondary fill')
     const panel=div('param-body',div('pad stack',titleRow('Preview expression'),presets,target.root,ctx.eyes.control),
-      section(ctx,'Brow motion',!tables[atlasKey]?[anatomySetup,...(web&&!nativePack()?[]:[install])]:[
-        toggle('Simulate upper-face tissue',ctx.s.head.tissue===true,v=>set('tissue',v)),
+      section(ctx,'Brow motion',!directLibrary&&!tables[atlasKey]?[anatomySetup,install]:[
+        toggle('Simulate upper-face tissue',ctx.s.head.tissue===true,v=>v?withAtlas(()=>set('tissue',true)):set('tissue',false)),
         info(ctx.s.head.tissue===true?'Furrow, Question and the Brow muscles sliders contract tissue beneath the skin. Direct rig controls still move joints.':'Brow muscles drive the joint rig. Enable tissue simulation for muscle contraction and sliding.'),
-        button('Inspect anatomy',async()=>{
+        button('Inspect anatomy',()=>withAtlas(async()=>{
           const {tissueView}=await import('./tissue-view.js')
           tissueView(ctx)
-        },'Bone','secondary fill'),
+        }),'Bone','secondary fill'),
         button('Fit brow motion from photo',()=>pickBrowMotion(ctx),'Image','secondary fill'),
         info('Use a neutral Front reference, then choose a second photo of the same face making an expression from the same angle. Fitting enables tissue simulation.')
       ],true),

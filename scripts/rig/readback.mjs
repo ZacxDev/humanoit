@@ -13,10 +13,11 @@ import {loadPoseSkin} from '../../src/posing/skin.js'
 import {loadEpic} from '../../src/epic/index.js'
 import {loadEpicPresets} from '../../src/presets/epic.js'
 import {calculate} from '../../src/app/models.js'
-import {readClip} from '../../src/motion/clip.js'
+import {loadClip} from '../../src/motion/clip.js'
 import {animateIdentity} from '../../src/motion/frame.js'
 import {HEAD} from '../../src/head/archive.js'
 import {headFrame} from '../../src/head/index.js'
+import {dentition} from '../../src/portrait/dentition.js'
 import {follower} from '../../src/portrait/surface.js'
 import assert from 'node:assert/strict'
 const folder=process.argv[2]||'output/qa/rig-'+(process.env.PORT||5848)+'/ada/'
@@ -78,21 +79,23 @@ function bonesError(m){
  }
  return {distance,idx,rotation,scale}
 }
+const mouth=dentition(group,base.head)
 function parts(m){
+ mouth.update(m.head)
  follow(m.positions,m.head.anchor)
- function check(mesh,point,ids){
+ function check(mesh,point){
    const n=mesh.geometry.attributes.position.count
-   assert.equal(n,ids?.length??point.length/3)
+   assert.equal(n,point.length/3)
    let sum=0,max=0,index=0
    for(let i=0;i<n;i++){
      mesh.getVertexPosition(i,p)
-     const d=p.distanceTo(v.fromArray(point,3*(ids?ids[i]:i)).applyMatrix4(group.matrix))*1000
+     const d=p.distanceTo(v.fromArray(point,3*i).applyMatrix4(group.matrix))*1000
      if(d>max){max=d;index=i}
      sum+=d*d
    }
    return {max,index,rms:Math.sqrt(sum/n)}
  }
- return {teeth:check(teeth,m.head.teeth,m.head.layout.teethAtlas.vertex),eyeLeft:check(eyeLeft,m.head.eyeLeft),eyeRight:check(eyeRight,m.head.eyeRight)}
+ return {teeth:check(teeth,group.getObjectByName('Teeth').geometry.attributes.position.array),eyeLeft:check(eyeLeft,m.head.eyeLeft),eyeRight:check(eyeRight,m.head.eyeRight)}
 }
 function full(m){
  if(!m.skinMatrices)return null
@@ -148,7 +151,7 @@ for(const track of animations){
    console.log('attachments',...['teeth','eyeLeft','eyeRight'].map(k=>Math.max(...Object.values(obj.poses).map(x=>x[k].max))))
    continue
  }
- const clip=await readClip(track.name,read(resolveAsset('public/motion/'+track.name+'.fmo')))
+ const clip=await loadClip(track.name)
  const list=obj.clips[track.name]=[]
  const player=animateIdentity(b,base,state,clip,{captureLocal:true})
  const samples=Math.max(1,Math.min(30,Math.round(track.duration*clip.fps)))

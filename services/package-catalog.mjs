@@ -8,17 +8,14 @@ import files from './pack-files.json' with {type:'json'}
 const unreal='https://www.unrealengine.com/eula/unrealengine'
 const epic={publisher:'Epic Games',terms:unreal,license:'Unreal Engine EULA · 5.9'}
 export const groups={
-  character:{...epic,title:'Character editor',use:'Body, head, rig, materials, DNA, Idle and generated tables.'},
+  character:{...epic,title:'Character editor',use:'Body, head, rig, DNA and generated tables.'},
   skin:{...epic,title:'Skin detail',use:'Nine optional 2K normal and cavity maps in Skin.'},
   ...Object.fromEntries(contentItems.map(item=>[item.id,item])),
   athletic:{...epic,title:'Athletic shape',use:'Optional body source in BodySources.'},
-  grooms:{...epic,title:'Studio hairstyles',use:'Bob Straight and Short Casual with previews in Runtime/epic/grooms.'},
   momentum:{title:'Momentum Human Rig',publisher:'Meta',license:'Apache 2.0',terms:'./body/NOTICE.txt',
     use:'Legacy body rig and studio shading. Repack the v1.2.2 rig locally.'},
   anatomy:{title:'Facial anatomy',publisher:'BodyParts3D',license:'CC BY 4.0',terms:'./licenses/BodyParts3D.txt',
     use:'Skull geometry for tissue simulation. Run the atlas converter locally.'},
-  lips:{title:'Lip relief',publisher:'Lee Perry-Smith',license:'CC BY 3.0',terms:'./licenses/LipScan.txt',
-    use:'Filtered displacement from the Infinite scan. Run the lip converter locally.'},
   textiles:{title:'After Hours textile detail',publisher:'Humanoit · private authoring',revision:'after-hours-textiles-v1',
     license:'Local use only · distribution pending review',terms:'https://ai.google.dev/gemini-api/terms',
     source:'Local material swatches generated with Google Nano Banana from user-supplied references',
@@ -26,18 +23,19 @@ export const groups={
   stockings:{title:'Stocking detail',publisher:'Sakura Rabbit',license:'Rights review pending',
     use:'Fold, weave and tear maps. Only use locally converted files from a source you have permission to use.'}
 }
-// Size alone is useful for discovery but cannot distinguish two versions
-// of a fixed-width groom. Validate both fields together on every read.
+// Verify size and digest together, including supported earlier versions.
+export function fileVersions(record){
+  return [record,record.legacy,record.original,...(record.previous??[])].filter(Boolean)
+}
 export function expectedHash(record,size){
-  if(record.bytes===size)return record.sha256
-  if(record.legacy?.bytes===size)return record.legacy.sha256
+  return fileVersions(record).find(pin=>pin.bytes===size)?.sha256
 }
 export function matchesHash(record,size,hash){
-  return Number.isSafeInteger(size)&&typeof hash==='string'&&(
-    (record.bytes===size&&record.sha256===hash)||
-    (record.legacy?.bytes===size&&record.legacy.sha256===hash))
+  return Number.isSafeInteger(size)&&typeof hash==='string'&&
+    fileVersions(record).some(pin=>pin.bytes===size&&pin.sha256===hash)
 }
 export const entries=Object.entries(files)
+export const footsieKeys=entries.filter(([,record])=>record.group==='footsie2'||record.group==='footsie2-profile').map(([key])=>key)
 export const textileKeys=entries.filter(([,record])=>record.group==='textiles').map(([key])=>key)
 export const packageBase='/api/humanoit/packages'
 export const fileRoute=key=>packageBase+'/file/'+key
@@ -67,11 +65,7 @@ Object.freeze(models)
 export const conversions={
   anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
     url:anatomyArchive.url,
-    use:'Download selected skull surfaces and simplify them locally for tissue simulation.'},
-  lips:{...groups.lips,bytes:43603192,key:'Addons/portrait/lip-scan/height.r8',path:'height.r8',
-    url:'https://casual-effects.com/g3d/data10/research/model/lpshead/lpshead.zip',
-    sha256:'cc683bb006de4c1770ffbf0ec6da64c02df0173398001013b3782814b6d619ca',
-    use:'Extract lip surface detail locally from the Infinite scan. Reopen the project to apply it.'}
+    use:'Download selected skull surfaces and simplify them locally for tissue simulation.'}
 }
 for(const [id,item] of Object.entries(conversions))Object.freeze(Object.assign(item,{
   revision:id+'-v1-'+files[item.key].sha256
@@ -96,14 +90,14 @@ export function supportsPackageRoute(path,service){
 export function inventory(present){
   const found=new Set(present)
   return Object.fromEntries(Object.keys(groups).map(id=>{
-    const list=id==='character'?requiredKeys:entries.filter(([,record])=>record.group===id).map(([key])=>key)
+    const list=id==='character'?requiredKeys:groups[id].keys??entries.filter(([,record])=>record.group===id).map(([key])=>key)
     const missing=list.filter(key=>!found.has(key))
     return [id,{count:list.length,bytes:list.reduce((n,key)=>n+files[key].bytes,0),missing}]
   }))
 }
 
 // Only these add-ons can be requested by their legacy asset URLs.
-export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&(!/\.(txt|json)$/.test(key)||key.startsWith('Addons/accessories/')))
+export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&(!/\.(txt|json)$/.test(key)||key.startsWith('Addons/accessories/')||footsieKeys.includes(key)))
   .map(([key])=>[key.slice('Addons/'.length),key]))
 export const atlasKey='Addons/anatomy/atlas.json'
 export const contactKey='Addons/stockings/contact.txt'

@@ -20,9 +20,16 @@ function lightVector(out,offset,rotation,height){
   return out.applyAxisAngle(T.Object3D.DEFAULT_UP,(rotation||0)*Math.PI/180)
 }
 export function keyVector(out,settings={},mood=settings.light){
+  if(settings.realisticShading?.portrait)return lightVector(out,keyOffset,6,34)
   const height=settings.keyElevation??moods[mood]?.elevation
   const rotation=(settings.lightAngle||0)+(moods[mood]?.turn||0)
   return lightVector(out,keyOffset,rotation,Number.isFinite(height)?T.MathUtils.clamp(height,-30,80):undefined)
+}
+// The temporary portrait rig keeps a cool fill in the shadows and a
+// narrow warm rim. Background and floor color still follow the scene.
+const portraitLights={
+  hemi:[0xf3f6ff,0xffdfd6,.91],key:[0xfff5ee,3.18],fill:[0xd3e3ff,.57],
+  edge:[0xffebdc,2.42],back:[0xdbe5ff,1.23],rotation:12
 }
 export const moods={
   nocturne:{name:'Nocturne',bg:'radial-gradient(ellipse at 48% 41%, #384252 0%, #262d39 38%, #171b24 76%, #13151e 100%)',hemi:[0xeceeff,0xffece9,1.31],key:[0xfff4ea,2.38],fill:[0xd0defd,.82],edge:[0xb6e9ff,3.43],back:[0xffece7,2.2],deep:1},
@@ -79,7 +86,8 @@ export function makeLight(scene){
   })
   const defaults=[key,fill,edge,back].map(l=>l.position.clone())
   function setMood(name='nocturne',settings={}) {
-    const m=moods[name]||moods.nocturne
+    const sceneMood=moods[name]||moods.nocturne
+    const m=settings.realisticShading?.portrait?portraitLights:sceneMood
     const exposure=2**(settings.exposure||0)
     const independent=settings.rimIndependent===true
     const rim=independent?lightSetting(settings,'rimPower',100):settings.edgePower
@@ -88,7 +96,7 @@ export function makeLight(scene){
     // Change occluded key light independently of the fill and ambient terms.
     key.shadow.intensity=Number.isFinite(settings.keyShadow)?T.MathUtils.clamp(settings.keyShadow,0,100)*.01:.76
     hemi.color.set(m.hemi[0]);hemi.groundColor.set(m.hemi[1]);hemi.intensity=m.hemi[2]*exposure*ambient
-    key.shadow.radius=name==='softbox'?softboxRadius(key.shadow):1
+    key.shadow.radius=m===portraitLights||name==='softbox'?softboxRadius(key.shadow):1
     tintAmbient(hemi,settings)
     for(const [i,[l,v]] of [[key,m.key],[fill,m.fill],[edge,m.edge],[back,m.back]].entries()){
       l.color.set(v[0]);l.intensity=v[1]*(gain[i]??100)*.01*exposure
@@ -116,11 +124,16 @@ export function makeLight(scene){
     points.forEach((lamp,i)=>updatePoint(lamp,localLights[i],settings,exposure))
     closeKey.update(settings)
     closeFill.update(settings)
-    return m
+    return sceneMood
   }
   setMood()
   return {setMood,hemi,key,fill,edge,back,points,
     get activeKey(){return closeKey.light},
     get activeFill(){return closeFill.light},
     dispose(){closeKey.dispose();closeFill.dispose();key.shadow.dispose()}}
+}
+
+// The viewport, saved thumbnail and opaque captures share the same color.
+export function solidBackdrop(look){
+  return typeof look.backdrop==='string'&&/^#[\da-f]{6}$/i.test(look.backdrop)?look.backdrop:null
 }

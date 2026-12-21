@@ -4,6 +4,9 @@ import {fitDisplacements} from './alignment.js'
 import * as T from 'three'
 import {follower} from '../portrait/surface.js'
 import {HEAD,LEFT,RIGHT,LIDS,LASH} from '../head/archive.js'
+import {buildDentition} from '../head/dentition.js'
+import {tongueFit} from '../head/tongue-fit.js'
+import {posedJaws} from '../head/dental-frame.js'
 import {headFrame} from '../head/index.js'
 
 const jointMap=(body,names)=>Int32Array.from(names,n=>body.jointNames.indexOf(n))
@@ -172,10 +175,40 @@ export function joinRig(base,b,m,settings){
       const rot=new T.Matrix3().setFromMatrix4(space.root)
       const ref=new T.Vector3()
       const attrs=[]
+      // The procedural teeth do not share DNA vertex order. Move each arch
+      // by the same rigid transform used for that expression in the editor.
+      const dental=g.userData.dental
+      const toLocal=dental&&space.model.clone().invert()
+      const shape=dental&&buildDentition(m.head.dentition)
+      const restJaws=dental&&posedJaws(m.head,m.head.teeth,shape)
+      const fitBase=dental&&tongueFit(m.head,m.head.teeth,restJaws,shape)
+      const inverseJaws=dental&&restJaws.map(j=>j.clone().invert())
       for(const {name:key,delta} of shapes){
         const frame=fixed?null:expressionFrame(delta)
         const a=new Float32Array(n*3)
-        for(let i=0;i<n;i++){
+        if(dental){
+          const moved=m.head.teeth.map((x,i)=>x+delta[HEAD*3+i])
+          const movedJaws=posedJaws(m.head,moved,shape)
+          const fitPose=tongueFit(m.head,moved,movedJaws,shape)
+          dental.arches.forEach(({start,end},k)=>{
+            const change=movedJaws[k].clone().multiply(inverseJaws[k])
+            for(let i=start;i<end;i++){
+              ref.fromBufferAttribute(g.attributes.position,i).applyMatrix4(toLocal)
+              p.copy(ref).applyMatrix4(change)
+              if(fixed)p.sub(ref).applyMatrix3(rot)
+              else p.applyMatrix4(frame).sub(ref.applyMatrix4(space.model))
+              if(p.lengthSq()>1e-14)p.toArray(a,3*i)
+            }
+          })
+          for(let i=dental.arches[1].end;i<n;i++){
+            const id=ids[i]-HEAD
+            fitBase(ref,id)
+            fitPose(p,id)
+            if(fixed)p.sub(ref).applyMatrix3(rot)
+            else p.applyMatrix4(frame).sub(ref.applyMatrix4(space.model))
+            if(p.lengthSq()>1e-14)p.toArray(a,3*i)
+          }
+        }else for(let i=0;i<n;i++){
           const id=ids[i]
           if(id<0)continue
           const j=id*3
@@ -212,7 +245,13 @@ function layouts(name,g,m,b){
   const count=g.attributes.position.count
   const from=(key,start)=>Int32Array.from(key,v=>v+start)
   if(name==='Fitted body')return Int32Array.from(b.baseIndex,id=>id<HEAD?id:-1)
-  if(name==='Teeth')return from(m.head.layout.teethAtlas.vertex,HEAD)
+  if(name==='Teeth'){
+    const {arches,cavity}=g.userData.dental
+    const ids=new Int32Array(count)
+    arches.forEach(({start,end},k)=>ids.fill(HEAD+m.head.layout.jaws[k].ids[0],start,end))
+    ids.set(from(cavity,HEAD),arches[1].end)
+    return ids
+  }
   if(name==='Eyelash cards')return from(m.head.layout.lashAtlas.vertex,LIDS)
   if(name==='Left eye'||name==='Right eye')return Int32Array.from({length:count},(_,i)=>i+(name==='Left eye'?LEFT:RIGHT))
   if(name==='Individual brow hairs'||name==='Articulated lashes'){

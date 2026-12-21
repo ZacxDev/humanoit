@@ -20,6 +20,7 @@ export function faceTargets(face){
 import {freckleScore,freckleLook} from './freckles.js'
 import {hairColor,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 import {measureViewHair,viewHairColor} from './views.js'
+import {scanHair,draftDesign,draftHair,draftTint,draftReason} from './hair-draft.js'
 
 const TOAST_MS=8000
 
@@ -72,6 +73,11 @@ export const defaults={
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),
   groomFor,
+  // Upstream 1.2's portrait hair draft (hair-draft.js). Off when the user
+  // hides research-only hair: drafted strands carry that restriction
+  // (hair-studio/export-terms.js researchHair).
+  draftHair,
+  researchHidden:async()=>(await import('../preferences.js')).preference('hideResearchHair'),
   // The studio renders a custom cut from its attached wig; ctx.edit does
   // not load attachments, so attach it before the edit draws.
   attachGroom:async(ctx,item)=>{
@@ -83,17 +89,18 @@ export const defaults={
   bodyHeight:ctx=>ctx.stage?.figure?.geometry?.boundingBox?.max.y
 }
 
-// Every style the Hair panel's library offers from packages: installed
-// MetaHuman cuts and library hair packs (installed or downloadable), with
-// length and fringe measured from their strands. A downloadable pack carries
-// its catalog traits and installed:false. A style that fails to load is left
-// out rather than failing the match.
+// Every style the Hair panel's library offers from packages: library hair
+// packs (installed or downloadable), with length and fringe measured from
+// their strands. A downloadable pack carries its catalog traits and
+// installed:false. A style that fails to load is left out rather than
+// failing the match. Upstream 1.2 retired the two packaged MetaHuman cuts
+// (curves.js retiredCut), so the editor offers none: installedGrooms is
+// empty here, and the 'epic' source only exists for injected test sources.
 async function hairSources(){
-  const [{installedGrooms,prepareEpicGroom,epicGroom},{hairPackages,installed,readLibraryFile},{readStyle},{decodeAsset}]=
-    await Promise.all([import('../../hair-studio/epic-grooms.js'),import('../../content/character-library.js'),
+  const [{hairPackages,installed,readLibraryFile},{readStyle},{decodeAsset}]=
+    await Promise.all([import('../../content/character-library.js'),
       import('../../hair-studio/bake.js'),import('../../hair-studio/import.js')])
-  return {installedGrooms,hairPackages,installed,
-    epicFibers:async cut=>{await prepareEpicGroom(cut);return epicGroom(cut).fibers},
+  return {installedGrooms:async()=>[],hairPackages,installed,
     // Strand-only wigs carry their curves; a mesh wig without them has none.
     libraryFibers:async item=>{const {asset}=readStyle(await readLibraryFile(item.keys[1]));return asset?decodeAsset(asset).fibers:null}}
 }
@@ -118,16 +125,14 @@ export async function hairStyles(sources){
 // The picked style's groom and attachment, read as the Library card does.
 async function groomFor(style){
   if(style.source==='library'){
-    const [{hairPackages},{libraryHairstyle},{validateGroom}]=await Promise.all([import('../../content/character-library.js'),
+    const [{hairPackages},{readPackageHair},{validateGroom}]=await Promise.all([import('../../content/character-library.js'),
       import('../../hair-studio/library.js'),import('../../hair-studio/curves.js')])
     const pack=hairPackages.find(item=>'library:'+item.id===style.id)
-    const {groom,item}=await libraryHairstyle(pack)
+    const {groom,item}=await readPackageHair(pack)
     validateGroom(groom,!!item)
     return {groom,item}
   }
-  const [{prepareEpicGroom},{settings}]=await Promise.all([import('../../hair-studio/epic-grooms.js'),import('../../hair-studio/curves.js')])
-  await prepareEpicGroom(style.cut)
-  return {groom:settings(style.cut),item:null}
+  throw Error('This hairstyle is no longer available. Choose a different hairstyle.')
 }
 
 // Replays one applied step onto a state. The guard diffs exactly this.
@@ -148,7 +153,10 @@ function applyStep(s,{step,applied}){
     return s
   }
   if(step.region==='hair'){
-    const {color,style}=applied
+    const {style}=applied
+    // A drafted cut renders darker and duller than its tint (hair-draft.js
+    // draftTint): give it the tint that renders as the sampled colour.
+    const color=applied.color&&applied.path==='draft'?draftTint(applied.color):applied.color
     if(color)s.look.hairColor=color
     // As the Hair panel applies a library cut (hair-studio/library.js applyStyle),
     // with the sampled colour instead of the style's own.
@@ -186,7 +194,7 @@ function summary(run){
       const {color,style,measure,why,colorWhy}=applied
       if(style){
         const traits=[measure.length,measure.fringe>=FRINGE?'fringe':null].filter(Boolean).join(', ')
-        const notes=[...style.exact?[]:['closest available; photo: '+traits],
+        const notes=[...applied.draftError?['draft skipped: '+draftReason(applied.draftError)]:[],...style.exact?[]:['closest available; photo: '+traits],
           ...style.noBangs?['no installed style has bangs']:[],
           ...style.download?['better match: '+style.download.name+' · download it in Settings → Packages']:[]]
         parts.push('Hairstyle · '+style.name+(notes.length?' ('+notes.join('; ')+')':''))
@@ -226,6 +234,9 @@ export async function matchImage(ctx,file,deps=defaults){
       // Neither detector found anything: say what they cannot read.
       if(!classified.person)return {error:found.error==='No clear pose'?'No face or body found. Side-on and turned-away heads are not detected: try a photo facing the camera.':found.error??'No person found in that photo.'}
       const plan=planMatch(classified,{locked,fixed:!!ctx.fixed,engine:original.engine})
+      // A hairstyle needs a MetaHuman's strand renderer, the check upstream's
+      // hair design tools make (automation/design.js). Others keep only the colour.
+      const hairCapable=original.engine==='epic'
       const base=ctx.snapshot()
       let state=base,facePlacement
       const steps=[]
@@ -244,10 +255,10 @@ export async function matchImage(ctx,file,deps=defaults){
             const measure=measureViewHair(found.segment,blob,found.pose?.points)
             const tone=viewHairColor(deps.pixels(photo.image),found.segment,blob,measure)
             const color=tone.color??null,colorWhy=color?null:tone.reason
-            const pick=measure?.confident?pickHairStyle(measure,await deps.hairStyles()):null
+            const pick=measure?.confident&&hairCapable?pickHairStyle(measure,await deps.hairStyles()):null
             const style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
             if(stopped())return {cancelled:true}
-            const why=!measure?'hairstyle: head not measured':!measure.confident?'hairstyle: too little hair in view':
+            const why=!hairCapable?'hairstyle: this character has no hair':!measure?'hairstyle: head not measured':!measure.confident?'hairstyle: too little hair in view':
               !style?'hairstyle: no installed style'+(pick?.download?' · '+pick.download.name+' matches · download it in Settings → Packages':''):null
             if(color||style)done(step,{color,style,measure,why,colorWhy})
             else steps.push({step,skipped:colorWhy+(why&&why!=='hairstyle: '+colorWhy?' · '+why:'')})
@@ -260,13 +271,38 @@ export async function matchImage(ctx,file,deps=defaults){
             const color=tone?.color??null
             const colorWhy=color?null:mask?tone.reason:found.hair?.error?'hair model unavailable':'no hair mask'
             const measure=found.hair?.data?measureHair(found.hair,found.face.points,found.pose?.points):null
-            const pick=measure?.confident?pickHairStyle(measure,await deps.hairStyles()):null
-            const style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
+            // A hairstyle drafted from this photo (upstream's portrait draft).
+            // Else (a scan the drafter refuses, or hidden research hair) the
+            // closest library style that puts no fringe over a forehead the
+            // photo shows bare; with none, the hairstyle is left as it was
+            // (round 3 of the merge eval: a fringed fallback lifted skin error
+            // on two bare-forehead faces for one gain). `path` records which
+            // one ran.
+            let style=null,path=null,draftError=null,pick=null
+            if(measure?.confident&&hairCapable&&deps.draftHair){
+              try{
+                if(await deps.researchHidden?.())throw Error('research-only hair is hidden')
+                const scan=(deps.scanHair??scanHair)(found.hair,found.face.points,deps.pixels(photo.image))
+                const design=draftDesign(scan.spec,{fringe:measure.fringe>=FRINGE})
+                const drafted=await deps.draftHair(design)
+                const traits=groomAttributes(drafted.fibers)??{}
+                style={source:'draft',id:'',name:drafted.name,groom:drafted.groom,item:drafted.item,persist:drafted.persist,
+                  length:traits.length??null,fringe:traits.fringe??null,belowChin:traits.belowChin,exact:true,family:design.family}
+                path='draft'
+              }catch(e){draftError=e?.message||String(e)}
+            }
+            if(!style&&measure?.confident&&hairCapable){
+              const photoBangs=measure.fringe>=FRINGE
+              pick=pickHairStyle(measure,(await deps.hairStyles()).filter(s=>photoBangs||s.fringe!==true))
+              style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
+              if(style)path='library'
+            }
             if(stopped())return {cancelled:true}
             const why=found.hair?.error?'hairstyle: hair model unavailable':!found.hair?'hairstyle: no hair mask':
-              !measure?.confident?'hairstyle: too little hair in view':!style?'hairstyle: no installed style'+
+              !hairCapable?'hairstyle: this character has no hair':
+              !measure?.confident?'hairstyle: too little hair in view':!style?'hairstyle: '+(draftError?draftReason(draftError):'no installed style')+
               (pick?.download?' · '+pick.download.name+' matches · download it in Settings → Packages':''):null
-            if(color||style)done(step,{color,style,measure,why,colorWhy})
+            if(color||style)done(step,{color,style,measure,why,colorWhy,path,draftError})
             // Without a mask the hairstyle reason only repeats the colour's.
             else steps.push({step,skipped:colorWhy+(why&&mask?' · '+why:'')})
             continue
@@ -351,6 +387,8 @@ export async function matchImage(ctx,file,deps=defaults){
     // Only when a wig is involved: a pack's, or an existing one being replaced.
     const wig=!!(groom&&(groom.item||original.attachments?.groom))
     const resync=()=>ctx.restoreAssets?.().catch(e=>ctx.error?.(e))
+    // A drafted cut's strand asset is stored only now, when the match commits.
+    if(groom?.persist)await groom.persist()
     if(groom?.item)await deps.attachGroom(ctx,groom.item)
     if(ctx.s!==original){if(wig)await resync();return}
     let committed=false

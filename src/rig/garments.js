@@ -6,7 +6,11 @@ export function isFittedStocking(item){
   return templates[item.type]?.coverage==='fittedStockings'&&surfaceFamily(item)==='fitted'
 }
 export function visibleGarments(state){
-  return state?.look?.clothing===false?[]:state?.wardrobe?.items.filter(item=>item.visible!==false)??[]
+  if(state?.look?.clothing===false)return []
+  const items=state?.wardrobe?.items.filter(item=>item.visible!==false)??[]
+  for(const slot of ['outer','bottom','head'])if(state?.look?.[slot]==='custom')
+    items.push({id:'import:'+slot,type:'import',name:'Imported '+slot})
+  return items
 }
 
 // The final four-weight palette may differ from the original DNA. Read it
@@ -105,11 +109,11 @@ export function garmentReport(items,owners,mode){
   }
   for(const item of items){
     if(seen.has(item.id))continue
-    if(mode!=='multi'&&isFittedStocking(item))
+    if(item.type==='import')throw Error('Missing fitted garment “'+item.name+'”. Reopen the GLB or hide this layer before exporting.')
+    if(isFittedStocking(item))
       throw Error('Missing stocking “'+item.name+'”. Check its cut and damage or hide the garment before exporting.')
     const {id,name,type}=item
-    const reason=mode==='multi'?'Multi-weight rigs omit garments':mode==='neutral'?'No neutral binding':'No visible mesh'
-    omitted.push({id,name,type,reason})
+    omitted.push({id,name,type,reason:'No visible mesh'})
   }
   return {mode,included,omitted}
 }

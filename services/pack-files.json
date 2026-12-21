@@ -14,176 +14,6 @@
     "bytes": 1305888,
     "sha256": "e4c2525f39cecf6340b22b4bae0c9e7da44b738450b890558d929e1d821ede80"
   },
-  "Runtime/epic/eyes/iris-1.bin": {
-    "group": "character",
-    "bytes": 4221496,
-    "sha256": "5028132a0c6596bbf9bccd02ce43cc26cbe3b749d4fe176d13f282d1369a3454"
-  },
-  "Runtime/epic/eyes/iris-2.bin": {
-    "group": "character",
-    "bytes": 4258438,
-    "sha256": "ce8a4f6bb7e7f76e3792f49bf1dee5f042600db258f71205019b1b91a6b12571"
-  },
-  "Runtime/epic/eyes/iris-3.bin": {
-    "group": "character",
-    "bytes": 4220312,
-    "sha256": "f09105ea88eec6d0154319cc0f833af6c2db63e05ddf033bf985cdd2a1271d5b"
-  },
-  "Runtime/epic/eyes/iris-4.bin": {
-    "group": "character",
-    "bytes": 4345747,
-    "sha256": "e967ba4cea560226531145c97267a10e31f05e08c74aa85ba552b76d6f9da13a"
-  },
-  "Runtime/epic/eyes/iris-5.bin": {
-    "group": "character",
-    "bytes": 4410327,
-    "sha256": "8b2d0a5f2a6d8c3ec70ce73b83492bd19eb03c946771032f04129946557a1f45"
-  },
-  "Runtime/epic/eyes/iris-6.bin": {
-    "group": "character",
-    "bytes": 4267569,
-    "sha256": "3638b967517a152656ed8787511d31da5edad63db884224e18588ba05a3bd7ce"
-  },
-  "Runtime/epic/eyes/iris-7.bin": {
-    "group": "character",
-    "bytes": 4229267,
-    "sha256": "14fbd9a727b5dbc7d676dcfafc8adf6f47b6dc41067b32bba4b3b1722b39fc9c"
-  },
-  "Runtime/epic/eyes/iris-8.bin": {
-    "group": "character",
-    "bytes": 4494571,
-    "sha256": "a2d386cd1bb0f256dd8f51065a9d7709d810caae4d38571b1e70646ccddff5e8"
-  },
-  "Runtime/epic/eyes/iris-9.bin": {
-    "group": "character",
-    "bytes": 4110119,
-    "sha256": "f3064376233d593de0f49574748c71fa0d36f056608765b434fa7231d93568d0"
-  },
-  "Runtime/epic/eyes/pattern-1.webp": {
-    "group": "character",
-    "bytes": 10200,
-    "sha256": "4a9c36934d5ca6b6f6cf5a32301e5eda4a5201a9acc004fcb74b82fb0e71a112"
-  },
-  "Runtime/epic/eyes/pattern-2.webp": {
-    "group": "character",
-    "bytes": 10518,
-    "sha256": "822a32109ce11d3d1e9cf21f7c9f2118b823804a360c7d4f92d4f6490a5ad0cd"
-  },
-  "Runtime/epic/eyes/pattern-3.webp": {
-    "group": "character",
-    "bytes": 9372,
-    "sha256": "91d5232da22a45dadc172a6d9c3b30dc3d378d491f1780540ad41a58a88e45da"
-  },
-  "Runtime/epic/eyes/pattern-4.webp": {
-    "group": "character",
-    "bytes": 10028,
-    "sha256": "bb2fd1936ea8049b83de3c1b6712f1597522fcc3a0efebb9999bcee03d0e248c"
-  },
-  "Runtime/epic/eyes/pattern-5.webp": {
-    "group": "character",
-    "bytes": 10744,
-    "sha256": "2a217e7d7225f055c064000e5544b121f6dde71cf1ce97836df74890c0f248a4"
-  },
-  "Runtime/epic/eyes/pattern-6.webp": {
-    "group": "character",
-    "bytes": 9258,
-    "sha256": "6b5ec3d0800b4facbde0c812932c5b44a11c771bfd2566e9fb47995e7a6a4f0f"
-  },
-  "Runtime/epic/eyes/pattern-7.webp": {
-    "group": "character",
-    "bytes": 9866,
-    "sha256": "225e861ed3e6cb1a1b80a9c82a125c0526ddb151027e80a8df81bf34592905fc"
-  },
-  "Runtime/epic/eyes/pattern-8.webp": {
-    "group": "character",
-    "bytes": 6886,
-    "sha256": "6040e5bfcd0b96f08678e246e67916aab3ea33d100a80e72f0b877eab2f3bee8"
-  },
-  "Runtime/epic/eyes/pattern-9.webp": {
-    "group": "character",
-    "bytes": 9966,
-    "sha256": "9a71dbf6599eb93ef22c3686b04d92bf70fff87409b3147e9d7280a917dcbbf7"
-  },
-  "Runtime/epic/eyes/picker.bin": {
-    "group": "character",
-    "bytes": 88371,
-    "sha256": "7faebce69855c33551e333e6f5addb999fa1de752c999865ea54f1cff1ca9be6"
-  },
-  "Runtime/epic/eyes/picker.png": {
-    "group": "character",
-    "bytes": 74521,
-    "sha256": "16766d385312f2ea4ef4955da218130ccab2dfa3036bdd4f3ba75395a89ff8f4"
-  },
-  "Runtime/epic/eyes/preset-01.webp": {
-    "group": "character",
-    "bytes": 10474,
-    "sha256": "05afa80dcb3bd1c14c6a0e4e06b2eec1d2862f543ee4a3e4d1ac3a5c3a911073"
-  },
-  "Runtime/epic/eyes/preset-02.webp": {
-    "group": "character",
-    "bytes": 10536,
-    "sha256": "f498773c7bf1bd59d349d145bc840e74370393dff4932b6a989db3fb55e0497b"
-  },
-  "Runtime/epic/eyes/preset-03.webp": {
-    "group": "character",
-    "bytes": 10540,
-    "sha256": "e0e9ad22c534911103feeb60423961f03e3289eff3b9880c6a3476209121806b"
-  },
-  "Runtime/epic/eyes/preset-04.webp": {
-    "group": "character",
-    "bytes": 10442,
-    "sha256": "2ab295ee8dfb34a5ed1e1a86f88e9cd9f91b33aaa39b748ba2352a642f70e295"
-  },
-  "Runtime/epic/eyes/preset-05.webp": {
-    "group": "character",
-    "bytes": 10974,
-    "sha256": "dfeba3f2f5c007583b2b25772d0c3bf09b964e8cf62a3a43c9d2b272b1ecf62c"
-  },
-  "Runtime/epic/eyes/preset-06.webp": {
-    "group": "character",
-    "bytes": 10056,
-    "sha256": "4d8a015f43c954458aea5a61b2c0b29346df03e57223c10d01ae3073477904e4"
-  },
-  "Runtime/epic/eyes/preset-07.webp": {
-    "group": "character",
-    "bytes": 9774,
-    "sha256": "96cb4892e486e6e2e051f6aa24219758ffc66fd92e2277cfe4bbf70db74df30c"
-  },
-  "Runtime/epic/eyes/preset-08.webp": {
-    "group": "character",
-    "bytes": 10486,
-    "sha256": "fbc5372fe331abf2b8014021836124bc3b5a9447ddf747f2881e0f008f09d329"
-  },
-  "Runtime/epic/eyes/preset-09.webp": {
-    "group": "character",
-    "bytes": 10876,
-    "sha256": "5a3f2cad1dfb0fd3ccf304965612ce2c7a61bf643e545d6b17f9c26c626df007"
-  },
-  "Runtime/epic/eyes/preset-10.webp": {
-    "group": "character",
-    "bytes": 10666,
-    "sha256": "1c58b785fe33d9309c2d0d5b411c34c3fd4bcde52114de3ee013cd3ffb62e31e"
-  },
-  "Runtime/epic/eyes/preset-11.webp": {
-    "group": "character",
-    "bytes": 10756,
-    "sha256": "c4f1a211acab02f9230e2bbd73368d7afe2a88b4104687a5e69585fcc40ce96c"
-  },
-  "Runtime/epic/eyes/preset-12.webp": {
-    "group": "character",
-    "bytes": 10578,
-    "sha256": "65de2bcd0014accf2fb58b3ac8bb4a8055d8a50e4be128c0994bca6282063765"
-  },
-  "Runtime/epic/eyes/sclera.bin": {
-    "group": "character",
-    "bytes": 2849146,
-    "sha256": "4b7260bd1f479241278a1dc90fdf6c32129d77566f0ec194802ab39f2adc5a46"
-  },
-  "Runtime/epic/eyes/tear-normal.png": {
-    "group": "character",
-    "bytes": 1171647,
-    "sha256": "e7b8eaeaef93b191f519184ad8e31e0b1ffee7debd51ae3a7f1a2d6f68dcaa06"
-  },
   "Runtime/epic/form-v1.bin": {
     "group": "character",
     "bytes": 12991640,
@@ -192,251 +22,6 @@
       "bytes": 13010171,
       "sha256": "b0a025292cb4e8100cbcb7ebcd671d7e43d2940f006619a5d901400e63e06ba3"
     }
-  },
-  "Runtime/epic/head-material/LongCurl-preview.png": {
-    "group": "character",
-    "bytes": 123248,
-    "sha256": "dce01c7cf050b489a711d6d3a022aa272883904b42755be8b885173d15846cb8"
-  },
-  "Runtime/epic/head-material/LongCurl.png": {
-    "group": "character",
-    "bytes": 389902,
-    "sha256": "4775965abc355fde12c12914f0f7cdd0d37f7a15bc9f7a80c78400fd5c609efd"
-  },
-  "Runtime/epic/head-material/LongSlightCurl-preview.png": {
-    "group": "character",
-    "bytes": 103744,
-    "sha256": "6c163241ed815e640185fd479d16fd7edefb21c9b9319c3f5e12ff40ad22a724"
-  },
-  "Runtime/epic/head-material/LongSlightCurl.png": {
-    "group": "character",
-    "bytes": 386092,
-    "sha256": "e2f3a6eca33646c79666a96f8bdb5a401855cdde61e12921e799ed1f84378691"
-  },
-  "Runtime/epic/head-material/LongThickCurl-preview.png": {
-    "group": "character",
-    "bytes": 122971,
-    "sha256": "74169f52c4ff2ff33a088e06947992c77d08e137ab5d920f891798e0d9004195"
-  },
-  "Runtime/epic/head-material/LongThickCurl.png": {
-    "group": "character",
-    "bytes": 285430,
-    "sha256": "a4cc406382cf3f0e6c7e16afd3ce122c5410953382b7a9efefc207eb654e577a"
-  },
-  "Runtime/epic/head-material/ShortFine-preview.png": {
-    "group": "character",
-    "bytes": 87227,
-    "sha256": "0d53a89473ad6fd111dda88d8b97db9cd762cfd3636bf9b5b1be32efa2338d25"
-  },
-  "Runtime/epic/head-material/ShortFine.png": {
-    "group": "character",
-    "bytes": 294921,
-    "sha256": "538673ce2b7a8850a18750578ea03f1a6a5f238e1823c37b1617a199c2cd92ab"
-  },
-  "Runtime/epic/head-material/ShortSparse-preview.png": {
-    "group": "character",
-    "bytes": 87533,
-    "sha256": "74cf12e593e22b0b036458f1340f68f194f51fc4a9194cb8f6fd2a9c2b7ba9b0"
-  },
-  "Runtime/epic/head-material/ShortSparse.png": {
-    "group": "character",
-    "bytes": 279549,
-    "sha256": "95e5e7ff3caf6bc6944e041b263072d6cafd340644a4543af7b509d4c3ca3d50"
-  },
-  "Runtime/epic/head-material/ShortThin-preview.png": {
-    "group": "character",
-    "bytes": 103196,
-    "sha256": "3801156ef527809f5bc0794f76dd6fb68076ffe5ed1e2e65d58e7124fb7f0f46"
-  },
-  "Runtime/epic/head-material/ShortThin.png": {
-    "group": "character",
-    "bytes": 305705,
-    "sha256": "b939603613e1beb124602c2f9fd7fda1fe8ac9d0726a4afd70501ddba24f5f30"
-  },
-  "Runtime/epic/head-material/albedo.png": {
-    "group": "character",
-    "bytes": 3786880,
-    "sha256": "96e351f657d51625663e14f916bfde88b7aad8a060849540e5ab01c5a6baec71"
-  },
-  "Runtime/epic/head-material/detail.png": {
-    "group": "character",
-    "bytes": 8127194,
-    "sha256": "f8bf89846f7cccaf4f0e72051b4dc30354b43c82a22e64f08523b5d6d831908e"
-  },
-  "Runtime/epic/head-material/hair.png": {
-    "group": "character",
-    "bytes": 16923,
-    "sha256": "492a7165f1e6ff9c12b86f5bd8be6a2e2e31b1f030f4158d72d04b50543d462c"
-  },
-  "Runtime/epic/head-material/structure.png": {
-    "group": "character",
-    "bytes": 1813156,
-    "sha256": "fec7ed1df0fca35913a5a7dbeed2c273e2b09795b4570d02ad68576ef85fed1a"
-  },
-  "Runtime/epic/head-material/surface.png": {
-    "group": "character",
-    "bytes": 362781,
-    "sha256": "68611e2e6cc1418e5ade852670fb88146fc7efa13b4314f7abe4aa14ce87cdc0"
-  },
-  "Runtime/epic/head-material/teeth.png": {
-    "group": "character",
-    "bytes": 75810,
-    "sha256": "6195a149974b821c125b3dadacc31f9f2804746924e37680b0affe622a6fcf1f"
-  },
-  "Runtime/epic/makeup/Angled.bin": {
-    "group": "character",
-    "bytes": 224886,
-    "sha256": "6ba434aae15016e339fa1ff74d26de5c79fd397d116b4717182cd06ebc25fc9c"
-  },
-  "Runtime/epic/makeup/Angled.webp": {
-    "group": "character",
-    "bytes": 4440,
-    "sha256": "b69ee6a0841670197283a790c5ac9dda5587ee01699a4155ebf00212d06763c2"
-  },
-  "Runtime/epic/makeup/Apple.bin": {
-    "group": "character",
-    "bytes": 232072,
-    "sha256": "15e2032516c6117cf7f4f06ed5b222ee4d87268fa06fc4d79831005661889db5"
-  },
-  "Runtime/epic/makeup/Apple.webp": {
-    "group": "character",
-    "bytes": 4220,
-    "sha256": "ca1774d6967045b6aae12488db16ebfa90ff16b0e08f52fdf279439b69dd003f"
-  },
-  "Runtime/epic/makeup/CatEye.bin": {
-    "group": "character",
-    "bytes": 85065,
-    "sha256": "fe04f6a5a950b5c726ae8cc9f98d2de2147f0bde2a083525e5888f1f2063e90a"
-  },
-  "Runtime/epic/makeup/CatEye.webp": {
-    "group": "character",
-    "bytes": 3664,
-    "sha256": "35254651e9f8346cb15a77ef88976afa33962bb3a2899d29015bc10f13e0f50e"
-  },
-  "Runtime/epic/makeup/ClassicBar.bin": {
-    "group": "character",
-    "bytes": 52410,
-    "sha256": "00c69666242253ed367e4a545cf0db0cb261785dfcc0433fe3d1ea08701e475b"
-  },
-  "Runtime/epic/makeup/ClassicBar.webp": {
-    "group": "character",
-    "bytes": 3366,
-    "sha256": "ca50c606eb292c257ddbfe303937bf20bfd80f5d1911f058694d732c16f5cb12"
-  },
-  "Runtime/epic/makeup/Cupid.bin": {
-    "group": "character",
-    "bytes": 17256,
-    "sha256": "e0e8d1bab339f1cf4e385a0c06121bc3141d9c917e888d253b04d39577f01c39"
-  },
-  "Runtime/epic/makeup/Cupid.webp": {
-    "group": "character",
-    "bytes": 3946,
-    "sha256": "26141c63d76c5926cda0bcb646f7417da0da19a0ef5d05f02a52cb09122a1140"
-  },
-  "Runtime/epic/makeup/DoubleMod.bin": {
-    "group": "character",
-    "bytes": 103038,
-    "sha256": "c90c589a026c626db9cc54c4f85ece5fff65bf7e54ecaf697969581a78b872c7"
-  },
-  "Runtime/epic/makeup/DoubleMod.webp": {
-    "group": "character",
-    "bytes": 4388,
-    "sha256": "454716f99aa1ba38b817f07f534f43a8cd12939e6ce6cb6385a9b59ff58b436d"
-  },
-  "Runtime/epic/makeup/DramaticSmudge.bin": {
-    "group": "character",
-    "bytes": 86398,
-    "sha256": "b5f5907bacb8160f10472deb7d01761c78fba6cb5659c83f718d8dafa343f2d8"
-  },
-  "Runtime/epic/makeup/DramaticSmudge.webp": {
-    "group": "character",
-    "bytes": 3946,
-    "sha256": "fa388cbf9e9ad906b5ea358fa11c60edbfe5db928a0fd195e9d057d9c40b792e"
-  },
-  "Runtime/epic/makeup/Foundation.bin": {
-    "group": "character",
-    "bytes": 234992,
-    "sha256": "f0d3f1ced3a8b3f1f30c2fbdf6492a2477ada15dfdac850cb75753729629bb04"
-  },
-  "Runtime/epic/makeup/FullThinLiner.bin": {
-    "group": "character",
-    "bytes": 78489,
-    "sha256": "20d89720e260b2b149023c965fc25c85db9bb2f01cef832f3c4b7d92996851ea"
-  },
-  "Runtime/epic/makeup/FullThinLiner.webp": {
-    "group": "character",
-    "bytes": 3172,
-    "sha256": "12a174d3a20f27e5226e3cca9a8e744cb5dc746facab43445012586d44e164ae"
-  },
-  "Runtime/epic/makeup/HighCurve.bin": {
-    "group": "character",
-    "bytes": 203872,
-    "sha256": "37bf5909f84c654543f8a8175cb54a783591ee0bb3d449bcff4cd344b849a6d6"
-  },
-  "Runtime/epic/makeup/HighCurve.webp": {
-    "group": "character",
-    "bytes": 4264,
-    "sha256": "f3cc8a4fae5fb0c0204f218679ed70209796be0be9053b2216d9a56f81590fce"
-  },
-  "Runtime/epic/makeup/Hollywood.bin": {
-    "group": "character",
-    "bytes": 17101,
-    "sha256": "47513c49dc1d32a224f22badcd2fef1a7f9f6f7e8cf4bdd012b8f36ed3bb0c32"
-  },
-  "Runtime/epic/makeup/Hollywood.webp": {
-    "group": "character",
-    "bytes": 3932,
-    "sha256": "2f92028e1776c950363e1bddbac0880efce0abe0d62010150e4d49881ecba86f"
-  },
-  "Runtime/epic/makeup/LowSweep.bin": {
-    "group": "character",
-    "bytes": 270257,
-    "sha256": "1c9e855ab332099ee721ff61135ae90d01980914899ce527acc30eba8b114c5e"
-  },
-  "Runtime/epic/makeup/LowSweep.webp": {
-    "group": "character",
-    "bytes": 4558,
-    "sha256": "172c940683f59d77271cf5fc105d29aeedfe87ad87fb1269bdf1f750b456449d"
-  },
-  "Runtime/epic/makeup/Natural.bin": {
-    "group": "character",
-    "bytes": 17232,
-    "sha256": "91dace131a27953bdf11e3a0804578333ea676c1b0ebbd533cc7303fbcf5d196"
-  },
-  "Runtime/epic/makeup/Natural.webp": {
-    "group": "character",
-    "bytes": 3932,
-    "sha256": "ee8ca1eea6a1f3743343b47584e8781d9b35bec12f5699aa0913c7356ebaa1fa"
-  },
-  "Runtime/epic/makeup/PandaSmudge.bin": {
-    "group": "character",
-    "bytes": 97468,
-    "sha256": "7a65b97ab4845d129440bab7ad6d355f3c2397d83aac9a768fcbb91110475e0b"
-  },
-  "Runtime/epic/makeup/PandaSmudge.webp": {
-    "group": "character",
-    "bytes": 3966,
-    "sha256": "0a01bd494f76baf94e772a67f6c972f1e583879be1e62086d794f4b109081e3f"
-  },
-  "Runtime/epic/makeup/SoftSmokey.bin": {
-    "group": "character",
-    "bytes": 73744,
-    "sha256": "be467906ed888e47f0d28d751ad03dab1896603275eee9a268d328201b0b5b1d"
-  },
-  "Runtime/epic/makeup/SoftSmokey.webp": {
-    "group": "character",
-    "bytes": 3456,
-    "sha256": "456e1cbf7346f56fb22e14a32b26475ba1ae221f69b03d8c50820235d1386ffe"
-  },
-  "Runtime/epic/makeup/ThinLiner.bin": {
-    "group": "character",
-    "bytes": 58908,
-    "sha256": "e7ecfe9707aef88c988028d20ebb0dcef94c6bf1c2ad924a5464f5381673eff1"
-  },
-  "Runtime/epic/makeup/ThinLiner.webp": {
-    "group": "character",
-    "bytes": 3060,
-    "sha256": "980cce6b79c563f29adf7584db8fc66563d51777ba37dd2985c07c7f8c2bbd14"
   },
   "Runtime/epic/state-lods.bin": {
     "group": "character",
@@ -448,24 +33,18 @@
     "bytes": 37814849,
     "sha256": "8452e98686cb6088ed8c08c8daf7ddf3b4286724a4d6cd0b9bb67fdbf1ab77a7"
   },
-  "Runtime/head/dental-model.bin": {
-    "group": "character",
-    "bytes": 12738495,
-    "sha256": "0386b0ba6c9f14af4ed079fb7f3d851d1631d8ed111799c4a836a88458d0c6d4"
-  },
   "Runtime/head/model-v1.bin": {
     "group": "character",
-    "bytes": 30087637,
-    "sha256": "975409a5ec3a1b1141c5e28068075214c0685fcdf21117ea126484210ad559a9",
+    "bytes": 29349117,
+    "sha256": "07100d85b50ec776a8b155d73d1bef34561a1defb9ad3e034ea46bd50b069523",
     "legacy": {
+      "bytes": 30087637,
+      "sha256": "975409a5ec3a1b1141c5e28068075214c0685fcdf21117ea126484210ad559a9"
+    },
+    "original": {
       "bytes": 29897790,
       "sha256": "bc7c5395d4b7e60bb9966a7a9681585e85ae93e8b319b47f9dba938f9344f0e3"
     }
-  },
-  "Runtime/motion/Idle.fmo": {
-    "group": "character",
-    "bytes": 1419097,
-    "sha256": "953287746668c805e7d0a884e0e763f71594f201d990cf1b0df90316b3e3bd8d"
   },
   "Runtime/posing/skin-v1.bin": {
     "group": "character",
@@ -532,11 +111,6 @@
     "bytes": 13174,
     "sha256": "45b989d8743a35ba36d84b3045d89d9e6c88ae21427acf73fa0ddcc7f157ae3e"
   },
-  "Tables/assembly/profiles.json": {
-    "group": "character",
-    "bytes": 12759,
-    "sha256": "3f62c2b1d7890ac2ec1e4816394781cbbbc387a9f5376551eb8484648c89f124"
-  },
   "Tables/conform/custom/curves.js": {
     "group": "character",
     "bytes": 7497,
@@ -551,51 +125,6 @@
       "sha256": "9502a6d776b979f6b6d2e9c5dc4e14a0383b1ec14267c98affde0c730afa82c0"
     }
   },
-  "Tables/head/dental-model.json": {
-    "group": "character",
-    "bytes": 625,
-    "sha256": "b701c27dd10d76bb01a4fff85b4309ecfe92c23756de86a2f68b3bd34427db0a"
-  },
-  "Tables/head/handle-layout.json": {
-    "group": "character",
-    "bytes": 320,
-    "sha256": "0bb65e10084254b499cb6577df9d5564bf501376c24ff782431db264174490d6"
-  },
-  "Tables/motion/catalog.json": {
-    "group": "character",
-    "bytes": 266,
-    "sha256": "b524af8ebf11331347ac42584353d1a29db8f70101fb4329da83d5596d43724f"
-  },
-  "Tables/motion/retarget-data.js": {
-    "group": "character",
-    "bytes": 11070,
-    "sha256": "aed05b9440b8f4ac98ae4822e72c71e0750439dcef88471a114e752cf4937bd4"
-  },
-  "Tables/motion/sequence-index.json": {
-    "group": "character",
-    "bytes": 331,
-    "sha256": "61fd1e0f0bb7e1b4a9afff0b4b31c59e9f0d936c0182dd36c868fa01fc4ac39a"
-  },
-  "Tables/portrait/creator-eye-data.json": {
-    "group": "character",
-    "bytes": 30089,
-    "sha256": "c66c15a01b84737ce95d1faaff585560f54a38c83373d3e72d49421ee6eddb0e"
-  },
-  "Tables/portrait/eye-graphs.json": {
-    "group": "character",
-    "bytes": 2683,
-    "sha256": "ee0b491024fd0e7faa7ad562a93eb09a873d0f408f6627cb43dd6a21f96ddd20"
-  },
-  "Tables/portrait/eye-instances.json": {
-    "group": "character",
-    "bytes": 2215,
-    "sha256": "444fb95c898b138a8f67273f580bf11b3ba836b60ad1cbe12c1c767c81b93b5d"
-  },
-  "Tables/portrait/head-textures.json": {
-    "group": "character",
-    "bytes": 4663,
-    "sha256": "84b1e569cd918ca9f89120674a0bf47e9fb5a8e788ad9d0d964d91f1063618f3"
-  },
   "Tables/posing/solver-data.js": {
     "group": "character",
     "bytes": 407937,
@@ -609,44 +138,6 @@
     "group": "character",
     "bytes": 15146,
     "sha256": "89a1de64ec560ae6a3d26634850b6a3ebc2468daeb81d21a5a00d6326ca8bcfa"
-  },
-  "Tables/studio/quality-presets.json": {
-    "group": "character",
-    "bytes": 1979,
-    "sha256": "3553dc3dbe9c802230dc8ef655f05fc2cd75cca3fec2f71adb26fba20c510b13"
-  },
-  "Tables/studio/slot-index.json": {
-    "group": "character",
-    "bytes": 3242,
-    "sha256": "457e517f67b37633915c85bd8740b152a8b9e851e4a38650068ef1d4874ae995"
-  },
-  "Runtime/epic/grooms/Hair_M_BobStraight.bin": {
-    "group": "grooms",
-    "bytes": 6664000,
-    "sha256": "9819976ef85f9d08f56a49ae253b1b7181865f25b6a04b0c507ab4d3d80018c3",
-    "legacy": {
-      "bytes": 6664000,
-      "sha256": "5175c8f489abf049bdc2880204cd03bb2c3833371ba0715b340f09a074daddd0"
-    }
-  },
-  "Runtime/epic/grooms/Hair_M_BobStraight.jpg": {
-    "group": "grooms",
-    "bytes": 13213,
-    "sha256": "15d8407bc30dbb1381e9f4e2f2e0da575d18af8186537f4606740b54a2694c1e"
-  },
-  "Runtime/epic/grooms/Hair_S_Casual.bin": {
-    "group": "grooms",
-    "bytes": 6664000,
-    "sha256": "24a48f950bedbcface1f666057201abcf31b6282e468fb5c6a2d9e12745000e5",
-    "legacy": {
-      "bytes": 6664000,
-      "sha256": "3352c2a29b3527d6a83b0024a9660fe939736756e6c833e7d7379d0f8122fa4b"
-    }
-  },
-  "Runtime/epic/grooms/Hair_S_Casual.jpg": {
-    "group": "grooms",
-    "bytes": 11537,
-    "sha256": "9640c2bdc0188c520438ce502b9ebe9a7b9c1c9e0ab038ed4f11610b6d83fe9b"
   },
   "Skin/surface-0-2048.bin": {
     "group": "skin",
@@ -742,11 +233,6 @@
       "sha256": "fdfe7a2882a6552adde98206cc7e64d65c476fb85da6c40bd1344f32de808550"
     }
   },
-  "Addons/portrait/lip-scan/height.r8": {
-    "group": "lips",
-    "bytes": 131072,
-    "sha256": "dd694525b1d6258a1189b7df946a5db447805de8be48e3863f44b34511a077c5"
-  },
   "Addons/skin/porcelain/color.png": {
     "group": "porcelain",
     "bytes": 4854499,
@@ -766,6 +252,11 @@
     "group": "sora-05",
     "bytes": 1306021,
     "sha256": "43ad0aec4daa8a5bb8655b1cc8e6df6561bc16a2746bcfce24f2e5e8861145e9"
+  },
+  "Addons/faces/lexi.face": {
+    "group": "lexi",
+    "bytes": 1382771,
+    "sha256": "62097ee89e75831ebab996ae4b757f43a0703346cfed596ce812c5e6aec0df64"
   },
   "Addons/hairstyles/shadow-blonde.jpg": {
     "group": "shadow-blonde",
@@ -826,5 +317,135 @@
     "group": "textiles",
     "bytes": 513333,
     "sha256": "f234255fad663dfaf0feb3d779176f6e2faea3f9c151dd9fa520149a7d6fe464"
+  },
+  "Addons/footsie2/binding.json": {
+    "group": "footsie2",
+    "bytes": 514127,
+    "sha256": "e2587c0bd0cc290dcb3f9b1f85112f6f74bda2088d2336e0aa2ba1d81f7cc7bb"
+  },
+  "Addons/footsie2/anatomy.json": {
+    "group": "footsie2",
+    "bytes": 13862,
+    "sha256": "ce09807caab09cc57ea08b167cd97ce1110f9459e3287e5759d95177a0131391"
+  },
+  "Addons/footsie2/anatomy.bin": {
+    "group": "footsie2",
+    "bytes": 2248748,
+    "sha256": "28b2595cc6e80cb29afc5a49979bb0307afabf344eb7d2ce65793e9b1d2e87c0"
+  },
+  "Addons/footsie2/coupling.json": {
+    "group": "footsie2",
+    "bytes": 10547,
+    "sha256": "d01b01fee10fe666c28e7af2c101feafebc7034ec14654ca3a8e66c9a3b95f4b"
+  },
+  "Addons/footsie2/coupling.bin": {
+    "group": "footsie2",
+    "bytes": 4363680,
+    "sha256": "e65f30aa5493edfaad0db21d6b87ace5e13aa6a68ddee933c9ca34779e3178f1"
+  },
+  "Addons/footsie2/fit.json": {
+    "group": "footsie2",
+    "bytes": 22776,
+    "sha256": "3a63315530b325013bf19a90993a4d6f4c0a89108c7abfc16fe9cb263e9a881e"
+  },
+  "Addons/footsie2/fit.bin": {
+    "group": "footsie2",
+    "bytes": 4054860,
+    "sha256": "7f7af7e4cd8faedd7e4fdb38eb1a160966a013a4a2bf19997887b874b7063310"
+  },
+  "Addons/footsie2/take01-loop.json": {
+    "group": "footsie2",
+    "bytes": 725,
+    "sha256": "6ad45daa68663b134a51958691cefb9785501021b10c651b9162775a322585a8",
+    "previous": [
+      {
+        "bytes": 725,
+        "sha256": "7ba1860c5a47f4db5a811625fb269386988aff2deb4ae0d029156a225549f9a6"
+      },
+      {
+        "bytes": 610,
+        "sha256": "ee42fe6c8a8efa640c6b7a3ad4a50fbe0b6dba1e916a28e89daed79949f2c138"
+      }
+    ]
+  },
+  "Addons/footsie2/take01-loop.bin": {
+    "group": "footsie2",
+    "bytes": 337016,
+    "sha256": "fd9ce6e09ccfc83f7517893b4bd44f45d984e3d845d072dbf901f33e5ed4598c",
+    "previous": [
+      {
+        "bytes": 337016,
+        "sha256": "f24dac10a398af2880455b165141058ff94e4427ec47840a96ae88a96e7e1204"
+      },
+      {
+        "bytes": 99704,
+        "sha256": "9185deb216812ca2a113e140fc438b06689c33cf80309b37d5f4d767cdbf51fe"
+      }
+    ]
+  },
+  "Addons/footsie2/take01-fit.json": {
+    "group": "footsie2",
+    "bytes": 1403,
+    "sha256": "6b62171fd6c2422c5b786708062bb43319272d77b494ab47c060601369283288"
+  },
+  "Addons/footsie2/toe-support.json": {
+    "group": "footsie2",
+    "bytes": 805,
+    "sha256": "46daa7752d0ef38332ece0742150a9a135fd85834fe04059752dcb28df1715cf",
+    "previous": [
+      {
+        "bytes": 805,
+        "sha256": "7ec4bb1c5d1f1a151d70dc55117d86bcdfae4a0713fcce6509213c740f8f6ec4"
+      },
+      {
+        "bytes": 801,
+        "sha256": "d1baeb89963258dd1bd40efa7593c6799f53aa66c7ad19485630f4ba560de102"
+      }
+    ]
+  },
+  "Addons/footsie2/toe-support.bin": {
+    "group": "footsie2",
+    "bytes": 208896,
+    "sha256": "71c1b950b7d67605c6c38124008652d77d8f04707a952ca6f4859211258e26bd",
+    "previous": [
+      {
+        "bytes": 208896,
+        "sha256": "389cb023844e13dac1e1e5dd648477593591e9d27034de45f61e38f7e1dc4339"
+      },
+      {
+        "bytes": 61440,
+        "sha256": "24fce80b4052bcfb969c0affe997a04f3e75c736696338932f0de38b0d99c8b2"
+      }
+    ]
+  },
+  "Addons/footsie2/chroma.png": {
+    "group": "footsie2",
+    "bytes": 2481830,
+    "sha256": "12700d3bbb4159e112151786df12c666a3595bfb2b12aadb3ff0e023bdaacf69"
+  },
+  "Addons/footsie2/detail.png": {
+    "group": "footsie2",
+    "bytes": 840701,
+    "sha256": "994aae74e8b4238c8fa533a9dcecbdcd19cec344314d94aca2afd90053a86407"
+  },
+  "Addons/footsie2/height.png": {
+    "group": "footsie2",
+    "bytes": 259505,
+    "sha256": "08130e1819f45f8bf08184d428df95d6c2fbc4645ee02819d5754b1304a57ab1"
+  },
+  "Addons/footsie2-profile/identity.json": {
+    "group": "footsie2-profile",
+    "bytes": 8327,
+    "sha256": "f4a21df952301173598c238329d0919b79d0008f83e8b1ea7731ae901f1f76ac"
+  },
+  "Addons/footsie2-profile/residual.bin": {
+    "group": "footsie2-profile",
+    "bytes": 111824,
+    "sha256": "3b9cff3d274beb4e5c2cf02b46a99175da48c890a200f0e6136ddae27b82b086"
+  },
+  "Addons/footsie2-profile/complexion.bin": {
+    "group": "footsie2-profile",
+    "bytes": 4194304,
+    "sha256": "bad0657c63e2a21daf1e354b823fff04ec9017b9516874818b18d12bc778c198"
   }
 }

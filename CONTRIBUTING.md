@@ -10,6 +10,8 @@ Include the steps, expected result, actual result, browser and operating system.
 
 ## Submit a change
 
+**Open pull requests against `dev`.** Start your branch from the latest [`dev`](https://github.com/azakhary/humanoit/tree/dev). On GitHub, set **base** to `dev` and check the diff before submitting. Maintainers use `main` for releases.
+
 1. Follow the [local setup](README.md#run-locally). Keep the change focused and add a regression test for a bug fix where practical.
 2. Run `npm run test:public` for the checks that work without character packages. Tests that need optional files can skip. Run `npm test` with the local packs for the full suite. For a focused check, run a single file such as `node --test tests/app/licenses.test.mjs`.
 3. Describe what changed, how you tested it and any checks you couldn't run. For visible changes, include a screenshot if you have permission to share everything in it.

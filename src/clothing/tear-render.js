@@ -1,3 +1,4 @@
+import {packFetch} from '../platform/pack-reader.js'
 import {tearMip} from './tear-mip.js'
 import {Frustum,Matrix4,DataArrayTexture,DataTexture,FloatType,RGBAFormat,LinearFilter,LinearMipmapLinearFilter} from 'three'
 import {garmentUniforms} from './shader.js'
@@ -47,7 +48,7 @@ function texture(bytes,size,layers){
 }
 async function load(request){
   try{
-    const response=await fetch(url,{signal:request.signal})
+    const response=await packFetch(url,{signal:request.signal})
     if(!response.ok)throw Error('HTTP '+response.status)
     const data=new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer())
     if(request!==controller)return

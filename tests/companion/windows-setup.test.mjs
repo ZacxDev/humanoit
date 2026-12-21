@@ -46,6 +46,12 @@ test('Windows cloth setup pins both sources and tests the exact companion comman
     const {program, args, options} = runtime.bakeCommand(backend)
     return {program, args: [...args, '--probe'], options}
   }))
+  // uv keeps its cache and downloaded Python in the Humanoit data root.
+  for (const {options} of calls.filter(({program}) => program === 'uv.exe')) {
+    assert.equal(options.env.UV_CACHE_DIR, runtime.paths.uvCache)
+    assert.equal(options.env.UV_PYTHON_INSTALL_DIR, runtime.paths.python)
+    assert.equal(options.env.UV_PYTHON_PREFERENCE, 'only-managed')
+  }
   const packages = calls.filter(({program, args}) => program === 'uv.exe' && args[0] === 'pip')
     .flatMap(({args}) => args.filter(arg => arg.includes('==')))
   assert.deepEqual(packages.sort(), setup.match(/[a-z-]+==[\d.]+/g).sort(),

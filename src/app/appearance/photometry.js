@@ -56,26 +56,48 @@ export function lightTarget(photo,eyeA,eyeB,chin){
 
 // Bounded coordinate search. Every accepted step must improve the actual
 // render. Keep the two sides separate, with a small travel budget per side.
-export async function searchLight(state,read,valid,progress,elevation){
+export async function searchLight(state,read,valid,progress,elevation,lightingOnly=false,rigs=[]){
   const controls=[
     ['lightAngle',0,8,-180,180],['keyElevation',elevation,6,-30,80],
     ['keyPower',100,12,0,200],['ambientPower',100,18,0,200],
     ['fillPower',100,25,0,200],['keyShadow',76,12,0,100],
+  ]
+  if(!lightingOnly)controls.push(
     ['skinScatter',78,12,0,100],['skinShadow',42,14,0,100],
     ['skinRoughness',52,10,0,100],['cheekCurve',0,20,-100,100,'left'],
     ['cheekCurve',0,20,-100,100,'right']
-  ]
+  )
   const start=await read(state)
   let best=state,end=start
   if(!Number.isFinite(start))return {state,info:{changed:0,reason:'Too little visible skin to measure lighting.'}}
-  for(const scale of [1,.5]){
+  // A broad initial pass can recover the opposite key direction without
+  // fitting the gradient by changing tissue or pigment.
+  if(lightingOnly){
+    // A local search from a strong rim-lit portrait may never find a
+    // frontal key. Include each studio rig at its unmodified lamp levels.
+    for(const rig of rigs){
+      await progress('Comparing studio lights')
+      const trial={...state,look:{...state.look,...rig}}
+      const error=await read(trial)
+      if(error<end-.01){best=trial;end=error}
+    }
+    const source=best
+    for(const turn of [45,-45,90,-90]){
+      await progress('Checking light direction')
+      const lightAngle=((source.look.lightAngle??0)+turn+540)%360-180
+      const trial={...source,look:{...source.look,lightAngle}}
+      const error=await read(trial)
+      if(error<end-.01){best=trial;end=error}
+    }
+  }
+  for(const scale of (lightingOnly?[3,1,.5]:[1,.5])){
     for(const [key,initial,step,min,max,side] of controls){
       const source=best
       const value=(side?source.head.anatomy?.[side]?.[key]:source.look[key])??initial
       for(const sign of [-1,1]){
         const next=clamp(value+Math.round(scale*step)*sign,min,max)
         if(next===value)continue
-        await progress(side?'Checking cheek curvature':'Matching skin and light')
+        await progress(side?'Checking cheek curvature':lightingOnly?'Matching light':'Matching skin and light')
         const trial={...source}
         if(side){
           const anatomy=source.head.anatomy
@@ -86,6 +108,6 @@ export async function searchLight(state,read,valid,progress,elevation){
       }
     }
   }
-  if(start-end<Math.max(.08,.015*start))return {state,info:{changed:0,reason:'No reliable improvement in lighting or curvature.'}}
+  if(start-end<Math.max(.08,.015*start))return {state,info:{changed:0,reason:lightingOnly?'No reliable improvement in lighting.':'No reliable improvement in lighting or curvature.'}}
   return {state:best,info:{changed:1,start,end,units:'weighted brightness and gradient error'}}
 }

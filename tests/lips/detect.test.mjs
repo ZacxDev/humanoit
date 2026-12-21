@@ -72,19 +72,23 @@ test('central teeth do not close a visible aperture',()=>{
   assert.ok(t.innerUpper[8][1]<77)
   assert.ok(t.innerLower[8][1]>90)
 })
-test('face anchors are supplied only with both visible outer eyes, including mirrored input',()=>{
+function facePoints(gap=0){
   const points=Array.from({length:478},()=>({x:0,y:0,confidence:1}))
   function set(i,x,y){points[i]={x:(x-width/2)/height,y:.5-y/height,confidence:1}}
   set(33,18,8);set(263,238,14)
   for(const [k,ids] of [
     [-24,[61,185,40,39,37,0,267,269,270,409,291]],
     [30,[61,146,91,181,84,17,314,405,321,375,291]],
-    [0,[61,78,191,80,81,82,13,312,311,310,415,308,291]],
-    [0,[61,78,95,88,178,87,14,317,402,318,324,308,291]]
+    [-gap/2,[61,78,191,80,81,82,13,312,311,310,415,308,291]],
+    [gap/2,[61,78,95,88,178,87,14,317,402,318,324,308,291]]
   ])ids.forEach((id,j)=>{
     const t=j*2/(ids.length-1)-1
     set(id,128+85*t,84+k*(1-t*t))
   })
+  return points
+}
+test('face anchors are supplied only with both visible outer eyes, including mirrored input',()=>{
+  const points=facePoints()
   for(const mirror of [1,-1]){
     const marked=points.map(p=>({...p,x:mirror*p.x}))
     const t=traceLipPixels(sample({}),marked)
@@ -105,4 +109,34 @@ test('rejects tiny, incomplete and ambiguous crops',()=>{
     dst.data.set(src.data.subarray(from,from+4),k)
   }
   assert.throws(()=>traceLipPixels(dst),/mark the lips/)
+})
+
+test('a graded shadow over a thin dark seam agrees with near-contact landmarks',()=>{
+  // A steep core fades into the lip pigment over a much wider band.
+  // Dark outer pixels alone would make the solver expose the teeth.
+  for(const shade of [1,.55]){
+    const photo=sample({shade:shade!==1})
+    for(let y=78;y<=90;y++)for(let x=74;x<=182;x++){
+      const level=18+9*Math.abs(y-84)
+      photo.data.set([Math.round(1.45*level*shade),Math.round(.55*level*shade),Math.round(.72*level*shade),255],4*(x+width*y))
+    }
+    const t=traceLipPixels(photo,facePoints(1))
+    check(t)
+    assert.deepEqual(t.innerUpper,t.innerLower)
+    assert.equal(t.checkContact,true)
+    // An actual opening reported by landmarks must remain editable.
+    const parted=traceLipPixels(photo,facePoints(10))
+    assert.ok(parted.innerLower[8][1]-parted.innerUpper[8][1]>6)
+  }
+})
+test('a wide dark core or teeth override inaccurate closed face landmarks',()=>{
+  for(const teeth of [false,true]){
+    const photo=sample({open:9})
+    if(teeth)for(let y=79;y<=89;y++)for(let x=60;x<195;x++)
+      photo.data.set([235,231,227,255],4*(x+width*y))
+    const t=traceLipPixels(photo,facePoints())
+    check(t)
+    assert.ok(t.innerLower[8][1]-t.innerUpper[8][1]>8)
+    assert.ok(!t.checkContact)
+  }
 })

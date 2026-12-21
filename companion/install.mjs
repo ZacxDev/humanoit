@@ -12,7 +12,7 @@ const quote=value=>"'"+value.replaceAll("'",windows?"''":"'\\''")+"'"
 async function prepareTools(release){
   const load=name=>import(pathToFileURL(join(release,'services',name)))
   const [{companionPaths},{availableMountedFiles},{missingCharacter}]=await Promise.all([
-    load('companion-install.mjs'),load('package-store.mjs'),load('character-catalog.mjs')
+    load('humanoit-home.mjs'),load('package-store.mjs'),load('character-catalog.mjs')
   ])
   const {pack,root}=companionPaths()
   if(!missingCharacter(await availableMountedFiles(pack,root)).length)return
@@ -82,7 +82,13 @@ async function install(root){
 async function start(){
   const [major,minor]=process.versions.node.split('.').map(Number)
   if(major<22||major===22&&minor<12)throw Error('Install Node.js 22.12 or later and try again.')
-  const root=join(homedir(),'Humanoit','Companion')
+  // Same data root and absolute-path rule as services/humanoit-home.mjs.
+  // Resolved here because no installed module may load before verifyExisting
+  // has checked it. Reject a relative root before anything is written.
+  const home=process.env.HUMANOIT_HOME
+  if(home&&!(windows?/^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(home):home.startsWith('/')))
+    throw Error('HUMANOIT_HOME requires an absolute path.')
+  const root=join(home||join(homedir(),'Humanoit'),'Companion')
   const restart=/^[a-f0-9]{16}$/.test(basename(source))&&dirname(source)===await realpath(root)
   const installerHash=digest(await readFile(entry))
   const release=restart?source:await install(root)
@@ -100,6 +106,6 @@ async function start(){
   console.log('Keep this window open. Return to the editor and click Connect if prompted. Press Ctrl+C to stop.')
   console.log('To restart later, run '+restartCommand(release,installerHash))
   const {startCompanion}=await import(pathToFileURL(join(release,'companion/main.mjs')))
-  startCompanion()
+  await startCompanion(release)
 }
 start().catch(error=>{console.error('Companion setup failed. '+error.message);process.exitCode=1})

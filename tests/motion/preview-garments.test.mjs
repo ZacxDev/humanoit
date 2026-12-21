@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {applyKnifePleats} from '../../src/clothing/pleated-skirt.js'
 import {createGarment} from '../../src/clothing/wardrobe.js'
 import {solveKey} from '../../src/clothing/solve-cache.js'
 import {solveDrape} from '../../src/clothing/drape.js'
@@ -9,14 +10,14 @@ import {previewOutfit} from '../../src/motion/preview-input.js'
 import {motionOutfit} from '../../src/motion/preview-outfit.js'
 
 function example(){
-  const skirt=createGarment('skirt')
+  const skirt=applyKnifePleats(createGarment('skirt'))
   skirt.pattern.pleats={count:16,depth:23,press:50,stitch:30,hem:2}
   return {body:{engine:'epic',anchor:new Float32Array(9)},model:{head:{},positions:new Float32Array(9)},
     items:[skirt,createGarment('sweater'),createGarment('ribbon')],state:{dynamics:{legs:40}},
     template:'standard',bodyVersion:'build'}
 }
 
-test('standing garment identity excludes live materials, selection and ignored pattern drapes',async()=>{
+test('standing garment identity excludes live materials, selection and ignored pleated skirt drapes',async()=>{
   const input=example(),key=await previewBodyKey(input,[])
   const next=structuredClone(input)
   next.items[0].drape={key:'still'}
@@ -101,4 +102,43 @@ test('manual rebuild reaches both services and rejects malformed native results'
   await assert.rejects(solveDrape({positions:[0,0,0]},undefined,undefined,true),/Invalid garment/)
   await assert.rejects(solveGarments({input:{count:1,fabric:[1,1,1,1]}},undefined,undefined,true),/Invalid NeDO/)
   assert.deepEqual(calls,[['/api/clothing/bake','no-cache'],['/api/clothing/nedo/garment','no-cache']])
+})
+
+test('changing a sewn drape invalidates the result while keeping the raw attachment cache',async()=>{
+  const input=example()
+  input.items=[createGarment('dress')]
+  const base=await patternBaseKey(input,[]),key=await previewBodyKey(input,[])
+  input.items[0].drape={key:'manual',offsets:'A'}
+  assert.equal(await patternBaseKey(input,[]),base)
+  assert.notEqual(await previewBodyKey(input,[]),key)
+})
+
+test('standing pattern initialization checks the saved cut, pose and size and settles missing fits privately',async t=>{
+  const {patternReference}=await import('../../src/motion/preview-cloth.js')
+  const {meshPattern,normalizePattern}=await import('../../src/clothing/pattern.js')
+  const {cutKey,drapeKey,packDrape}=await import('../../src/clothing/drape.js')
+  const item=createGarment('custom'),pattern=meshPattern(item.pattern)
+  const anchor=Float32Array.of(0,1,0,.2,1,0,0,1.2,0)
+  const model={positions:anchor,restPositions:anchor,rotations:Float32Array.of(0,0,0,1)}
+  const body={anchor,triangles:[0,1,2]}
+  const base=pattern.positions,rotations=model.rotations
+  const key=drapeKey(cutKey(anchor,pattern),item,normalizePattern(item.pattern,item.type,true))
+  const saved=packDrape({key,base,rotations},Array.from(base,v=>v+.002))
+  let calls=0
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    const data=JSON.parse(body)
+    assert.equal(data.count,1)
+    calls++
+    return Response.json({result:data.positions,stats:{backend:'cpu'}})
+  })
+  const fit=()=>patternReference({body,model,items:[item]},{pattern,item})
+  item.drape=saved
+  assert.ok(Math.abs((await fit())[0]-base[0]-.002)<1e-6)
+  assert.equal(calls,0)
+  for(const record of [undefined,{...saved,key:'stale'},{...saved,rotations:[1,0,0,0]},{...saved,offsets:''}]){
+    item.drape=record
+    assert.deepEqual(await fit(),base)
+    assert.equal(item.drape,record)
+  }
+  assert.equal(calls,4)
 })

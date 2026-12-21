@@ -8,20 +8,15 @@
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Body/IdentityTemplate/pipeline_presets.masks.bin",
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/masks_face.json",
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/face_landmarks.json",
-    "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/rig_calibration_models/genecode_local.binary",
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/rig_calibration_models/geo_and_bindpose.pca",
-    "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/rig_calibration_models/McornerPull_Mstretch_MupperLipRaise_MlowerLipDepress_tgt.pca",
-    "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/rig_calibration_models/jaw_open.pca",
     "Engine/Plugins/MetaHuman/MetaHumanCoreTechLib/Content/ArchetypeDNA/SKM_Face.dna",
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/ARKit/PA_MetaHuman_ARKit_Mapping.uasset"
   ],
   "outputs": [
     "Runtime/posing/skin-v1.bin",
     "Runtime/head/conform-v1.bin",
-    "Runtime/head/dental-model.bin",
     "Runtime/epic/custom-masks.bin",
     "Runtime/presets/regions-v1.bin",
-    "Tables/head/dental-model.json",
     "Tables/conform/custom/presets.js",
     "Tables/conform/custom/curves.js",
     "Tables/rig/mapping.json"

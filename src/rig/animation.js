@@ -72,7 +72,7 @@ export async function animation(rig,b,m,state,source,progress){
   if(frames>5500)throw Error('Choose a shorter animation segment.')
   const times=Float32Array.from({length:frames},(_,i)=>Math.min(i/fps,Math.max(1/fps,end-start)))
   const table=trackTable(rig,frames)
-  const sample=clip.sampler()
+  const sample=clip.sampler({rig:b})
   const transfer=facialTransfer(rig,b,m,state.head)
   const body=clip.body&&animateIdentity(b,m,state,clip,{faceTrack:false,captureLocal:true})
   try{

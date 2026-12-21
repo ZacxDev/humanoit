@@ -5,18 +5,20 @@ import {createHash} from 'node:crypto'
 import {constants,copyFileSync,existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync} from 'node:fs'
 import {dirname,join,relative,resolve} from 'node:path'
 import {unzipSync} from 'fflate'
-import {entries,managed} from '../services/package-catalog.mjs'
+import {entries,fileVersions,managed} from '../services/package-catalog.mjs'
+import {libraryItems} from '../services/content-catalog.mjs'
 import {hairAssets} from '../services/safe-hair-assets.mjs'
 import {companionDownloads} from '../services/web-downloads.mjs'
 
 const sha=(bytes,algorithm='sha256')=>createHash(algorithm).update(bytes).digest('hex')
 const unsafe=new Set(),sourceHashes=new Map()
-const targets=[...entries.flatMap(([,f])=>f.legacy?[f,f.legacy]:[f]),...Object.values(managed),...hairAssets]
+const targets=[...entries.flatMap(([,f])=>fileVersions(f)),...Object.values(managed),...hairAssets,
+  ...libraryItems.flatMap(item=>item.preview?[item.preview]:[])]
 // Include publisher inputs, compiled derivatives, old encodings and private
 // generated C++ inputs. Very short stubs such as a lone newline carry no
 // useful identity. GitDependencies stores SHA-1 of the raw payload, whereas
 // a source repository Git ID includes an object header.
-for(const file of ['services/character-pins.json','services/character-grooms/decoder-pins.json','services/character/provenance.json']){
+for(const file of ['services/character-pins.json','services/character/provenance.json']){
   if(!existsSync(file))continue
   const record=JSON.parse(regular(file))
   for(const item of Object.values(record.inputs??{})){
@@ -62,7 +64,7 @@ const resources=new Map([
   ['hair-solver/mesh_to_groom.wasm','74add5e476fb62733bdff0c3e9721c280858439fa4686fb19093a646721764df'],
   ['hair-solver/mesh_to_groom_64.wasm','ea489f48bccc491948b389d21606f03d69b3e46e3dce0e6dfa5b3e1a57b52ad2']
 ])
-// Only these reviewed stills belong in the source docs. They are never
+// Only these reviewed images belong in the source docs. They are never
 // public/ assets or Companion inputs. A replacement needs a fresh review.
 const guideImages=new Map([
   ['docs/images/banner.webp','5ebf2fe11dfbc38372884e2fa7ae3d3f6a9d2d4ced8aafbc8df8288c44c06dc4'],
@@ -70,6 +72,7 @@ const guideImages=new Map([
   ['docs/images/clothing.webp','c102c311b4794317a716e245e7428008eda9f215897282dc7ba73825435038b9'],
   ['docs/images/companion.webp','c52fced9e60a77b98cbb7a63ac035adeee8a1e23831387bf115f493c1aa31dc1'],
   ['docs/images/editor.webp','2e10df998ae2ed3523d0430596070f510740b8bf4cf36c99c832962dda1a1cb1'],
+  ['docs/images/eye-motion.webp','540532826f0e869e65d7d4bd9b4311f7e64f52ac965bed011f1812694a00df86'],
   ['docs/images/face.webp','ef750ca68de3a2f84dec495d2fc5157472c5e0636bc6f5c821c516fb80f0336f'],
   ['docs/images/hair.webp','02871930c0173e57ce67e8862b5fdd90dd2381673726c8c0e49f878d5f5fe19f'],
   ['docs/images/hand.webp','d31bfa9143313de78961956f0809f581b206cb19d449fb4ecd8e2d2487171e24'],

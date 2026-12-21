@@ -1,4 +1,4 @@
-import {valid,validate,limit,extensions,problem,conflict} from '../project-file.js'
+import {validateGlb,validAsset,valid,validate,limit,extensions,problem,conflict} from '../project-file.js'
 
 export async function digest(bytes){
   const hash=await crypto.subtle.digest('SHA-256',bytes)
@@ -34,16 +34,30 @@ export function browserProjects(dir,id){
     if(!valid(file))throw problem(400,'Choose a valid project filename.')
     return readHandle(await dir.getFileHandle(file))
   }
-  async function save(file,bytes,expected){
+  async function readMesh(file){
+    if(!validAsset(file))throw problem(400,'Choose an OBJ or GLB filename.')
+    const mesh=await (await dir.getFileHandle(file)).getFile()
+    if(mesh.size>limit)throw problem(413,'Choose a mesh under 256 MB.')
+    return mesh
+  }
+  async function save(file,bytes,expected,signal){
     if(!valid(file)||!file.endsWith('.humanoit'))throw problem(400,'Save as a .humanoit project.')
     if(bytes.byteLength>limit)throw problem(413,'Project exceeds the 256 MB limit.')
     await validate(bytes,digest)
+    return write(file,bytes,expected,signal)
+  }
+  async function saveGlb(file,bytes,signal){
+    validateGlb(file,bytes)
+    return write(file,bytes,null,signal)
+  }
+  async function write(file,bytes,expected,signal){
     const version=await digest(bytes)
     let handle
     try{handle=await dir.getFileHandle(file)}
     catch(e){if(e.name!=='NotFoundError')throw e}
     if(!expected&&handle)throw problem(409,'That project name is already in use. Choose a different name.')
     if(expected&&!handle)throw conflict()
+    signal?.throwIfAborted()
     handle??=await dir.getFileHandle(file,{create:true})
     const stream=await handle.createWritable({mode:'exclusive'})
     try{
@@ -51,14 +65,15 @@ export function browserProjects(dir,id){
       // to catch changes by another app while the write was in progress.
       await stream.write(bytes)
       if(expected?(await readHandle(handle)).version!==expected:(await handle.getFile()).size!==0)throw conflict()
+      signal?.throwIfAborted()
       await stream.close()
     }catch(e){
       await stream.abort().catch(()=>{})
       throw e
     }
-    const saved=await read(file)
+    const saved=await readHandle(await dir.getFileHandle(file))
     if(saved.version!==version)throw conflict()
     return {file,version,updated:saved.updated}
   }
-  return {folder:dir.name+'/',id,authorize,list,read,save}
+  return {folder:dir.name+'/',id,authorize,saveGlb,list,read,readMesh,save}
 }

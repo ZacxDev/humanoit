@@ -23,6 +23,16 @@ test('Eye material records cover the two defaults, all eye pairs and the local f
     }
   }
 })
+test('Creator defaults and stock pairs keep extra redness low without limiting saved eyes',()=>{
+  for(const side of ['EyeLeft','EyeRight']){
+    assert.equal(defaultEyes[side].Sclera.VascularityIntensity,0)
+    for(const pair of eyePresets)assert.ok(pair[side].Sclera.VascularityIntensity<=.5)
+  }
+  const pair=editedPair(defaultEyes,'left','Sclera',{VascularityIntensity:1})
+  const saved=readEyePreset(eyePresetFile(pair,'Custom')).eyes
+  assert.equal(saved.EyeLeft.Sclera.VascularityIntensity,1)
+  assert.equal(saved.EyeRight.Sclera.VascularityIntensity,0)
+})
 test('Single-eye edits are isolated and Both copies the complete left material',()=>{
   const p=checkedPair(defaultEyes)
   const old=structuredClone(p)
@@ -38,7 +48,28 @@ test('Single-eye edits are isolated and Both copies the complete left material',
   both.EyeRight.Iris.IrisPattern='Iris003'
   assert.equal(both.EyeLeft.Iris.IrisPattern,'Iris009')
 })
-test('The source intervals accept the endpoints and reject invalid or missing data',()=>{
+test('Stock eye cards have distinct pairs, stable labels and independent tints',()=>{
+  assert.equal(new Set(eyePresets.map(p=>JSON.stringify(checkedPair(p)))).size,12)
+  for(const [i,p] of eyePresets.entries()){
+    assert.equal(p.label,'Preset '+String(i+1).padStart(3,'0'))
+    assert.notEqual(p.EyeLeft.Iris.GlobalTint,p.EyeRight.Iris.GlobalTint)
+    assert.notEqual(p.EyeLeft.Iris.GlobalTint,defaultEyes.EyeLeft.Iris.GlobalTint)
+  }
+})
+test('Reading an asymmetric saved material leaves every control intact',()=>{
+  const eyes=checkedPair(defaultEyes)
+  for(const group of eyeGroups)for(const [key,[min,max]] of Object.entries(eyeLimits[group])){
+    eyes.EyeLeft[group][key]=Math.fround(min)
+    eyes.EyeRight[group][key]=Math.fround(max)
+  }
+  eyes.EyeLeft.Iris.BlendMethod='Structural'
+  eyes.EyeRight.Iris.IrisPattern='Iris009'
+  eyes.EyeLeft.Sclera.bUseCustomTint=true
+  eyes.EyeLeft.Sclera.Tint=[.1,.2,.3,1]
+  const text=JSON.stringify({format:'humanoit.eyes/1',name:'Asymmetric',eyes})
+  assert.equal(JSON.stringify(readEyePreset(text)),text)
+})
+test('The control intervals accept the endpoints and reject invalid or missing data',()=>{
   for(const group of eyeGroups)for(const [k,[lo,hi]] of Object.entries(eyeLimits[group])){
     for(const v of [lo,hi])assert.equal(editedPair(defaultEyes,'left',group,{[k]:v}).EyeLeft[group][k],v)
     for(const v of [null,undefined,NaN,Infinity,String(hi),lo-.001,hi+.001])assert.throws(()=>editedPair(defaultEyes,'left',group,{[k]:v}),/Invalid eye preset/)

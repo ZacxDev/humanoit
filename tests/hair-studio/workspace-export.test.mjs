@@ -93,27 +93,16 @@ test('unsafe and missing titles still produce a flat matching pair without the c
   }
 })
 
-test('source consent precedes the portrait and the editable style retains its notice',async t=>{
-  const state=fixture(t,'Hair_M_BobStraight'),{ctx,prompts,downloads}=state
+test('a strand-only workspace copy keeps the research notice and source guides',async t=>{
+  const state=fixture(t),{ctx,prompts,downloads}=state
+  ctx.s.look.groom.strandOnly=true
+  ctx.stage.figure.studio.asset={strandOnly:true,src:new Float32Array(guides*stride),
+    fibers:new Float32Array(20000*stride),links:new Uint16Array(20000),follicleIds:new Uint32Array(20000)}
   const declined=bake(ctx,'workspace')
   prompts.pop().finish('cancel')
   await declined
   assert.equal(state.renders,0)
   assert.equal(downloads.length,0)
-  const accepted=bake(ctx,'workspace')
-  prompts.pop().finish('agree')
-  await accepted
-  const pair=await unpack(downloads[0])
-  const style=unzipSync(pair['Crown · Éva.hair'])
-  assert.match(strFromU8(style['TERMS.txt']),/Epic Games/)
-  assert.deepEqual(Object.keys(style).sort(),['TERMS.txt','style.json'])
-})
-
-test('a strand-only workspace copy keeps the research notice and source guides',async t=>{
-  const {ctx,prompts,downloads}=fixture(t)
-  ctx.s.look.groom.strandOnly=true
-  ctx.stage.figure.studio.asset={strandOnly:true,src:new Float32Array(guides*stride),
-    fibers:new Float32Array(20000*stride),links:new Uint16Array(20000),follicleIds:new Uint32Array(20000)}
   const copy=bake(ctx,'workspace')
   const dialog=prompts.pop()
   assert.match(dialog.innerHTML,/SAFE-Hair/)

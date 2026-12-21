@@ -36,7 +36,7 @@ const descriptions=[
 const groups=[
   ['Veins',['veins','pattern','branches','width','veinRelief','veinColor','branchRelief','trunk','trunkSlant','arch']],
   ['Tendons and contours',['tendon','tendonFlex','toeExtensors','fineRelief','tendonLight','crestLight','outerSweep','lateralChannel','ankleHollow','ankleRidge','muscle','bone','cushion','achilles','tipSmoothness']],
-  ['Skin tone and texture',['lightness','saturation','toneHeight','rose','warmth','tipWarmth','knuckleWarmth','cuticleWarmth','nailOcclusion','toeOcclusion','toeShadowRange','medialWarmth','outerFlush','soleWarmth','pigment','wrinkles','roughness','matte']],
+  ['Skin tone and texture',['studySkin','lightness','saturation','toneHeight','rose','warmth','tipWarmth','knuckleWarmth','cuticleWarmth','nailOcclusion','toeOcclusion','toeShadowRange','medialWarmth','outerFlush','soleWarmth','pigment','wrinkles','roughness','matte']],
   ['Toe skin',['toeMatte',...toeToneIds]],
   ['Toe joint detail',toeJointIds],
   ['Pressure response',['pressure','recovery']]

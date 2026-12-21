@@ -26,10 +26,18 @@ export function createPortrait(data,closure){
   const pigment=pigmentation(data.anchor)
   const finish=createAccents(data.anchor,pigment)
   const socket=periocular(data,finish)
-  const eye=eyes(data,group)
-  const groom=hair(data,group)
-  const surfaces=eyeOverlays(group)
-  const articulate=articulation(group),attach=attachments(data,group)
+  // The two faces share the same skull follower. Hair and Hair Studio
+  // must stay on that follower when the illustrated face takes over.
+  const face=new T.Group()
+  face.name='Creator face'
+  group.add(face)
+  const eye=eyes(data,face)
+  const classic=new T.Group()
+  classic.name='Classic hair'
+  group.add(classic)
+  const groom=hair(data,classic)
+  const surfaces=eyeOverlays(face)
+  const articulate=articulation(face),attach=attachments(data,group)
   function setLids(head){
     if(closure)closure.set(head?.raw[head.layout.blinkLeft]??0,head?.raw[head.layout.blinkRight]??0)
   }
@@ -80,5 +88,5 @@ export function createPortrait(data,closure){
     for(const key of eyeKeys)current.options[key]=look[key]
     eye.update(current.frame,current.options,current.head)
   }
-  return {group,tint:socket.tint,update,moveEyes,previewEyes,dispose}
+  return {group,face,hair:classic,creatorHair:groom.group,tint:socket.tint,update,moveEyes,previewEyes,dispose}
 }

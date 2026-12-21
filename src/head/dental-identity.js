@@ -54,9 +54,19 @@ function crownMask(db,start,count){
   masks.set(db,rows)
   return rows
 }
+// The procedural arches attach to the residual rigid jaw surface. A DNA
+// compatibility adjustment must never apply a second time via those pins.
+export function editedCrowns(db,start,count){
+  return new Set(crownMask(db,start,count).map(({j})=>(j-start)/3))
+}
 export function shapeCrowns(db,native,start,count,teeth){
   const {frontPair=0,roundness=0,irregularity=0,seed=0}=teeth
-  if(!frontPair&&!roundness&&!irregularity)return
+  // Native DNA requires a fixed vertex count and order. Apply compatible
+  // offsets to that export surface without loading a library of tooth shapes.
+  const {length:size=0,spacing=0,upperShift=0,lowerShift=0,overbite=0,overjet=0,
+    wear=0,canine=0,recession=0,narrow=0,variation=0,variant}=teeth
+  if(!frontPair&&!roundness&&!irregularity&&!size&&!spacing&&!upperShift&&!lowerShift&&
+    !overbite&&!overjet&&!wear&&!canine&&!recession&&!narrow&&!variation)return
   // Two seeded waves shift height and depth smoothly across each arch.
   // Distances below are in mm, converted to native cm at the write.
   for(const {j,x,weight,pair,edge,upper} of crownMask(db,start,count)){
@@ -68,6 +78,13 @@ export function shapeCrowns(db,native,start,count,teeth){
     const length=frontPair*pair*weight
     native[j+1]+=.1*(lift-1.55*length+roundness*(roundness>0?1.25:.48)*edge)
     native[j+2]+=.1*(twist+.85*length)
+    const r=Math.abs(x),sign=upper?-1:1
+    const style=id=>id===0?0:Math.sin(x*.37+id*1.43)*(.45+.055*id)
+    const step=variation*8,lo=Math.floor(step)
+    const shape=variant!=null?variation*style(variant):style(lo)+(step-lo)*(style(lo+1)-style(lo))
+    native[j]+=.1*weight*((upper?upperShift:lowerShift)*1.6+Math.sign(x)*spacing*.84-x*narrow*.075)
+    native[j+1]+=.1*weight*sign*(size*1.2+overbite*.85-wear*.93+canine*Math.exp(-((r-16)**2)/8)+recession*.53+shape)
+    native[j+2]+=.1*weight*(shape*.52-sign*overjet*1.1)
   }
 }
 

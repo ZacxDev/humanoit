@@ -352,12 +352,10 @@ def encode(load):
     for name, mesh in (("teethFaces", teeth), ("eyeLeftFaces", left), ("eyeRightFaces", right)):
         save(name, mesh.vertices[list(mesh.triangles())], "u2")
     save("toothUV", teeth.uv_by_vertex())
-    teeth.split_uv(save, "teethAtlas")
     lashes.split_uv(save, "lashAtlas")
-    for label, source, offset, mesh in (("lash", "eyelashes", 31917, lashes), ("tooth", "teeth", 24919, teeth)):
-        tables = variants(load(source+"_variants.binary"), offset, len(mesh.xyz))
-        save(label+"Modes", tables)
-        save(label+"ModesScale", np.ones(len(tables)))
+    tables = variants(load("eyelashes_variants.binary"), 31917, len(lashes.xyz))
+    save("lashModes", tables)
+    save("lashModesScale", np.ones(len(tables)))
     attach_lashes(save, head.xyz, lashes, load("asset_generation.binary"))
     influence, joint = zip(*(pair for mesh in meshes for pair in mesh.skin))
     save("skinOffsets", np.cumsum([0, *map(len, joint)]), "u4")

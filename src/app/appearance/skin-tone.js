@@ -181,14 +181,14 @@ export const EYE_RED_PER_A=11
 export const LID_RED_PER_A=13,LID_RIM_OFFSET=1.14
 const lidRed=(look,goal,m,gain)=>!goal.rim||!m.rim?{}:{skinLidRed:Math.round(clamp((look.skinLidRed??0)+
   gain*LID_RED_PER_A*(toLab(goal.rim)[1]-toLab(m.rim)[1]+LID_RIM_OFFSET),-100,100))}
-export function refineSkin(look,goal,m,gain,scale,cover=true){
+export function refineSkin(look,goal,m,gain,scale,cover=true,keepLips=!!look.lipMap){
   const set=(v,delta)=>Math.round(clamp(v+gain*delta,0,100))
   return {...look,skin:adjusted(look.skin,...tonePair(goal,m),.96*gain,scale?.skin),
     skinFlush:set(look.skinFlush,((m.cheek[1]-m.cheek[0])-(goal.cheek[1]-goal.cheek[0]))*1.35),
     skinEye:set(look.skinEye,((m.under[1]-m.cheek[1])-(goal.under[1]-goal.cheek[1]))*2),
     skinEyeRed:Math.round(clamp((look.skinEyeRed??0)+gain*EYE_RED_PER_A*(toLab(goal.under)[1]-toLab(m.under)[1]),-100,100)),
     ...lidRed(look,goal,m,gain),
-    ...(look.lipMap?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain),
+    ...(keepLips?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain),
       ...(cover&&lipPinnedLow(look.lipColor,goal.lip,m.lip)?{lipTint:LIP_FULL_COVER}:{})})}
 }
 
@@ -215,7 +215,7 @@ export async function skinPasses(goal,read,look,keepLips,step=async()=>{}){
     const error=skinLoss(goal,measured,keepLips,scale)
     if(best)best.error=skinLoss(goal,best.measured,keepLips,scale)
     if(!best||error<best.error)best={look,measured,error}
-    look=refineSkin(best.look,goal,best.measured,pass<2?1:.55,scale,cover)
+    look=refineSkin(best.look,goal,best.measured,pass<2?1:.55,scale,cover,keepLips)
     if(look.lipTint!==best.look.lipTint)cover=false
   }
   return {...best,scale}

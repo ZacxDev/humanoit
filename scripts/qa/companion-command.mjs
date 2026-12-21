@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {mkdir,mkdtemp,readdir,realpath,rm} from 'node:fs/promises'
-import {homedir,tmpdir} from 'node:os'
+import {tmpdir} from 'node:os'
+import {humanoitPaths} from '../../services/humanoit-home.mjs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
 import {buildCli} from '../../companion/cli-build.mjs'
@@ -31,7 +32,7 @@ async function stop(){
 async function start(command){
   assert.equal(command,expected)
   child=spawn('/bin/zsh',['-f','-c',command],{cwd:home,detached:true,stdio:['ignore','pipe','pipe'],
-    env:{HOME:home,TMPDIR:home,PATH:process.env.PATH,HUMANOIT_IMPORT_ROOT:join(homedir(),'Humanoit/PrivateAssets/Epic')}})
+    env:{HOME:home,TMPDIR:home,PATH:process.env.PATH,HUMANOIT_IMPORT_ROOT:humanoitPaths().epic}})
   let log=''
   await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('Timed out installing Companion. '+log)),300000)

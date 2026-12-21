@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {nightLooks,nightPresets} from '../../src/content/night.js'
 
 test('the web build includes a distinct product shot and profile for each After Hours card',async()=>{
-  const list=new Set((await readFile('services/web-assets.txt','utf8')).trim().split('\n'))
+  const list=new Set((await readFile('services/web-assets.txt','utf8')).trim().split(/\r?\n/))
   const subjects=[...nightPresets.map(p=>p.id),...nightLooks.map(look=>'look-'+look.ref)]
   for(const id of subjects){
     let front

@@ -188,3 +188,16 @@ test('dense motion keeps the displayed sample attached and recovers hidden norma
   assert.equal(deferred.shading[0][0],1)
   assert.equal(mesh.geometry.attributes.normal,normal)
 })
+
+test('garment review decodes exact source frames with and without hair subdivisions',t=>{
+  for(const hairKey of ['locks','strands',undefined]){
+    const {player,reply}=play(t,{clock:{...info,hairKey}})
+    assert.equal(player.reviewFrame(0).positions[0],0)
+    assert.equal(player.reviewFrame(.4),null)
+    reply(12)
+    assert.equal(player.reviewFrame(.4).positions[0],24)
+    assert.equal(player.reviewFrame(.8),null)
+    reply(24)
+    assert.equal(player.reviewFrame(.8).positions[0],48)
+  }
+})

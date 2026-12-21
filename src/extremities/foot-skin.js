@@ -3,8 +3,9 @@ import {ankleNormalGLSL,fineContourGLSL} from './dorsal-contours.js'
 import {lateralGLSL} from './lateral-relief.js'
 import {footVeinGLSL} from './foot-veins.js'
 // Supply side-specific values without adding another vertex attribute.
-export function updateFootFinish(target,detail,toes,joints){
+export function updateFootFinish(target,detail,toes,joints,study){
   const amount=(value,min=0)=>Number.isFinite(value)?Math.max(min,Math.min(1,value*.01)):0
+  study?.set(amount(detail?.left?.studySkin),amount(detail?.right?.studySkin))
   toes?.set(amount(detail?.left?.toeMatte),amount(detail?.right?.toeMatte))
   if(joints)for(const [i,id] of digitIds.entries()){
     const key=id+'JointRelief'
@@ -18,7 +19,8 @@ export function updateFootFinish(target,detail,toes,joints){
 // expansion. These vectors are zero on old projects and outside the feet.
 export const footSkinGLSL=`
 uniform vec4 footFinish;
-uniform vec2 toeMatte;
+uniform vec2 toeMatte,studySkin;
+uniform float footLayer;
 uniform vec2 toeJoints[5];
 varying vec4 vFootField,vFootVein;
 varying vec4 vFootStyle;
@@ -80,6 +82,46 @@ void footSkin(inout SkinSample s,vec3 p,inout float specular,out float recess){
   vec4 crest=p.x>0.?crestLeft:crestRight;
   if(dot(abs(vFootField)+abs(vFootVein)+abs(vFootRelief)+detail,vec4(1.))+crest.w<.0001)return;
   float x=q.x,y=q.y,z=q.z;
+  // Signed residuals in the native split UVs. The ankle chart occupies
+  // the last quarter of the layer. The lower islands are enlarged for
+  // the digital rays. Zero confidence is neutral in both channels.
+  float fit=(p.x>0.?studySkin.x:studySkin.y)*skinMask()*(1.-smoothstep(133.,200.,y));
+  float digital=0.,cap=0.;
+  if(fit>0.){
+    // Follow the metatarsal arc. The tip band wraps further under the
+    // pads, leaving the proximal joints and dorsal instep cooler.
+    float lateral=max(0.,x-146.);
+    float ray=z+lateral*(.24+.007*lateral);
+    digital=smoothstep(112.,168.,ray)*(1.-smoothstep(36.,60.,y));
+    cap=smoothstep(163.,204.,ray+max(0.,15.-y)*.76)*digital;
+  }
+  if(fit>0.&&footLayer>=0.){
+    vec2 uv=vec2(2.*vNativeUV.x-1.,vNativeUV.y);
+    if(nativeTiles)uv.y=1.-uv.y;
+    else if(uv.y<1./3.)uv=vec2(.5+3.*(uv.x-.5),2.5*uv.y);
+    else uv.y=.75+.75*(uv.y-1./3.);
+    vec4 local=texture(customLayers,vec3(uv,footLayer))-128./255.;
+    // Fade broad cool chroma over the small nail folds, keeping all
+    // measured luminance detail there and the full instep variation.
+    float value=dot(local.rgb,vec3(.299,.587,.114));
+    vec3 pigment=mix(local.rgb,vec3(value),.28*digital+.37*cap);
+    s.pigment*=exp(fit*pigment*vec3(.50,.60,.64));
+    s.height+=.226*fit*local.a;
+    s.rough-=.046*fit*local.a;
+  }
+  // Preserve the character's overall complexion and response to local
+  // controls. Give the joint shoulders a narrower, wetter reflection
+  // than the instep or sole, without stamping a highlight on the skin.
+  if(fit>0.){
+    float pulp=digital*(1.-smoothstep(7.,20.,y));
+    float sole=1.-smoothstep(3.,15.,y);
+    float wet=clamp(.64+.19*digital-.46*sole-.25*pulp,0.,1.);
+    float grain=clamp(s.variation.x+.65*s.variation.y,-.36,.36);
+    s.rough=mix(s.rough,.43+.068*sole+.027*digital+.32*(s.rough-.49)+.048*grain,fit);
+    s.oil=mix(s.oil,.435*wet+.26*s.oil-.105*grain,fit);
+    s.relief.slope*=1.-.34*fit;
+    s.height*=1.-.30*fit;
+  }
   vec3 form=dorsalHeight(q,pixel,detail);
   vec4 wall=lateralProfile(q,pixel,crest.w);
   float rise=form.x+wall.x;
@@ -100,6 +142,15 @@ void footSkin(inout SkinSample s,vec3 p,inout float specular,out float recess){
   s.pigment=max(vec3(0.),mix(vec3(luma),s.pigment,1.+.63*vFootRelief.w))*exp2(vFootRelief.z);
   float warm=clamp(vFootField.x,-1.4,1.65);
   s.pigment*=1.+max(warm,0.)*vec3(.071,-.204,-.164)+min(warm,0.)*vec3(-.02,-.145,-.097);
+  if(fit>0.){
+    // The capillary bed sits under the surface finish. Pressure empties
+    // the loaded pad and its warmth gradually returns after release.
+    float pulp=1.-smoothstep(6.,24.,y);
+    float perfusion=clamp(.82+.28*warm+.09*mottling,.38,1.16);
+    float band=cap*(.69+.40*pulp);
+    vec3 blood=vec3(.079,-.094,-.119)*digital+vec3(.068,-.142,-.135)*band;
+    s.pigment*=exp(fit*perfusion*blood);
+  }
   // Separate pink capillary patches from the smaller pigment grain.
   // The two scales are filtered in the rest chart so neither slides
   // when the foot swings. Keep flushed regions from becoming flat red.

@@ -1,9 +1,10 @@
 """Run local UE5.9 Speech2Face models with their original control order and fitted DNA."""
 from pathlib import Path
-import re, struct, sys, json
+import os, re, struct, sys, json
 import numpy as np
 import onnxruntime as ort
-ASSETS=Path.home()/'Humanoit/PrivateAssets/Speech'
+ASSETS=Path(os.environ.get('HUMANOIT_HOME') or Path.home()/'Humanoit')/'PrivateAssets/Speech'
+if not ASSETS.is_absolute():sys.exit('HUMANOIT_HOME requires an absolute path.')
 EPIC=ASSETS/'epic'
 
 class Reader:

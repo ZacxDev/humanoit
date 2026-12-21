@@ -1,7 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector3} from 'three'
-import {portraitCamera} from '../../src/app/auto-align/portrait-sampler.js'
+import {makeLight} from '../../src/studio/rig-light.js'
+import {resolvePipeline} from '../../src/studio/preview-pipelines.js'
+import {Scene,Vector3} from 'three'
+import {portraitCamera,bindPortraitLook} from '../../src/app/auto-align/portrait-sampler.js'
 import {cameraForReference} from '../../src/app/reference-camera.js'
 
 // Independent board-space transform including the CSS reference rotation,
@@ -30,4 +32,32 @@ test('sampled portrait landmarks stay on the board in whole frames, crops and mi
       }
     }
   }
+})
+
+test('portrait lighting matches viewport gains and spot shadows without editing the next trial',()=>{
+  const source={shade:'studio',light:'softbox',exposure:.25,keyPower:88,fillPower:34,edgePower:80,
+    ambientPower:74,showHair:true,browDensity:50,browFill:23,keySpot:true,keyDiameter:26,
+    pipelineSettings:{realistic:{exposure:-.75,key:125,fill:50,ambient:75,edge:75}}}
+  const original=structuredClone(source)
+  const sample=makeLight(new Scene()),viewport=makeLight(new Scene())
+  let disk,applied
+  const figure={update:(_,look)=>{applied=look},surface:{keyDisk:{update:scale=>{disk=scale}}}}
+  try{
+    const expected=resolvePipeline(source).look
+    viewport.setMood(expected.light,expected)
+    bindPortraitLook(figure,sample,{},source,{hideHair:true,hideBrows:true})
+    assert.equal(applied.exposure,-.5)
+    assert.equal(applied.keyPower,110)
+    assert.equal(applied.fillPower,17)
+    assert.equal(applied.browDensity,0)
+    assert.equal(applied.showHair,false)
+    for(const lamp of ['activeKey','activeFill','edge','hemi'])
+      assert.equal(sample[lamp].intensity,viewport[lamp].intensity)
+    assert.ok(disk>0)
+    bindPortraitLook(figure,sample,{},source,{})
+    assert.deepEqual(applied,expected)
+    assert.deepEqual(source,original)
+    bindPortraitLook(figure,sample,{},{...source,keySpot:false},{})
+    assert.equal(disk,0)
+  }finally{sample.dispose();viewport.dispose()}
 })

@@ -2,7 +2,7 @@ import {SRGBColorSpace,Vector3,WebGLRenderTarget} from 'three'
 import {cameraForReference} from '../reference-camera.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
-import {irisFractions,refineIris} from './iris-height.js'
+import {irisPositions,refineIris,inwardError,refineSpacing,irisMotionGuard} from './iris-height.js'
 import {eyeOpening,mouthSpan,chooseSmileScale} from './eye-open.js'
 import {chooseMouthWidth} from '../match-image/mouth.js'
 
@@ -45,22 +45,46 @@ export function frontProbe(ctx,state,camera){
   return {model,read,dispose:()=>surface.dispose()}
 }
 
-// Sample the final camera after registration.
-export async function fitIris(ctx,state,target,camera,valid,progress){
-  const param=sliders(state.head).find(p=>p.key==='irisHeight')
+// Sample the final camera after registration: iris height, then (on a
+// frontal camera) pupil spacing, each kept only if the motion guard accepts it.
+export async function fitIris(ctx,state,target,camera,valid,progress,baseline=state.head){
+  const params=sliders(state.head)
+  const param=params.find(p=>p.key==='irisHeight')
   if(!param||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
   const probe=frontProbe(ctx,state,camera)
-  const change=d=>({...state,head:adjusted(state.head,[param],[d])})
+  const read=async m=>irisPositions(await probe.read(m))
+  const change=(s,p,d)=>({...s,head:adjusted(s.head,[p],[d])})
   try{
     await progress('Measuring iris position',true)
-    const before=irisFractions(await probe.read(probe.model))
+    const before=await read(probe.model)
     if(!before)return
-    const result=await refineIris(target,before,param,async d=>{
+    const trials=new Map()
+    const result=await refineIris(target.height,before.height,param,async d=>{
       await progress('Fitting iris position',true)
-      const candidate=change(d),m=ctx.fitIdentity(false,candidate)
-      if(valid(candidate,m))return irisFractions(await probe.read(m))
+      const candidate=change(state,param,d),m=ctx.fitIdentity(false,candidate)
+      if(!valid(candidate,m))return
+      const row=await read(m)
+      trials.set(d,row)
+      return row?.height
     })
-    if(result)return {state:change(result.delta),result}
+    const fitted=result?change(state,param,result.delta):state
+    const sample=result?trials.get(result.delta):before
+    const globe=params.find(p=>p.key==='globeOut')
+    const frontal=Math.abs(camera?.yaw||0)<=6&&Math.abs(camera?.pitch||0)<=8
+    const spacing=frontal?await refineSpacing(target,sample,globe,async d=>{
+      await progress('Checking pupil spacing',true)
+      const candidate=change(fitted,globe,d),m=ctx.fitIdentity(false,candidate)
+      if(!valid(candidate,m))return
+      return read(m)
+    }):undefined
+    const safe=irisMotionGuard(ctx.body,baseline,progress)
+    if(spacing){
+      const candidate=change(fitted,globe,spacing.delta)
+      if(await safe(candidate.head))return {state:candidate,result,spacing,inward:spacing.after}
+    }
+    if(result&&await safe(fitted.head))
+      return {state:fitted,result,inward:inwardError(target,sample),motionRejected:!!spacing}
+    return {state,inward:inwardError(target,before),motionRejected:!!(result||spacing)}
   }finally{probe.dispose()}
 }
 

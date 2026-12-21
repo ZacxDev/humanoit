@@ -1,9 +1,7 @@
-import {runtimeURL} from '../epic/package-reader.js'
 import {Color} from 'three'
 import characters from './creator-character-data.json' with {type:'json'}
 
-// The enum order and omitted property values are defined by
-// Material records store differences from defaults.
+// Saved material records store preset names and differences from these defaults.
 export const makeupTypes=Object.freeze({
   Eyes:['None','ThinLiner','SoftSmokey','FullThinLiner','CatEye','PandaSmudge','DramaticSmudge','DoubleMod','ClassicBar'],
   Blush:['None','Angled','Apple','LowSweep','HighCurve'],
@@ -16,7 +14,6 @@ export const makeupDefaults={
   Lips:{Type:'None',Color:[.22,.01,.008,1],Roughness:.25,Opacity:.7,Metalness:1}
 }
 export const makeupGroups=Object.keys(makeupDefaults)
-export const makeupAsset=id=>runtimeURL('epic/makeup/'+id)
 export function maskName(group,layer){
   if(!layer)return null
   return group==='Foundation'?(layer.bApplyFoundation?'Foundation':null):layer.Type==='None'?null:layer.Type

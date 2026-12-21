@@ -123,6 +123,7 @@ leg-widths.json
 *.dng
 *.DNG
 !/public/humanoit.png
+!/public/wizard/fitting-template.png
 !/public/humanoit-favicon.png
 !/public/hair-bust/lime-back.png
 !/public/hair-bust/lime-front.png
@@ -174,14 +175,20 @@ leg-widths.json
 *.npy
 *.npz
 
+!/public/thumbs/bodies/anime.webp
+!/public/thumbs/faces/anime.webp
+!/public/thumbs/faces/neutral.webp
+!/public/thumbs/faces/sora-05.webp
+!/public/thumbs/features/*.webp
 !/public/thumbs/garments/*.webp
 
-# Reviewed guide screenshots. The package audit also pins their contents.
+# Reviewed documentation images. The package audit also pins their contents.
 !/docs/images/banner.webp
 !/docs/images/clay.webp
 !/docs/images/clothing.webp
 !/docs/images/companion.webp
 !/docs/images/editor.webp
+!/docs/images/eye-motion.webp
 !/docs/images/face.webp
 !/docs/images/hair.webp
 !/docs/images/hand.webp

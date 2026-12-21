@@ -32,7 +32,8 @@ test('copy one command pinned to this editor and download, without evaluating ma
     const runtime=command.indexOf('https://nodejs.org/dist/')
     assert(runtime>command.indexOf(sha256))
     assert(runtime<command.indexOf(platform==='windows'?'tar.exe -xf':'tar -xzf'))
-    assert(command.includes('Humanoit/Tools'))
+    // Node.js lands in the data root, honoring HUMANOIT_HOME like the installer.
+    assert(command.includes(platform==='windows'?"$env:HUMANOIT_HOME } else { Join-Path $HOME 'Humanoit' }) 'Tools'":'tools="${HUMANOIT_HOME:-${HOME:?}/Humanoit}/Tools"'))
     assert(!/sudo|\bwinget\b|\bbrew\b|Invoke-Expression|\biex\b/i.test(command))
   }
   assert.match(companionCommand(data(),'https://editor.example','macos').command,/https:\/\/editor\.example\//)
@@ -62,6 +63,36 @@ async function localCommand(t){
   const start=()=>run(mac?'/bin/zsh':'/bin/sh',['-c',command],{env,cwd:home})
   return {home,start,env}
 }
+
+test('the copied command stops on a relative HUMANOIT_HOME before downloading or writing files',async t=>{
+  const guard={macos:'case "${HUMANOIT_HOME:-/}" in /*) ;; *)',linux:'case "${HUMANOIT_HOME:-/}" in /*) ;; *)',
+    windows:"if ($env:HUMANOIT_HOME -and $env:HUMANOIT_HOME -notmatch '^([A-Za-z]:[\\\\/]|[\\\\/]{2})') { throw"}
+  for(const platform of ['macos','windows','linux']){
+    const {command}=companionCommand(data({installerSha256:sha256}),origin,platform)
+    const at=command.indexOf(guard[platform])
+    assert(at>0,platform)
+    // Nothing that reads HUMANOIT_HOME, downloads or creates a folder comes first.
+    assert.doesNotMatch(command.slice(0,at),/HUMANOIT_HOME|curl|mktemp|New-Item|CreateDirectory|Join-Path|cd /,platform)
+  }
+  if(windows)return
+  const {home,start,env}=await localCommand(t)
+  await symlink(process.execPath,join(home,'node'))
+  const before=await readdir(home)
+  for(const value of ['relative','./Humanoit','../Humanoit']){
+    env.HUMANOIT_HOME=value
+    await assert.rejects(start(),error=>{
+      assert.equal(error.code,1)
+      assert.match(error.stderr,/HUMANOIT_HOME requires an absolute path/)
+      assert.doesNotMatch(error.stdout,/BOOT/)
+      return true
+    })
+    assert.deepEqual(await readdir(home),before)
+  }
+  // An absolute root still installs, and into that root only.
+  env.HUMANOIT_HOME=join(home,'Chosen root')
+  assert((await start()).stdout.includes('BOOT '+process.execPath))
+  assert(!(await readdir(home)).includes('Humanoit'))
+})
 
 test('the copied command uses a compatible installed Node without touching a private runtime', {skip:windows},async t=>{
   const {home,start}=await localCommand(t)
@@ -124,7 +155,8 @@ test('the browser build needs no native launcher and has no deployment grant by 
   assert.equal(item.installerSha256,hash(files['Humanoit Companion/install.mjs']))
   for(const platform of ['macos','windows','linux']){
     const {command}=companionCommand(manifest,origin,platform)
-    assert(command.includes('Humanoit/Companion/'+item.sha256.slice(0,16)))
+    assert(command.includes("Companion/"+item.sha256.slice(0,16)))
+    assert(command.includes(platform==='windows'?'$env:HUMANOIT_HOME':'${HUMANOIT_HOME:-${HOME:?}/Humanoit}/Companion/'))
     assert(command.includes(item.installerSha256))
     assert(command.indexOf(item.installerSha256)<command.indexOf('curl'))
     assert(command.includes('humanoit-node.'))

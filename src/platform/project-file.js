@@ -4,11 +4,23 @@ const limit=256e6
 const extensions=/\.(humanoit|ultrahuman|forma)$/i
 const problem=(status,message)=>Object.assign(Error(message),{status})
 const conflict=()=>problem(409,'The project changed on disk. Reopen it or save a copy with a different name.')
-function valid(file){
-  return typeof file==='string'&&extensions.test(file)&&file.trim()===file&&!file.startsWith('.')&&
+function filename(file,suffix){
+  return typeof file==='string'&&suffix.test(file)&&file.trim()===file&&!file.startsWith('.')&&
     !/[\x00-\x1f\x7f<>:"/\\|?*]/.test(file)&&new TextEncoder().encode(file).length<=255&&
     !/^(con|prn|aux|nul|com\d|lpt\d)\./i.test(file)
 }
+const valid=file=>filename(file,extensions)
+export const validAsset=file=>filename(file,/\.(glb|obj)$/i)
+export function validateGlb(file,bytes){
+  if(!validAsset(file)||!file.endsWith('.glb')||!(bytes instanceof Uint8Array)||bytes.byteLength<20)
+    throw problem(400,'Choose a valid GLB export.')
+  if(bytes.byteLength>limit)throw problem(413,'GLB exceeds the 256 MB limit. Reduce texture size.')
+  const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+  if(data.getUint32(0,true)!==0x46546c67||data.getUint32(4,true)!==2||
+    data.getUint32(8,true)!==bytes.byteLength||data.getUint32(12,true)>bytes.byteLength-20||
+    data.getUint32(16,true)!==0x4e4f534a)throw problem(400,'Incomplete GLB export.')
+}
+
 function thumbnail(bytes){
   const jpg=bytes['thumbnail.jpg']
   if(jpg&&(jpg.length>512000||jpg[0]!==255||jpg[1]!==216))throw problem(400,'Invalid project thumbnail.')

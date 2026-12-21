@@ -1,9 +1,12 @@
 """NeDO garment physics via the pinned two-layer reference kernels.
 
 The backend selects Warp's CPU or CUDA device for mesh queries, Divide and
-Truncate (DAT), elasticity, pleats and friction. Both use the verified native
-CPU NeDO network in FP32. No MLX or torch dependency in this environment.
+Truncate (DAT), elasticity, pleats and friction. Both use the native FP32
+CPU network by default. Only the opt-in CUDA path imports torch.
 """
+import os
+import sys
+
 import numpy as np
 import warp as wp
 
@@ -187,41 +190,57 @@ class Solver:
         self.no_counts = wp.empty(0, int)
 
     def detect(self, x):
-        self.reference = wp.clone(x)
+        if self.reference is None:
+            self.reference = wp.empty_like(x)
+        wp.copy(self.reference, x)
         self.vt.detect(x)
         self.ee.detect(x)
 
     def project(self, x, proposed):
         if self.reference is None:
             self.detect(x)
-        vb, fb, eb = self.boxes
-        wp.launch(truncate._init_projection, self.n,
-                  inputs=[proposed, x, self.disp, vb, self.fractions, self.refresh])
-        if self.vt.size or self.ee.size:
-            wp.launch(truncate._build_prim_bounds, max(len(fb), len(eb)),
-                      inputs=[x, self.disp, self.faces, self.edges, fb, eb])
-        if self.vt.size:
-            wp.launch(truncate._vt_truncate, self.vt.size,
-                      inputs=[x, self.disp, vb, fb, self.faces, *self.vt.rows,
-                              self.no_counts, self.vt.size, GAMMA, self.fractions])
-        if self.ee.size:
-            wp.launch(truncate._ee_truncate, self.ee.size,
-                      inputs=[x, self.disp, eb, self.edges, *self.ee.rows,
-                              self.no_counts, self.ee.size, GAMMA, self.fractions])
-        radius = GAMMA * QUERY_RADIUS / 2
-        wp.launch(truncate._apply_truncation, self.n,
-                  inputs=[self.reference, x, self.disp, self.fractions, radius, proposed,
-                          radius*(1-1.e-6), -1, self.refresh])
+        self.project_device(x, proposed)
         if self.refresh.numpy()[0]:
             self.detect(proposed)
         return proposed
 
-    def gradient(self, x, inertial, previous):
+    def project_device(self, x, proposed, counts=None):
+        # Graph replay uses fixed buffers and live device counts. The normal
+        # path launches only the active rows and skips empty lists entirely.
+        if counts is None:
+            vt, nv = self.vt.rows, self.vt.size
+            ee, ne = self.ee.rows, self.ee.size
+            counts = self.no_counts
+        else:
+            vt, ee = self.vt.buffers, self.ee.buffers
+            nv, ne = len(vt[0]), len(ee[0])
+        vb, fb, eb = self.boxes
+        wp.launch(truncate._init_projection, self.n,
+                  inputs=[proposed, x, self.disp, vb, self.fractions, self.refresh])
+        if nv or ne:
+            wp.launch(truncate._build_prim_bounds, max(len(fb), len(eb)),
+                      inputs=[x, self.disp, self.faces, self.edges, fb, eb])
+        if nv:
+            wp.launch(truncate._vt_truncate, nv,
+                      inputs=[x, self.disp, vb, fb, self.faces, *vt,
+                              counts, nv, GAMMA, self.fractions])
+        if ne:
+            wp.launch(truncate._ee_truncate, ne,
+                      inputs=[x, self.disp, eb, self.edges, *ee,
+                              counts, ne, GAMMA, self.fractions])
+        radius = GAMMA * QUERY_RADIUS / 2
+        wp.launch(truncate._apply_truncation, self.n,
+                  inputs=[self.reference, x, self.disp, self.fractions, radius, proposed,
+                          radius*(1-1.e-6), -1, self.refresh])
+
+    def base_gradient(self, x, inertial, previous):
         wp.launch(forces.vertex_gradient, self.n,
                   inputs=[x, inertial, previous, self.mass, DT, 9.81, *self.planes,
                           .005, 2000., .7, .01 * DT, self.grad])
         wp.launch(forces.elasticity_gradient, len(self.rows),
                   inputs=[x, *self.elastic, 15., 40., -2.75e11, self.rows, 0, self.n, self.grad])
+
+    def contact_gradient(self, x, previous):
         contact = [.002, 1000., .8, .01 * DT]
         if self.vt.size:
             wp.launch(forces.cloth_vt_gradient, self.vt.size,
@@ -231,22 +250,25 @@ class Solver:
                       inputs=[x, previous, self.edges, *self.ee.rows, *contact, 1.e-5, self.grad])
         for ids, coeff in self.pleats:
             wp.launch(pleats, len(ids), inputs=[x, ids, coeff, self.grad])
-        return self.grad.numpy()
+
+    def body_planes(self, previous, body):
+        wp.launch(broadphase.body_planes, self.n,
+                  inputs=[previous, body, self.body, self.body_faces,
+                          self.mesh.id, self.hints, self.no_hints, *self.planes])
 
     def advance(self, prev, body, next_body, inertia, iterations):
         previous = wp.array(prev, dtype=wp.vec3)
         inertial = wp.array(inertia, dtype=wp.vec3)
         self.body.assign(next_body)
         self.mesh.refit()
-        wp.launch(broadphase.body_planes, self.n,
-                  inputs=[previous, wp.array(body, dtype=wp.vec3), self.body, self.body_faces,
-                          self.mesh.id, self.hints, self.no_hints, *self.planes])
+        self.body_planes(previous, wp.array(body, dtype=wp.vec3))
         candidate = self.project(previous, wp.clone(inertial))
         points = candidate.numpy()
         for _ in range(iterations):
-            grad = self.gradient(candidate, inertial, previous)
+            self.base_gradient(candidate, inertial, previous)
+            self.contact_gradient(candidate, previous)
             update, self.history = self.native.network_forward(
-                self.net, grad, self.history, self.mask, self.graph)
+                self.net, self.grad.numpy(), self.history, self.mask, self.graph)
             update[self.mask] = 0
             candidate = self.project(candidate, wp.array(points + update, dtype=wp.vec3))
             accepted = candidate.numpy()
@@ -262,12 +284,21 @@ def portable(backend, iterations, x, faces, mask, bodies, body_faces, fabric, fo
     device = wp.get_device(backend)
     scene = Sequence(x, x, np.zeros_like(x), faces, np.zeros(len(faces), np.int32),
                      bodies, np.arange(len(bodies))/10, body_faces)
+    name = f'{device.name} (CUDA) + CPU network' if device.is_cuda else 'CPU'
     with wp.ScopedDevice(device):
-        solver = Solver(scene, mask, fabric, folds, tacks)
+        solver = None
+        if device.is_cuda and os.environ.get('HUMANOIT_CUDA_GRAPH') == '1':
+            try:
+                from garment_cuda import CudaSolver
+                solver = CudaSolver(scene, mask, fabric, folds, tacks)
+                name = f'{device.name} (CUDA) + CUDA graph network'
+            except (ImportError, OSError, RuntimeError, AttributeError) as error:
+                print(f'CUDA graph unavailable, using CPU network: {error}', file=sys.stderr)
+        if solver is None:
+            solver = Solver(scene, mask, fabric, folds, tacks)
 
     def advance(prev, body, next_body, inertia):
         with wp.ScopedDevice(device):
             return solver.advance(prev, body, next_body, inertia, iterations)
 
-    name = f'{device.name} (CUDA) + CPU network' if device.is_cuda else 'CPU'
     return advance, name

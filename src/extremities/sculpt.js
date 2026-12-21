@@ -3,6 +3,10 @@
 import {Quaternion,Vector3} from 'three'
 import {clamp,smooth,topology,normals} from '../math/mesh.js'
 import {fingerProportions,fingerSections,thumbWeb} from './finger-shape.js'
+import {footProportions,footPadding} from './foot-shape.js'
+import {applyToeGaps} from './foot-shape-gaps.js'
+import {applyFootResidual,fittedFootCage} from './foot-residual.js'
+import {applyToeBase} from './toe-base.js'
 import {toeSections} from './toe-sections.js'
 import {controlsFor,digitControls,fingers,toes} from './controls.js'
 
@@ -221,10 +225,12 @@ function footWarp(rest,domain,c){
   const across=new Vector3(axis.z,0,-axis.x).multiplyScalar(domain.sign)
   // These are soft tissue contours. Leave the skeleton and independent
   // toe settings in place, even when only one side of the ball fills out.
+  const padding=footPadding(c,across,axis,length)
   const contours=c.innerBall||c.outerBall||c.instepFullness
   return {across,apply(p,delta,mesh){
     const h=p.y/ankle.y,t=dot(p,axis,ankle)/length,u=dot(p,across,ankle)
     if(h>2.6)return
+    if(mesh&&padding)padding(delta,h,t,u)
     const ankleMask=bell(h,1.12,.55)*smooth(2.45,1.72,h)
     const bone=bell(h,1.02,.22)*bell(t,-.013,.23)*smooth(.011,.026,Math.abs(u))
     const foot=smooth(1.11,.39,h)
@@ -367,7 +373,7 @@ export function createDigitSculpt(data){
     let rotations=rest.rotations
     const p=new Vector3(),delta=new Vector3()
     for(let h=0;h<2;h++){
-      const c=controls[h]
+      const c=footProportions(controls[h],toes)
       if(!c)continue
       for(const site of sites[h]){
         if(!site.controls.some(id=>c[id]))continue
@@ -480,6 +486,10 @@ export function createDigitSculpt(data){
           if(rotations===rest.rotations)rotations=rotations.slice()
           alignFoot(site,c,positions,joints,rotations,frame.across)
         }
+        const fitted=c.footResidual&&applyFootResidual(data,site.sign,c.footResidual,positions,joints,rest)
+        if(c.toeBaseFullness||c.littleToeCurve)
+          applyToeBase(data,site,c,positions,rest.joints,fitted?fittedFootCage():undefined)
+        applyToeGaps(site,c,positions,joints,frame.across,data.triangles,fitted)
       }
     }
     return {...rest,positions,joints,rotations,normals:normals(positions,data.triangles)}

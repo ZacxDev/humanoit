@@ -1,5 +1,4 @@
 // Node 24+, launched from Humanoit. Pass the hair archive as the first positional argument.
-import {resolveAsset} from '../../services/epic-paths.mjs'
 import {readFileSync} from 'node:fs'
 import {registerHooks} from 'node:module'
 import {cpus} from 'node:os'
@@ -123,7 +122,6 @@ if(dressed){
   const {applyPetiteFit}=await import('../../src/survey/petite-fit.js')
   const {createGarment}=await import('../../src/clothing/wardrobe.js')
   const {createTailored}=await import('../../src/clothing/tailored.js')
-  const {readClip}=await import('../../src/motion/clip.js')
   const {loadRoutine}=await import('../../src/motion/routines.js')
   const {animateIdentity}=await import('../../src/motion/frame.js')
   const state=saved??applyPetiteFit(project('asian'))
@@ -137,7 +135,7 @@ if(dressed){
   sweater.update(model,item,0)
   sweater.group.userData.ultrahumanGarment=true
   stage.add(sweater.group)
-  const clip=await loadRoutine('standard',id=>readClip(id,readFileSync(resolveAsset('public/motion/'+id+'.fmo'))))
+  const clip=await loadRoutine('standard')
   actor=animateIdentity(body,model,state,clip,{ground:false,faceTrack:false})
 }
 const layouts=[{meshes:garmentSurfaces(sweater?.group).map(({index})=>({index}))}]

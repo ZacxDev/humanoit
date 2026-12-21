@@ -25,17 +25,16 @@ function fromTab(client,present){
 // files are never addressable as URLs. Workers use the same pack as the UI.
 // A Web Locks client ID need not be the service worker's WindowClient ID.
 self.addEventListener('message',event=>{
-  if(event.data==='humanoit-pack-client'&&event.source?.type==='window')
-    event.ports[0]?.postMessage(event.source.id)
+  if(event.source?.type!=='window')return
+  if(event.data==='humanoit-pack-client')event.ports[0]?.postMessage(event.source.id)
+  if(event.data==='humanoit-activate-pack')event.waitUntil(self.skipWaiting())
 })
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))
-// Isolate only the solver window and its nested workers. The editor must
-// retain its cross-origin approval popup, including on static hosts.
+// Keep nested workers usable on isolated hosts serving static solver assets.
 async function hairResponse(request){
   const response=await fetch(request)
   if(!response.ok||response.type!=='basic')return response
   const headers=new Headers(response.headers)
-  headers.set('Cross-Origin-Opener-Policy','same-origin')
   headers.set('Cross-Origin-Embedder-Policy','require-corp')
   return new Response(response.body,{status:response.status,headers})
 }
@@ -44,7 +43,7 @@ self.addEventListener('fetch',event=>{
   const url=new URL(request.url)
   const path=url.pathname.slice(1)
   if(url.origin!==location.origin)return
-  if(path.startsWith('hair-solver/')&&['document','worker'].includes(request.destination)){
+  if(path.startsWith('hair-solver/')&&request.destination==='worker'){
     event.respondWith(hairResponse(request))
     return
   }

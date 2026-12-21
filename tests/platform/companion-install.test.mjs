@@ -6,13 +6,14 @@ import {createServer} from 'node:http'
 import {join,dirname} from 'node:path'
 import {tmpdir} from 'node:os'
 import {cp,mkdir,mkdtemp,readdir,rm,symlink,writeFile} from 'node:fs/promises'
-import {companionPaths} from '../../services/companion-install.mjs'
+import {companionPaths} from '../../services/humanoit-home.mjs'
 import {characterBase,generatedKeys,managedFolder,requiredKeys} from '../../services/character-catalog.mjs'
+import {localFeet} from '../../services/content-catalog.mjs'
 import {contactKey,fileRoute,modelRoute,packageBase,textileKeys} from '../../services/package-catalog.mjs'
 import {availableFiles,readMountedFile} from '../../services/package-store.mjs'
 import {packageHandler} from '../../services/package-service.mjs'
 import {loadTables} from '../../services/epic-data.mjs'
-import {checkPack,importTextiles} from '../../scripts/packages.mjs'
+import {checkPack,importTextiles,importFootsie} from '../../scripts/packages.mjs'
 import {packResponse,privateRoute} from '../../src/platform/web/pack.js'
 import files from '../../services/pack-files.json' with {type:'json'}
 import tables from '../../services/epic-tables.json' with {type:'json'}
@@ -89,8 +90,10 @@ test('read-only optional data works independently alongside installed stocking d
   assert.equal((await get(fileRoute(key))).status,404)
   await assert.rejects(readMountedFile(key,pack,root,source),/checksum/)
   await rm(path)
-  await symlink(join(pack,contactKey),path,'file')
-  await assert.rejects(readMountedFile(key,pack,root,source),/link/)
+  let linked=false
+  try{await symlink(join(pack,contactKey),path,'file');linked=true}
+  catch(error){if(process.platform!=='win32'||error.code!=='EPERM')throw error}
+  if(linked)await assert.rejects(readMountedFile(key,pack,root,source),/link/)
 })
 
 test('existing add-ons are reused, while generated models stay in the managed store',async t=>{
@@ -143,4 +146,62 @@ test('private textile import verifies the entire set and leaves unrelated files 
   assert.equal((await get(fileRoute(key))).status,404)
   assert(!(await (await get(packageBase)).json()).present.includes(key))
   await assert.rejects(packResponse({read:()=>new Blob([changed])},path),/Unexpected package file/)
+})
+
+
+test('Footsie local imports are atomic, independently verified and privately mounted',async t=>{
+  const {source,home,get}=await setup(t)
+  const footsieKeys=localFeet.flatMap(item=>item.keys)
+  const study='Addons/footsie2/',profile='Addons/footsie2-profile/'
+  const folder=join(home,'samples',study)
+  const key=study+'take01-loop.json',path='footsie2/take01-loop.json'
+  assert.equal(privateRoute(path),true)
+  assert.equal(privateRoute('footsie2/reference.png'),false)
+  assert.equal((await get(fileRoute(key))).status,404)
+  for(const k of footsieKeys)await fixture(t,join(home,'samples'),k)
+  await writeFile(join(folder,'extra.png'),'ignored')
+  const corrupt='x'.repeat(key.length)
+  await writeFile(join(home,'samples',key),corrupt)
+  await assert.rejects(importFootsie(folder,source),/checksum/)
+  await assert.rejects(readdir(source),{code:'ENOENT'})
+  await writeFile(join(home,'samples',key),key)
+  const target=await importFootsie(folder,source)
+  assert.equal((await readdir(target)).includes('extra.png'),false)
+  await assert.rejects(importFootsie(folder,source),/already exists/)
+  const present=async()=> (await (await get(packageBase)).json()).present
+  assert.deepEqual((await present()).sort(),footsieKeys.filter(k=>k.startsWith(study)).sort())
+  await importFootsie(join(home,'samples',profile),source,true)
+  assert.deepEqual((await present()).sort(),footsieKeys.slice().sort())
+  const root={read:async name=>(await get(fileRoute(name))).blob()}
+  assert.equal(await (await packResponse(root,path)).text(),key)
+  await writeFile(join(source,key),corrupt)
+  assert.equal((await get(fileRoute(key))).status,404)
+  await assert.rejects(packResponse({read:()=>new Blob([corrupt])},path),/Unexpected package file/)
+})
+
+test('Footsie reader refuses unknown paths and guides setup after failed reads',async t=>{
+  globalThis.window={}
+  t.after(()=>{delete globalThis.window})
+  const {footsieJSON,footsieBytes,hasFootsie}=await import('../../src/platform/footsie.js')
+  const key='Addons/footsie2/take01-loop.json'
+  const input='{"fps":24}'
+  const home=await mkdtemp(join(tmpdir(),'humanoit-study-adapter-'))
+  t.after(()=>rm(home,{recursive:true,force:true}))
+  await fixture(t,home,key,input)
+  let supplied=null
+  const fetcher=t.mock.method(globalThis,'fetch',async (path,options)=>{
+    assert.equal(path,'/footsie2/take01-loop.json')
+    assert.equal(options.mode,'same-origin')
+    assert.equal(options.redirect,'error')
+    return new Response(supplied,{status:supplied?200:404})
+  })
+  await assert.rejects(footsieBytes('../take01-loop.json'),/Unknown/)
+  await assert.rejects(footsieBytes('take01-loop.json',{signal:AbortSignal.abort()}),{name:'AbortError'})
+  assert.equal(fetcher.mock.callCount(),0)
+  assert.equal(await hasFootsie(),false)
+  supplied='short'
+  await assert.rejects(footsieJSON('take01-loop.json'),/Settings → Integrations → Packages/)
+  supplied=input
+  assert.equal(await hasFootsie(),true)
+  assert.deepEqual(await footsieJSON('take01-loop.json'),{fps:24})
 })

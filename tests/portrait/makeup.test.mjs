@@ -1,12 +1,9 @@
 import test from 'node:test'
-import {readFile} from 'node:fs/promises'
-import {resolveAsset} from '../../services/epic-paths.mjs'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import fingerprints from './makeup-hashes.json' with {type:'json'}
 import characters from '../../src/portrait/creator-character-data.json' with {type:'json'}
 import {checkedMakeup,makeupDefaults,makeupFor,namedMakeup,maskList,makeupTypes,hasMakeup,shiftFoundation} from '../../src/portrait/makeup.js'
-import {decodeMask} from '../../src/portrait/makeup-material.js'
+import {makeupMaterial,masksReady,prepareMakeup} from '../../src/portrait/makeup-material.js'
 import {normalizeProject} from '../../src/app/storage.js'
 import {project} from '../../src/app/models.js'
 test('User makeup layers survive a project round trip without stock characters',()=>{
@@ -39,22 +36,50 @@ test('Malformed makeup values cannot address unlisted textures or invalid factor
     assert.throws(()=>checkedMakeup(entry),/Invalid makeup/)
   }
 })
-test('All 16 source masks match the packed UE textures, including the empty PandaSmudge secondary',async()=>{
-  const masks=['Foundation',...Object.values(makeupTypes).flat().filter(k=>k!=='None')]
-  const digests=new Set()
-  for(const id of masks){
-    const {data,size,channels}=await decodeMask(id,await readFile(resolveAsset('public/epic/makeup/'+id+'.bin')))
-    assert.equal(size,makeupTypes.Blush.includes(id)?4096:id==='Foundation'?1024:2048)
-    assert.equal(data.length,size*size*channels)
+test('all 16 makeup masks are generated locally and preserve their pigment channels',async t=>{
+  t.mock.method(globalThis,'fetch',()=>assert.fail('makeup must work offline'))
+  const a=makeupMaterial(),b=makeupMaterial(),digests=new Set()
+  t.after(()=>{a.dispose();b.dispose()})
+  const sets={Foundation:['Foundation'],...makeupTypes}
+  for(const [group,styles] of Object.entries(sets))for(const id of styles){
+    if(id==='None')continue
+    const m=checkedMakeup({[group]:group==='Foundation'?{bApplyFoundation:true}:{Type:id}})
+    assert.ok(!masksReady(m))
+    await Promise.all([prepareMakeup(m),prepareMakeup(m)])
+    assert.ok(masksReady(m))
+    const look={creatorMakeup:m,shade:'studio',skin:'#a07864'}
+    a.update(look);b.update(look)
+    const slot='paint'+group+'Mask'
+    const texture=a.uniforms[slot].value
+    assert.notEqual(texture,b.uniforms[slot].value)
+    assert.equal(texture.image.data,b.uniforms[slot].value.image.data)
+    const {data,width,height}=texture.image
+    const channels=group==='Eyes'||group==='Foundation'?2:1
+    assert.equal(width,height)
+    assert.ok(width>=(group==='Foundation'?1024:2048))
+    assert.equal(data.length,width*height*channels)
     for(let i=0;i<channels;i++){
-      let max=0,min=255
-      for(let k=i;k<data.length;k+=channels){max=Math.max(max,data[k]);min=Math.min(min,data[k])}
+      let min=255,max=0
+      for(let k=i;k<data.length;k+=channels){min=Math.min(min,data[k]);max=Math.max(max,data[k])}
       if(id==='PandaSmudge'&&i===1)assert.equal(max,0)
       else assert.ok(max>10&&min===0,id+' mask '+i)
     }
-    const hash=createHash('sha256').update(data).digest('hex')
-    assert.equal(hash,fingerprints[id],id)
-    digests.add(hash)
+    digests.add(createHash('sha256').update(data).digest('hex'))
+    b.dispose()
+    a.update(look)
+    assert.equal(a.uniforms[slot].value,texture)
   }
   assert.equal(digests.size,16)
+  const m=checkedMakeup({Foundation:{bApplyFoundation:true},Lips:{Type:'Cupid'},Blush:{Type:'Apple'},Eyes:{Type:'DoubleMod'}})
+  const look={creatorMakeup:m,shade:'studio',skin:'#a07864'}
+  a.update(look)
+  assert.deepEqual(a.uniforms.paintFlags.value.toArray(),[1,1,1,1])
+  const eye=a.uniforms.paintEyesMask.value
+  m.Eyes.Edge=.75
+  a.update(look)
+  assert.equal(a.uniforms.paintEyesMask.value,eye)
+  assert.equal(a.uniforms.paintShape.value.x,.75)
+  a.update({...look,creatorMakeup:checkedMakeup()})
+  assert.ok(!a.enabled)
+  for(const group of Object.keys(sets))assert.equal(a.uniforms['paint'+group+'Mask'].value,null)
 })

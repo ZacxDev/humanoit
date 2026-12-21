@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {setImmediate as tick} from 'node:timers/promises'
 import {zipSync,strToU8} from 'fflate'
+import {libraryStatusRoute} from '../../services/content-catalog.mjs'
 import {libraryPanel,readHairFile} from '../../src/hair-studio/library.js'
 import {projectStore} from '../../src/app/project-catalog.js'
 import {createProjectStore} from '../../src/platform/web/project-store.js'
@@ -82,8 +83,13 @@ const wig=new Uint8Array(encodeAsset({
 }))
 const synthetic=recipe({...settings('custom'),fit:fitDefaults,pending:false,density:1},wig)
 function refresh(){window.dispatchEvent(new Event('humanoit-projects-changed'))}
-async function mount(t,list,read,initial={}){
+async function mount(t,list,read,initial={},rows=[]){
   db.clear()
+  for(const row of rows)db.set('hair:'+row.id,row)
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.equal(url,libraryStatusRoute)
+    return Response.json({installed:false})
+  })
   const calls=[],replaced=[],errors=[]
   const listMock=t.mock.method(projectStore,'listHairstyles',list)
   t.mock.method(projectStore,'readHairstyle',async(row,thumb=false)=>{calls.push([row.file,thumb]);return read(row,thumb)})
@@ -102,8 +108,19 @@ async function mount(t,list,read,initial={}){
   const workspace=root.querySelector('.hair-workspace')
   const card=(i=0)=>workspace.querySelectorAll('.hair-card')[i]
   const tile=(i=0)=>workspace.querySelectorAll('.hair-tile')[i]
-  return {workspace,card,tile,ctx,calls,replaced,abort,observer:Observer.last,lists:()=>listMock.mock.callCount()}
+  return {panel,workspace,card,tile,ctx,calls,replaced,abort,observer:Observer.last,lists:()=>listMock.mock.callCount()}
 }
+
+test('retired styles are hidden without touching user library entries or other hairstyles',async t=>{
+  const rows=['Hair_M_BobStraight','Hair_S_Casual','waves'].map(cut=>({
+    name:'Saved '+cut,id:cut,groom:{...settings('bob'),cut},thumb:'thumbnail',updated:1
+  }))
+  const s={look:{hair:'none',groom:rows[0].groom},attachments:{}}
+  const {panel}=await mount(t,async()=>[],undefined,{s},rows)
+  assert.match(panel.textContent,/saved hairstyle is no longer available/)
+  assert.deepEqual(panel.querySelectorAll('.hair-card').map(c=>c.textContent),['Saved waves'])
+  assert.deepEqual(await listHairstyles(),rows)
+})
 
 // Exercise the actual web store's permission and change notifications with
 // a synthetic Projects handle. The test process normally has the local store.

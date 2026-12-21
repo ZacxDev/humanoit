@@ -1,6 +1,4 @@
-import epicTables from '../epic/tables.js'
-const catalog=epicTables['motion/sequence-index.json']
-import {loadClip} from './clip.js'
+import {clips as catalog,loadClip} from './clip.js'
 export const sequenceCatalog=catalog
 export const templateIds=Object.keys(catalog)
 export const playRate={min:.05,max:10,default:1}
@@ -20,9 +18,9 @@ export async function sequencePair(bodyId,faceId,custom,get=loadClip){
   const read=id=>custom?.get(id)?.clip??get(id)
   const bodyJob=info.body&&read(bodyId)
   const [body,face]=await Promise.all([bodyJob,info.face&&(faceId===bodyId&&bodyJob?bodyJob:read(faceId))])
-  function sampler(){
-    const readBody=body?.sampler({independent:true})
-    const readFace=body&&body===face?readBody:face?.sampler({independent:true})
+  function sampler(options){
+    const readBody=body?.sampler({...options,independent:true})
+    const readFace=body&&body===face?readBody:face?.sampler({...options,independent:true})
     const zero=new Float32Array(263)
     const result={}
     return seconds=>{

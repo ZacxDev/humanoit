@@ -4,6 +4,9 @@ import {eyeKeys} from '../portrait/eye-settings.js'
 import {appearanceControls} from '../portrait/complexion.js'
 import {accents} from '../portrait/accents.js'
 import {skinControls} from '../skin/parameters.js'
+import {faceCards,faceSettings} from '../head/catalog.js'
+import {fillPipeline} from '../studio/preview-pipelines.js'
+import {applyRecommendedFill} from './preview-styles.js'
 
 // Explicit ownership prevents a face from changing hair, fabric, a reference
 // camera or a body attachment when another editor feature gains a setting.
@@ -11,7 +14,7 @@ const keys=[...new Set([
   ...eyeKeys,...appearanceControls.filter(c=>c.group!=='Nails').map(c=>c.id),
   ...skinControls.filter(c=>!c.id.startsWith('skinPatch')&&!['skinJoint','skinBodySpots','skinBodyDefinition','skinBodyTexture'].includes(c.id)).map(c=>c.id),
   ...accents.map(c=>c.id),'skin','skinLibrary','skinSource','creatorSkin','creatorFinish','faceMap','lipMap',
-  'creatorLashes','creatorDental','creatorMakeup','makeupBase'
+  'creatorLashes','creatorDental','creatorMakeup','makeupBase','animeFace'
 ])]
 const lights=['light','lightAngle','keyElevation','keyPower','keyShadow','keyWarmth','fillPower','edgePower','ambientPower','exposure',
   'keySpot','keyTarget','keyDistance','keyDiameter','keyCone','keyFeather','keyColor','ambientColor',
@@ -27,6 +30,18 @@ function replace(target,fields,source){
     else delete target[k]
   }
 }
+
+// Resetting the source identity keeps the current expression and scale.
+// The illustrated rig is separate from its underlying Creator shape.
+export function setFaceIdentity(s,id,recommendedFill=faceCards[id]?.recommendedFill){
+  const card=faceCards[id]
+  s.head=faceSettings(id,s.head)
+  if(!id.startsWith('dna:'))delete s.attachments.face
+  if(card?.animeFace)s.look.animeFace=true
+  else delete s.look.animeFace
+  applyRecommendedFill(s.look,recommendedFill)
+}
+
 export function captureFace(s){
   if(s.engine!=='epic'||!s.head)throw Error('Choose an editable Creator face.')
   if(s.attachments?.face)throw Error('This face depends on an imported DNA or face asset. Keep it in its original project.')
@@ -34,7 +49,9 @@ export function captureFace(s){
   delete head.expression
   delete head.rawExpression
   if(head.teeth)delete head.teeth.jawOpen
-  return {head,look:structuredClone(pick(s.look,keys)),lighting:structuredClone(pick(s.look,lights))}
+  const look=structuredClone(pick(s.look,keys))
+  if(look.animeFace!==true)delete look.animeFace
+  return {head,look,lighting:structuredClone(pick(s.look,lights)),recommendedFill:fillPipeline(s.look).id}
 }
 export function useFace(s,card,withLight=false){
   const {expression,rawExpression,teeth}=s.head
@@ -42,6 +59,7 @@ export function useFace(s,card,withLight=false){
   if(teeth?.jawOpen!=null)(s.head.teeth??={}).jawOpen=teeth.jawOpen
   replace(s.look,keys,card.look)
   if(withLight)replace(s.look,lights,card.lighting)
+  applyRecommendedFill(s.look,card.recommendedFill)
   delete s.attachments.face
 }
 export function sameFace(s,card,withLight=false){
@@ -62,14 +80,21 @@ function equal(a,b){
 // while retaining the two independent IDs for rename and removal.
 export function presetCards(builtins,project,library){
   const cards=builtins.map(row=>({row}))
-  const samePackage=(card,row)=>card.row.packageId&&card.row.name===row.name&&matches(card.row,row,true)
+  // A different recommendation doesn't change identity, but loading it
+  // does have a different effect. Keep both choices accessible.
+  const sameRecipe=(a,b)=>a.recommendedFill===b.recommendedFill&&matches(a,b,true)
+  // Earlier project copies predate fill recommendations. An exact match
+  // can share its realistic package card while keeping the saved IDs.
+  const samePackage=({row:pack},row)=>pack.packageId&&pack.name===row.name&&
+    (pack.recommendedFill===row.recommendedFill||pack.recommendedFill==='realistic'&&row.recommendedFill===undefined)&&
+    matches(pack,row,true)
   for(const row of library){
     const copy=cards.find(c=>!c.personal&&samePackage(c,row))
     if(copy)copy.personal=row
     else cards.push({row,personal:row})
   }
   for(const row of project){
-    const copy=cards.find(c=>!c.project&&(c.personal?matches(c.personal,row,true):samePackage(c,row)))
+    const copy=cards.find(c=>!c.project&&(c.personal&&sameRecipe(c.personal,row)||samePackage(c,row)))
     if(copy)copy.project=row
     else cards.push({row,project:row})
   }
@@ -79,5 +104,13 @@ export function presetCards(builtins,project,library){
 export function selectedFace(s,cards,withLight){
   if(s.attachments?.face)return -1
   const current=captureFace(s)
-  return cards.findIndex(({row})=>matches(current,row,withLight))
+  // An override keeps the face selected. When two cards have the same
+  // identity, prefer the one whose recommendation matches the current fill.
+  let fallback=-1
+  for(const [index,{row}] of cards.entries()){
+    if(!matches(current,row,withLight))continue
+    if(row.recommendedFill===current.recommendedFill)return index
+    if(fallback<0)fallback=index
+  }
+  return fallback
 }

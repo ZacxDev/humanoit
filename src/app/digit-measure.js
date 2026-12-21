@@ -1,3 +1,4 @@
+import {isRigged} from '../rig/modes.js'
 import './digit-measure.css'
 import {checkFingerNails} from './finger-nail-check.js'
 import {measureExtremity,measurementCSV,sampleMetric,solveMeasurement,markerPosition} from '../extremities/measure.js'
@@ -31,7 +32,7 @@ function assign(settings,id,side,value){
 }
 function setTarget(ctx,metric,goal){
   const area=ctx.tab,id=metric.id,requested=ctx.side==='both'?['left','right']:[ctx.side]
-  if(ctx.loading||!metric.control)return
+  if(ctx.loading||isRigged(ctx.s)||!metric.control)return
   if(!Number.isFinite(goal)||goal<=0){ctx.notify('Enter a positive measurement in millimetres.',true);ctx.refresh();return}
   if(requested.every(side=>Math.abs((find(report(ctx,area,side),id)?.mm??-1)-goal)<.005)){ctx.refresh();return}
   // Evaluate trial sculpts on a detached settings document. Only the final
@@ -124,7 +125,7 @@ export function measurePanel(ctx){
     hand?button('Both hands',()=>ctx.focus('handPair'),'Hand','link'):button('Both feet',()=>{ctx.side='both';ctx.panel(true);ctx.focus('feet')},'Footprints','link')),help)
   function refresh(){
     if(ctx.tab!==area||ctx.sub!=='Measure')return
-    const id=selected(ctx,area),rep=report(ctx,area,active(ctx))
+    const locked=isRigged(ctx.s),id=selected(ctx,area),rep=report(ctx,area,active(ctx))
     const picked=find(rep,id)
     if(!picked)return
     for(const metric of all(rep)){
@@ -132,6 +133,9 @@ export function measurePanel(ctx){
       item.classList.toggle('active',id===metric.id)
       if(metric.control){
         if(document.activeElement!==item)item.value=metric.mm==null?'':fmt(metric.mm,2)
+        // Keep valid measurements focusable for inspection and guide selection.
+        item.readOnly=locked
+        item.classList.toggle('readonly',locked)
         item.disabled=metric.mm==null
       }else{
         item.textContent=fmt(metric.mm,2)
@@ -150,7 +154,8 @@ export function measurePanel(ctx){
     summary.replaceChildren(titleRow(label,span('digit-unit','mm')),div('digit-pair',...[...compare,limited?null:compare[0]-compare[1]].map((n,i)=>
       div('',span('',i===0?'Left':i===1?'Right':'L − R'),h('b','',fmt(n,2))))))
     if(detail)summary.append(detail)
-    body.textContent=limited?'A complete cross-section could not be measured.':
+    body.textContent=locked?'Measurements are read-only while rigged. To change shape, use an unrigged copy.':
+      limited?'A complete cross-section could not be measured.':
       which&&!picked.control?(ctx.side==='both'?'The grid reads the left side. ':'')+'Adjust PIP width and shaft width in Shape.':
       ctx.side==='both'?'The grid reads the left side. A new target fits both sides independently.':'Editing only the '+ctx.side+' side.'
   }

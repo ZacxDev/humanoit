@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {templateOptions} from './project-geometry-fixture.mjs'
 import assert from 'node:assert/strict'
 import {
   templates,fabrics,createWardrobe,createGarment,addGarment,duplicateGarment,
@@ -19,11 +20,11 @@ test('legacy projects stay unchanged; each template survives JSON and packed pro
   }
   for(const type in templates){
     if(wardrobe.items.length===32){
-      assert.throws(()=>addGarment(wardrobe,type),/32 garments/)
+      assert.throws(()=>addGarment(wardrobe,type,templateOptions(type)),/32 garments/)
       check()
       wardrobe=createWardrobe()
     }
-    const item=addGarment(wardrobe,type)
+    const item=addGarment(wardrobe,type,templateOptions(type))
     assert.equal(item,selectedGarment(wardrobe))
     assert.equal(item,wardrobe.items[0])
     assert.ok(item.regions[item.region])

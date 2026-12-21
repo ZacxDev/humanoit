@@ -23,7 +23,7 @@ test('Only listed local pack files use private locations and no data ships inlin
       assert.ok(source.includes("tables['"+key+"']") && source.length<512,path)
     }
   }
-  for(const key of ['body/momentum.fmr','studio/momentum.skin','studio/momentum.ao','portrait/lip-scan/height.r8']){
+  for(const key of ['body/momentum.fmr','studio/momentum.skin','studio/momentum.ao']){
     assert.equal(resolveAsset('public/'+key),join(epicRoot,'Addons',key))
     assert.ok(!existsSync('public/'+key))
   }
@@ -52,4 +52,12 @@ test('The private pack is loopback only and unrelated requests pass through',asy
     '/api/humanoit/body-detail/../Skin/000.bin','/Skin/surface-2-2048.bin',
     '/api/humanoit/body-sources','/BodySources/Athletic.body','/api/humanoit/body-detail/9'])
     assert.equal(await request(url),null)
+})
+
+test('Missing private files finish HEAD requests with a bodyless 404',async()=>{
+  const req={method:'HEAD',url:'/epic/form-v1.bin',headers:{host:'127.0.0.1'},socket:{remoteAddress:'127.0.0.1'}}
+  const profile={profileOnly:true,addons:new Map()}
+  let status
+  const res={setHeader(){},writeHead(code){status=code},end(body){assert.equal(body,undefined);return status}}
+  assert.equal(await epicRequest(req,res,()=>assert.fail('Unexpected fallback'),profile),404)
 })

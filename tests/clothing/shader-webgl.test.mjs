@@ -1,9 +1,8 @@
-import {addonPath} from '../../services/addon-path.mjs'
+import {fabricPage} from './fabric-page.mjs'
 // CLOTH_WEBGL=1 node --test tests/clothing/shader-webgl.test.mjs
 // No app server, existing tabs or project state required.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fileURLToPath} from 'node:url'
 import {chromium} from 'playwright-core'
 
 if(process.env.CLOTH_WEBGL==='1')test('WebGL2 fabric coverage, lighting, maps and diagnostics',async()=>{
@@ -12,25 +11,9 @@ if(process.env.CLOTH_WEBGL==='1')test('WebGL2 fabric coverage, lighting, maps an
     const page=await browser.newPage(),errors=[]
     page.on('pageerror',error=>errors.push(error.message))
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-    const files=new Map()
-    for(const file of ['shader.js','pull-contour.js','shader-tears.js','shader-folds.js','shader-glsl.js','shader-settings.js','shader-wool.js','shader-twill.js','three.module.js','three.core.js']){
-      const root=file.startsWith('three.')?'node_modules/three/build':'src/clothing'
-      files.set('/'+file,fileURLToPath(new URL('../../'+root+'/'+file,import.meta.url)))
-    }
-    await page.route('**/*',route=>{
-      const path=new URL(route.request().url()).pathname
-      if(path==='/stocking-pack.js')return route.fulfill({contentType:'text/javascript',body:'export const stockingDetail=true'})
-      if(path==='/stockings/stocking-folds.png'||path==='/stockings/stocking-weave.png')return route.fulfill({contentType:'image/png',
-        path:addonPath(path.slice(1))})
-      if(path==='/')return route.fulfill({contentType:'text/html',body:
-        '<link rel="icon" href="data:,"><script type="importmap">{"imports":{"three":"/three.module.js"}}</script>'})
-      if(files.has(path))return route.fulfill({contentType:'text/javascript',path:files.get(path)})
-      return route.abort()
-    })
-    await page.goto('http://fabric.test/')
+    await fabricPage(page)
     const data=await page.evaluate(async()=>{
-      const T=await import('three')
-      const {shaderOptions,createGarmentMaterial,updateGarmentMaterial,garmentUniforms}=await import('/shader.js')
+      const {T,shaderOptions,createGarmentMaterial,updateGarmentMaterial,garmentUniforms}=await import('/shader.js')
       const renderer=new T.WebGLRenderer({alpha:true})
       renderer.setSize(96,96)
       renderer.shadowMap.enabled=true
