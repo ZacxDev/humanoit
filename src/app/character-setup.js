@@ -1,7 +1,7 @@
 import {directLibrary} from '../platform/library-cache.js'
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {characterBase,characterPackages,characterInstallSize,missingCharacter,requiredKeys,sourceManifest} from '../../services/character-catalog.mjs'
-import {managed,modelRoute} from '../../services/package-catalog.mjs'
+import {managed,modelRoute,supportsPackageRoute} from '../../services/package-catalog.mjs'
 import {currentCompanion,ensureCompanion,localFetch} from '../platform/companion.js'
 import {attr,button,div,h,icon,info,span} from './ui.js'
 import {editorFileSize} from './editor-file-size.js'
@@ -55,7 +55,10 @@ async function openSetup({referenceOnly=false,startup=false,migration=false}){
   function render({present,installed:models},missing){
     const groups=migration?[characterPackages.dna]:referenceOnly?[]:character.filter(item=>item.outputs.some(key=>!present.includes(key)))
     verified=models
-    const addons=migration?[]:extras.filter(item=>!(referenceOnly&&item.key)&&!models.includes(item.id))
+    // A model route the connected Companion does not know is left for after its update (an unknown route ends the
+    // session). Without a Companion service record (desktop, development) every route is local.
+    const known=currentCompanion()?.services?.packages,served=item=>!known||supportsPackageRoute(item.route,known)
+    const addons=migration?[]:extras.filter(item=>!(referenceOnly&&item.key)&&!models.includes(item.id)&&served(item))
     addons.push(...missing)
     queue=[...groups,...addons]
     coreReady=migration||referenceOnly||!missingCharacter(present).length

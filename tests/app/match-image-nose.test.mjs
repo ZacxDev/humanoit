@@ -7,7 +7,7 @@ import {POINTS,VERTEX,NOSE_STAGE,CHIN_STAGE,STEPS,noseMeasures,inSteps} from '..
 import {cropMatrix,frameMatrix,noseFrame,noseMatrix,boxMatrix,apply,invert} from '../../src/app/match-image/nose/frame.js'
 import {warpCrop} from '../../src/app/match-image/nose/warp.js'
 import {probeDeltas,solveStep,boundStep,halve,roundHalfEven,fitNose,SLIDERS} from '../../src/app/match-image/nose/fitter.js'
-import {decode,merge,faceBox,readPhoto,readView} from '../../src/app/match-image/nose/reader.js'
+import {decode,merge,faceBox,readPhoto,readView,createNet} from '../../src/app/match-image/nose/reader.js'
 import {noseParams,applyNose} from '../../src/app/match-image/nose/apply.js'
 import {viewSquare,toView,toFrame,PAIRS,NATIVE} from '../../src/app/match-image/nose/probe.js'
 import {fitNoseToPhoto} from '../../src/app/match-image/nose/step.js'
@@ -322,7 +322,7 @@ test('step: a mirrored retry reads the photo with the face box mirrored back',as
   close([centres[0],centres[3]],[560,240],1e-9)
 })
 
-test('step: progress before the chin read, then once per candidate render, k of 29 in order',async()=>{
+test('step: progress at the model load, the photo read and the chin read, then per candidate render, k of 29',async()=>{
   const {ctx,state,probe}=editorFor({values:{noseWidth:0,noseLength:10,tipAngle:-5},anatomy:{left:{wingFlare:15},right:{wingFlare:15}}})
   let noseRenders=0
   const counting=(...a)=>{const p=probe(...a);return {...p,render:async(m,kind)=>{if(kind==='nose')noseRenders++;return p.render(m,kind)}}}
@@ -330,8 +330,8 @@ test('step: progress before the chin read, then once per candidate render, k of 
   const progress=async(text,force)=>{texts.push([text,force])}
   const photo={rgba:null,w:800,h:800,truth:geometry([30,-20,25,-10])}
   await fitNoseToPhoto(ctx,state,{},{},{points:[{x:-.2,y:.25},{x:.2,y:-.25}]},{net:echo,probe:counting,pixels:()=>photo,progress})
-  assert.deepEqual(texts[0],['Fitting the nose shape',true])
-  const ks=texts.slice(1).map(([t,force])=>{
+  assert.deepEqual(texts.slice(0,3),[['Loading the nose models',true],["Reading the photo's nose",true],['Fitting the nose shape',true]])
+  const ks=texts.slice(3).map(([t,force])=>{
     assert.equal(force,true)
     const m=/^Fitting the nose shape · (\d+)\/29$/.exec(t)
     assert.ok(m,t)
@@ -346,10 +346,50 @@ test('step: an Escape mid-fit (progress throws AbortError) rejects and still dis
   const {ctx,state,probe}=editorFor({values:{noseWidth:0,noseLength:10,tipAngle:-5},anatomy:{left:{wingFlare:15},right:{wingFlare:15}}})
   let disposed=0,renders=0,calls=0
   const tracked=(...a)=>{const p=probe(...a);return {render:async(...b)=>{renders++;return p.render(...b)},dispose:()=>{disposed++}}}
-  const progress=async()=>{if(++calls===3)throw new DOMException('Cancelled','AbortError')}
+  // Calls: models, photo, chin, candidate 1, candidate 2 (throws).
+  const progress=async()=>{if(++calls===5)throw new DOMException('Cancelled','AbortError')}
   const photo={rgba:null,w:800,h:800,truth:geometry([30,-20,25,-10])}
   await assert.rejects(fitNoseToPhoto(ctx,state,{},{},{points:[{x:-.2,y:.25},{x:.2,y:-.25}]},{net:echo,probe:tracked,pixels:()=>photo,progress}),
     {name:'AbortError'})
   assert.equal(disposed,1)
-  assert.equal(renders,2) // the chin view and the first candidate; the third progress call stops the second
+  assert.equal(renders,2) // the chin view and the first candidate; the fifth progress call stops the second
+})
+
+test('step: an Escape at the first checkpoint stops before any model bytes are read or any probe is made',async()=>{
+  const {ctx,state}=editorFor({values:{noseWidth:0},anatomy:{left:{wingFlare:0},right:{wingFlare:0}}})
+  const read=[],made=[]
+  const progress=async text=>{if(text==='Loading the nose models')throw new DOMException('Cancelled','AbortError')}
+  await assert.rejects(fitNoseToPhoto(ctx,state,{},{},{points:[{x:0,y:0}]},
+    {bytesOf:async id=>{read.push(id);return new Uint8Array(1)},probe:()=>{made.push(1);return {render(){},dispose(){}}},progress}),{name:'AbortError'})
+  assert.deepEqual([read,made],[[],[]])
+})
+
+// A stand-in for onnxruntime-web: sessions that count their releases; `fail` makes that model's create throw.
+function fakeRuntime(fail=null){
+  const log={created:[],released:[]}
+  const runtime={Tensor:class{constructor(type,data,dims){Object.assign(this,{type,data,dims})}},
+    InferenceSession:{create:async bytes=>{
+      const id=bytes.id
+      if(id===fail)throw Error('bad model '+id)
+      log.created.push(id)
+      return {run:async()=>({xy:{data:new Float32Array(607*2)}}),release:async()=>{log.released.push(id)}}
+    }}}
+  return {runtime,log}
+}
+const modelBytes=async id=>Object.assign(new Uint8Array(1),{id})
+
+test('step: networks the step created are released when it ends (here: Escape after the models loaded)',async()=>{
+  const {ctx,state,probe}=editorFor({values:{noseWidth:0},anatomy:{left:{wingFlare:0},right:{wingFlare:0}}})
+  const {runtime,log}=fakeRuntime()
+  const progress=async text=>{if(text==="Reading the photo's nose")throw new DOMException('Cancelled','AbortError')}
+  await assert.rejects(fitNoseToPhoto(ctx,state,{},{},{points:[{x:0,y:0}]},{bytesOf:modelBytes,runtime,probe,progress}),{name:'AbortError'})
+  assert.deepEqual(log.created,['nose-face','nose-crop','nose-chin'])
+  assert.deepEqual(log.released.sort(),['nose-chin','nose-crop','nose-face'])
+})
+
+test('reader: a model that fails to load releases the sessions already created',async()=>{
+  const {runtime,log}=fakeRuntime('nose-chin')
+  await assert.rejects(createNet(modelBytes,runtime),/bad model nose-chin/)
+  assert.deepEqual(log.created,['nose-face','nose-crop'])
+  assert.deepEqual(log.released.sort(),['nose-crop','nose-face'])
 })

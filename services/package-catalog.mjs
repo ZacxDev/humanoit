@@ -77,6 +77,9 @@ for(const [id,file] of Object.entries(nose))Object.freeze(Object.assign(file,{
   terms:'./licenses/Humanoit-nose-fit.txt',revision:'nose-models-v1-'+file.sha256,path:id+'.onnx'
 }))
 export const models=Object.freeze({...mediapipe,...nose})
+// A Companion that knows the nose-fit models says so; older ones reject unknown routes and end the session.
+export const noseModelsProtocol=1
+const noseRoutes=new Set(Object.keys(nose).map(id=>modelRoute(id)))
 export const conversions={
   anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
     url:anatomyArchive.url,
@@ -99,6 +102,7 @@ export const packageRoutes=new Map([
 // look like a network failure and disconnect the entire editor session.
 export function supportsPackageRoute(path,service){
   if(path===libraryRoute||path===libraryStatusRoute)return service?.library===libraryProtocol
+  if(noseRoutes.has(path))return service?.noseModels===noseModelsProtocol
   return packageRoutes.has(path)
 }
 

@@ -75,13 +75,20 @@ export async function readView(net,view,kind){
 export async function createNet(bytesOf,runtime=null){
   const ort=runtime??await onnx()
   const sessions={}
-  for(const id of MODELS)sessions[id]=await ort.InferenceSession.create(await bytesOf(id),{executionProviders:['wasm']})
+  const release=()=>Promise.all(Object.values(sessions).map(s=>s.release?.()))
+  try{
+    for(const id of MODELS)sessions[id]=await ort.InferenceSession.create(await bytesOf(id),{executionProviders:['wasm']})
+  }catch(e){
+    // A later model that fails to load must not strand the sessions already created.
+    await release()
+    throw e
+  }
   const net=async(id,image,M)=>{
     const input=new ort.Tensor('float32',warpCrop(image.rgba,image.w,image.h,M),[1,3,SIZE,SIZE])
     const out=await sessions[id].run({image:input})
     return out.xy.data
   }
-  net.release=()=>Promise.all(Object.values(sessions).map(s=>s.release?.()))
+  net.release=release
   return net
 }
 

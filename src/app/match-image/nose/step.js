@@ -21,7 +21,8 @@ export function imagePixels(image,maxSide=MAX_SIDE){
   return {rgba:g.getImageData(0,0,w,h).data,w,h}
 }
 
-// deps: bytesOf(id) -> Uint8Array or null (installedModelBytes), net (tests), pixels(image), now().
+// deps: bytesOf(id) -> Uint8Array or null (installedModelBytes), progress (the match's busy text and Escape,
+// auto-align/progress.js; it throws an AbortError when cancelled), net / runtime (tests), pixels(image), now().
 export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
   const now=deps.now??(()=>performance.now())
   const ms={models:0,photo:0,chin:0,renders:0,reads:0,total:0},t0=now()
@@ -29,6 +30,8 @@ export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
   if(face.crop)return {skipped:'face too small'}
   const nose=noseParams(state.head)
   if(!nose)return {skipped:'no nose sliders'}
+  const progress=deps.progress??(async()=>{})
+  await progress('Loading the nose models',true)
   let net=deps.net,own=false
   if(!net){
     const bytes={}
@@ -36,11 +39,12 @@ export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
       bytes[id]=await deps.bytesOf(id)
       if(!bytes[id])return {skipped:'nose models not installed'}
     }
-    net=await createNet(id=>bytes[id]);own=true
+    net=await createNet(id=>bytes[id],deps.runtime);own=true
   }
   ms.models=now()-t0
   const probe=deps.probe?deps.probe(ctx,state,camera):noseProbe(ctx,state,camera)
   try{
+    await progress('Reading the photo\'s nose',true)
     let t=now()
     const photo=(deps.pixels??imagePixels)(image)
     // detect.js reports a mirrored retry with x negated; the pixels are the photo as given.
@@ -57,8 +61,6 @@ export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
       return !pins.some(i=>displaced(start,anchor,i))&&!folded(ctx.body.triangles,start,anchor)&&safe(s.head)
     }
     // The chin does not move with the nose sliders: read it once, on the start state's native chin view.
-    // deps.progress: the match's busy text and Escape (auto-align/progress.js); it throws an AbortError when cancelled.
-    const progress=deps.progress??(async()=>{})
     await progress('Fitting the nose shape',true)
     t=now()
     const chinView=await probe.render(ctx.fitIdentity(false,state),'chin')
