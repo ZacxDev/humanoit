@@ -29,8 +29,10 @@ export function researchHair(groom,asset,assetId){
 // MediaPipe hair mask and face landmarks of the user's own photo. No SAFE-Hair,
 // USC-HairSalon or face-parsing data is involved, so it is not research-only.
 // Still fail-closed: the marker names the content-addressed strand asset it
-// was drafted as, so any changed strands (a refit, a blend, another wig) no
-// longer match it, and that asset must be one THIS browser drafted
+// was drafted as, so changed strands (a refit, another wig) no longer match
+// it. Edits on the same asset keep it: brush work, and a blend, which needs
+// two saves of the same strand asset (blend-file.js checkPair) and keeps the
+// base groom (blend.js planBlend). The asset must also be one THIS browser drafted
 // (draft-registry.js): a project or .hair file from elsewhere cannot vouch for
 // itself. Imported .hair archives also drop the marker (bake.js readStyle).
 export const PHOTO_DRAFT='photo-draft'
