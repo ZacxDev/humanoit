@@ -1,6 +1,7 @@
 import {preference} from '../app/preferences.js'
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {createExportNotice} from '../epic/export-terms.js'
+import {isDrafted} from './draft-registry.js'
 
 const researchNotice=[
   'Portrait hair generated with SAFE-Hair. Internal noncommercial research only.',
@@ -29,11 +30,13 @@ export function researchHair(groom,asset,assetId){
 // USC-HairSalon or face-parsing data is involved, so it is not research-only.
 // Still fail-closed: the marker names the content-addressed strand asset it
 // was drafted as, so any changed strands (a refit, a blend, another wig) no
-// longer match it. Imported .hair archives drop it (bake.js readStyle).
+// longer match it, and that asset must be one THIS browser drafted
+// (draft-registry.js): a project or .hair file from elsewhere cannot vouch for
+// itself. Imported .hair archives also drop the marker (bake.js readStyle).
 export const PHOTO_DRAFT='photo-draft'
 export function photoDraft(groom,assetId){
   return groom?.cut==='custom'&&!!groom.strandOnly&&groom.source?.kind===PHOTO_DRAFT&&
-    typeof assetId==='string'&&groom.source.asset===assetId
+    typeof assetId==='string'&&groom.source.asset===assetId&&isDrafted(assetId)
 }
 export const photoDraftNotice=['Procedural hair drafted from your photo in Humanoit:',
   'MediaPipe hair segmentation and face landmarks, and the Humanoit hair design tools.',

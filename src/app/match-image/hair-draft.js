@@ -111,9 +111,9 @@ export function draftDesign(spec,{fringe}){
 // calls persist() only when it commits, so a cancelled or refused match leaves
 // no asset behind. Returns {groom, color, item, name, fibers, persist}.
 export async function draftHair(design){
-  const [{designHair,finishDesign},{authorHair},{encodeAsset},{saveAsset,assetId},{validateGroom}]=await Promise.all([
+  const [{designHair,finishDesign},{authorHair},{encodeAsset},{saveAsset,assetId},{validateGroom},{recordDraft}]=await Promise.all([
     import('../../hair-studio/design/fit.js'),import('../../hair-studio/author.js'),import('../../hair-studio/import.js'),
-    import('../storage.js'),import('../../hair-studio/curves.js')])
+    import('../storage.js'),import('../../hair-studio/curves.js'),import('../../hair-studio/draft-registry.js')])
   const {data,groom,color,name}=authorHair(designHair(design).recipe)
   finishDesign(groom,design)
   validateGroom(groom,true)
@@ -124,6 +124,8 @@ export async function draftHair(design){
   const persist=async()=>{
     const saved=await saveAsset(bytes,name)
     if(saved.id!==item.id)throw Error('Drafted hair asset changed before it was saved.')
+    // This browser drafted it: the only place the research-label exemption comes from.
+    await recordDraft(item.id)
   }
   return {groom,color,item,name,fibers:data.fibers,persist}
 }
