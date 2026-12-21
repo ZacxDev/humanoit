@@ -73,11 +73,10 @@ export const defaults={
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),
   groomFor,
-  // Upstream 1.2's portrait hair draft (hair-draft.js). Off when the user
-  // hides research-only hair: drafted strands carry that restriction
-  // (hair-studio/export-terms.js researchHair).
+  // Upstream 1.2's portrait hair draft (hair-draft.js). A drop draft is not
+  // research-only hair (hair-studio/export-terms.js photoDraft), so hiding
+  // research hair does not turn it off.
   draftHair,
-  researchHidden:async()=>(await import('../preferences.js')).preference('hideResearchHair'),
   // The studio renders a custom cut from its attached wig; ctx.edit does
   // not load attachments, so attach it before the edit draws.
   attachGroom:async(ctx,item)=>{
@@ -281,7 +280,6 @@ export async function matchImage(ctx,file,deps=defaults){
             let style=null,path=null,draftError=null,pick=null
             if(measure?.confident&&hairCapable&&deps.draftHair){
               try{
-                if(await deps.researchHidden?.())throw Error('research-only hair is hidden')
                 const scan=(deps.scanHair??scanHair)(found.hair,found.face.points,deps.pixels(photo.image))
                 const design=draftDesign(scan.spec,{fringe:measure.fringe>=FRINGE})
                 const drafted=await deps.draftHair(design)

@@ -119,6 +119,8 @@ export async function draftHair(design){
   validateGroom(groom,true)
   const bytes=encodeAsset(data)
   const item={id:await assetId(bytes),name:name.slice(0,144)}
+  // Provenance for the asset terms (export-terms.js photoDraft): drafted here, from these strands.
+  groom.source={kind:'photo-draft',asset:item.id}
   const persist=async()=>{
     const saved=await saveAsset(bytes,name)
     if(saved.id!==item.id)throw Error('Drafted hair asset changed before it was saved.')
@@ -133,7 +135,6 @@ export function draftReason(message=''){
   if(/Too little visible hair/.test(message))return 'too little hair to draft'
   if(/One side is missing/.test(message))return 'one side of the hair not visible'
   if(/Use one front face/.test(message))return 'no single front face'
-  if(/research-only hair is hidden/.test(message))return 'research hair hidden'
   return 'hair draft failed'
 }
 
