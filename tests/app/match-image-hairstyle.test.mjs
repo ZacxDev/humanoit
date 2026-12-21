@@ -345,7 +345,8 @@ function setup({styles,bangs=true,yaw=0,state={}}={}){
     groomFor:async style=>{
       calls.push(style.id)
       return {groom:{cut:'custom',density:20000,strandOnly:true,pending:false},
-        item:style.id==='library:shadow-blonde'?wig:{id:'wig-'+style.id.slice(8),name:style.name+'.hair'}}
+        // A library pack without a strand asset (hair-studio/library.js readPackageHair: item may be null).
+        item:style.id==='library:shadow-blonde'?wig:style.id==='library:meshless'?null:{id:'wig-'+style.id.slice(8),name:style.name+'.hair'}}
     },
     attachGroom:async(_,item)=>{log.push('attach:'+item.id)}}
   return {ctx,log,toasts,edits,calls,deps}
@@ -370,6 +371,22 @@ test('a long fringed photo applies the installed library pack with its wig attac
   // re-synced with the committed state afterwards.
   assert.deepEqual(t.log,['attach:wig-sha256','edit','restore'])
   assert.match(t.toasts[0][0],/ · Hairstyle · Shadow Blonde · Layered Waves · Hair colour #34221a · /)
+})
+
+test('a library cut with no strand asset replaces a wig and drops its attachment, as the Hair panel does',async()=>{
+  const meshless={source:'library',id:'library:meshless',name:'Meshless',length:'short',belowChin:.065,fringe:false}
+  const t=setup({styles:[meshless],bangs:false,state:{
+    attachments:{...references(),groom:{id:'old-wig',name:'Old.hair'}},
+    look:{skin:'#c',hairColor:'#4f392c',hair:'studio',showHair:true,head:'none',shade:'studio',
+      groom:{cut:'custom',density:20000,title:'Old',libraryId:'',recentId:''}}}})
+  await drop(t)
+  assert.equal(t.edits.length,1)
+  assert.deepEqual(t.calls,['library:meshless'])
+  // The old wig's attachment goes (index.js applyStep: else delete attachments.groom)...
+  assert.deepEqual(t.ctx.s.attachments,references())
+  assert.equal(t.ctx.s.look.groom.libraryId,'library:meshless')
+  // ...and the studio is re-synced although there is no new wig to attach (wig: the old one is replaced).
+  assert.deepEqual(t.log,['edit','restore'])
 })
 
 test('another library cut replaces a library wig with its own, as the Hair panel does',async()=>{
