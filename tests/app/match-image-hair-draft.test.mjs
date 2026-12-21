@@ -73,7 +73,7 @@ function maskFor(pts){
   }
   return {width,height,data}
 }
-function harness({draft,styles=[],hidden=false,engine='epic',during}={}){
+function harness({draft,styles=[],engine='epic',during}={}){
   const hairScene=scene(),base=face({height:.32})
   const pts=base.points.map((p,i)=>hairScene.points[i]??p)
   const found={pose:null,face:{...base,points:pts},hair:maskFor(pts)}
@@ -89,7 +89,6 @@ function harness({draft,styles=[],hidden=false,engine='epic',during}={}){
     hairStyles:async()=>styles,
     groomFor:async style=>{log.groomFor.push(style.id);return {groom:{cut:'custom',density:20000},item:{id:'pack-'+style.id,name:style.name}}},
     attachGroom:async()=>{},
-    researchHidden:async()=>hidden,
     scanHair:()=>({spec:{family:'bob',front:[[0,-90,90]],ends:[-150,-150],color:'#202020'},warnings:[]}),
     draftHair:async design=>{log.designs.push(design);await during?.(ctx);if(draft instanceof Error)throw draft
       return {groom:{cut:'custom',strandOnly:true,density:20000},color:'#202020',item:{id:'draft-asset',name:'Photo draft'},name:'Photo draft',fibers:new Float32Array(0),
@@ -135,11 +134,12 @@ test('a refused draft falls back to a library style, never one with a fringe ove
   assert.equal(both.ctx.s.look.hairColor,both.log.toasts[0][0].match(/Hair colour (#[0-9a-f]{6})/)[1])
 })
 
-test('hidden research-only hair: no draft is built; the library path runs instead',async()=>{
-  const t=harness({draft:null,styles:[open],hidden:true})
+test('the draft no longer depends on the research-hair preference (a drop draft is not research hair)',async()=>{
+  const t=harness({draft:null,styles:[open]})
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
-  assert.deepEqual(t.log.designs,[])
-  assert.deepEqual(t.log.groomFor,['library:open'])
+  assert.equal(t.log.designs.length,1)
+  assert.deepEqual(t.log.groomFor,[])
+  assert.equal('researchHidden' in (await import('../../src/app/match-image/index.js')).defaults,false)
 })
 
 test('draft reasons in the toast\'s words',()=>{
@@ -147,7 +147,6 @@ test('draft reasons in the toast\'s words',()=>{
   assert.equal(draftReason('Too little visible hair for a reliable outline.'),'too little hair to draft')
   assert.equal(draftReason('One side is missing. Set the two ends manually.'),'one side of the hair not visible')
   assert.equal(draftReason('Use one front face.'),'no single front face')
-  assert.equal(draftReason('research-only hair is hidden'),'research hair hidden')
   assert.equal(draftReason('boom'),'hair draft failed')
 })
 

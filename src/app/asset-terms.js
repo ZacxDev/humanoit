@@ -1,5 +1,5 @@
 import {attr,div,h,icon,span} from './ui.js'
-import {researchHair} from '../hair-studio/export-terms.js'
+import {researchHair,photoDraft} from '../hair-studio/export-terms.js'
 import {preference} from './preferences.js'
 
 const link=(title,href)=>attr(h('a','',title),{href,target:'_blank',rel:'noopener noreferrer'})
@@ -10,6 +10,7 @@ export function assetTerms(ctx){
   const studio=ctx.stage.figure.studio
   const groom=look.hair==='studio'&&look.groom
   const portrait=researchHair(groom,studio?.asset,studio?.assetId)
+  const drafted=photoDraft(groom,studio?.assetId)
   const stocking=look.clothing!==false&&wardrobe?.items.some(item=>item.type==='stocking'&&item.visible!==false)
   const warning=portrait||stocking
   const summary=h('summary','',icon(warning?'TriangleAlert':'FileText',15),
@@ -24,6 +25,7 @@ export function assetTerms(ctx){
   }else row('Body & rig',link('Momentum Human Rig','./body/NOTICE.txt'),' · ',link('Apache 2.0','./body/LICENSE.txt'))
   if(portrait)row('SAFE-Hair',link('Internal noncommercial research only.','./licenses/SAFE-Hair.txt'),
     preference('hideResearchHair')?' Remove this style to export the character.':' Replace this style before commercial use.')
+  if(drafted)row('Hair','Procedural hair drafted from your photo; no SAFE-Hair data.')
   if(stocking)row('Stockings','Distribution rights for the detail maps are under review.')
   row('Credits','Check imported clothing, hair and textures separately. ',link('Licenses and credits','./licenses/index.html#exports'))
   const details=h('details','asset-terms',summary,rows)

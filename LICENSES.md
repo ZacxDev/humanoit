@@ -12,6 +12,7 @@ Except for the three Soft Porcelain maps, the grant excludes models, data, artwo
 | Curl mathematics adapted from [GroomLab](https://github.com/thekesslereffect/groomlab/tree/596391487a37e20f6216fed06666a637609be96e) in `src/hair-studio/lock-curl.js` | [Apache 2.0](public/licenses/GroomLab-LICENSE.txt) and [notice and modifications](public/licenses/GroomLab-NOTICE.txt) |
 | AnyHair solver in `public/hair-solver/`, plus `alembicExport.ts` and `types.ts` in `src/hair-studio/` | [Apache 2.0](public/hair-solver/LICENSE) and [DSH Studio notice](public/hair-solver/NOTICE.txt) |
 | MediaPipe Tasks Vision and browser WebAssembly dependencies | [MediaPipe](public/licenses/MediaPipe.txt) and [native dependencies](public/licenses/Native-Web.txt) |
+| ONNX Runtime Web (in-browser inference for the photo match's nose fit) | MIT, listed with its transitive packages in [Dependency licenses](public/licenses/Dependencies.txt) |
 | Scattering in `src/precision/` | [Separable SSS](public/licenses/SeparableSSS.txt) |
 | Bundled packages and fonts | [Dependency licenses](public/licenses/Dependencies.txt) |
 
@@ -37,6 +38,7 @@ The two Anime cards in `public/thumbs/bodies/anime.webp` and `public/thumbs/face
 | Momentum Human Rig, pose data and studio maps | [Apache 2.0](public/body/LICENSE.txt) and [Meta notice](public/body/NOTICE.txt) |
 | Photo hair generation with SAFE-Hair | The [model and reference data licenses](public/licenses/SAFE-Hair.txt) limit this combination to internal noncommercial research. Companion downloads these inputs separately. |
 | Face, pose and hand landmark models, hair and person segmentation models | [MediaPipe model sources and notices](public/licenses/MediaPipe.txt) |
+| Nose-fit landmark models (nose-face, nose-crop, nose-chin) | MIT, like the repository; [notice](public/licenses/Humanoit-nose-fit.txt) (trained only on synthetic renders of the character head, which may carry Epic terms of its own). Companion downloads them separately. |
 | Preprocessed facial anatomy | [BodyParts3D, CC BY 4.0](public/licenses/BodyParts3D.txt) · [20130619 archive](https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20130619/) |
 | Local Stocking detail package in `Addons/stockings` and associated behavior | Adapted from Sakura Rabbit’s updated Stocking Tears project. Sources include `Wazi_Normal_Tension.psd`, `Fabric_Linen_Normal.png`, the `Resources/dong` stocking masks, the pull and contour scripts and the tear and fabric shaders. Third-party material. Distribution pending review. |
 | Footsie 2 v2 · Standing study and fitted identity | [Humanoit content terms and attribution](public/licenses/index.html#footsie2). The editor downloads the fitted controls, skin detail, animation, attachments and modified [BodyParts3D atlas](public/licenses/BodyParts3D.txt). Original study inputs and the source rig remain private. |

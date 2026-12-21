@@ -8,6 +8,7 @@ import {diffPaths,outsidePaths} from './diff.js'
 import {applyExpression,mouthWeight,blendshapesOf} from './expression.js'
 import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
+import {applyNose} from './nose/apply.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
@@ -70,14 +71,18 @@ export const defaults={
   compute:async(...args)=>(await import('../auto-align/index.js')).computeAlign(...args),
   appearance:async(...args)=>(await import('../appearance/solve.js')).computeAppearance(...args),
   mouth:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthWidth(...args),
+  // The closed-loop nose fit (nose/step.js). Never interactive: without its installed models it skips.
+  nose:async(ctx,state,camera,image,face,progress)=>{
+    const [{fitNoseToPhoto},{installedModelBytes,modelsInstalled}]=await Promise.all([import('./nose/step.js'),import('../package-install.js')])
+    return fitNoseToPhoto(ctx,state,camera,image,face,{installed:modelsInstalled,bytesOf:installedModelBytes,progress})
+  },
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),
   groomFor,
-  // Upstream 1.2's portrait hair draft (hair-draft.js). Off when the user
-  // hides research-only hair: drafted strands carry that restriction
-  // (hair-studio/export-terms.js researchHair).
+  // Upstream 1.2's portrait hair draft (hair-draft.js). A drop draft is not
+  // research-only hair (hair-studio/export-terms.js photoDraft), so hiding
+  // research hair does not turn it off.
   draftHair,
-  researchHidden:async()=>(await import('../preferences.js')).preference('hideResearchHair'),
   // The studio renders a custom cut from its attached wig; ctx.edit does
   // not load attachments, so attach it before the edit draws.
   attachGroom:async(ctx,item)=>{
@@ -145,6 +150,7 @@ function applyStep(s,{step,applied}){
     s.head={...s.head,values:{...s.head.values,mouthWidth:applied.value}}
     return s
   }
+  if(step.region==='nose')return applyNose(s,applied)
   if(step.region==='appearance'){
     applyAppearance(s,applied)
     if(applied.freckles?.values)s.look={...s.look,...applied.freckles.values}
@@ -172,13 +178,13 @@ function applyStep(s,{step,applied}){
 }
 
 const viewNames={Front:'Front photo',Back:'Back photo',Side:'Side photo'}
-const regionNames={body:'Body',head:'Head',face:'Face',expression:'Expression',appearance:'Appearance',mouth:'Mouth width',hair:'Hair colour'}
+const regionNames={body:'Body',head:'Head',face:'Face',expression:'Expression',appearance:'Appearance',mouth:'Mouth width',nose:'Nose shape',hair:'Hair colour'}
 
 function summary(run){
   const {classified,plan,steps,changed}=run
   const parts=[classified.closeUp?'Close-up':viewNames[classified.view?.angle??classified.hairView?.angle]??'Photo']
-  for(const {step,applied,results,skipped} of steps){
-    if(skipped){parts.push(regionNames[step.region]+' skipped · '+skipped);continue}
+  for(const {step,applied,results,skipped,silent} of steps){
+    if(skipped){if(!silent)parts.push(regionNames[step.region]+' skipped · '+skipped);continue}
     if(step.region==='expression')parts.push('Expression · '+Object.keys(applied).join(', '))
     else if(step.region==='head')parts.push('Head · '+[applied.roll&&'tilt '+applied.roll+'°',applied.yaw&&'turn '+applied.yaw+'°'].filter(Boolean).join(', '))
     else if(step.region==='appearance'){
@@ -188,6 +194,7 @@ function summary(run){
       const f=applied.freckles
       if(f)parts.push(f.values?'Freckles · '+f.count+(f.count===1?' spot':' spots'):'Freckles skipped · '+f.reason)
     }else if(step.region==='mouth')parts.push('Mouth width '+(applied.value>applied.start?'+':'')+(applied.value-applied.start))
+    else if(step.region==='nose')parts.push('Nose shape · '+applied.dx.filter(Boolean).length+' sliders')
     else if(step.region==='hair'){
       const {color,style,measure,why,colorWhy}=applied
       if(style){
@@ -279,7 +286,6 @@ export async function matchImage(ctx,file,deps=defaults){
             let style=null,path=null,draftError=null,pick=null
             if(measure?.confident&&hairCapable&&deps.draftHair){
               try{
-                if(await deps.researchHidden?.())throw Error('research-only hair is hidden')
                 const scan=(deps.scanHair??scanHair)(found.hair,found.face.points,deps.pixels(photo.image))
                 const design=draftDesign(scan.spec,{fringe:measure.fringe>=FRINGE})
                 const drafted=await deps.draftHair(design)
@@ -303,6 +309,19 @@ export async function matchImage(ctx,file,deps=defaults){
             if(color||style)done(step,{color,style,measure,why,colorWhy,path,draftError})
             // Without a mask the hairstyle reason only repeats the colour's.
             else steps.push({step,skipped:colorWhy+(why&&mask?' · '+why:'')})
+            continue
+          }
+          if(step.region==='nose'){
+            // Optional, and only after a front face fit registered the photo. Any failure (no models, Companion
+            // unreachable, a render or inference error) leaves the nose unchanged and the match goes on.
+            if(!deps.nose||!facePlacement)continue
+            // watch.progress drives the busy text; an Escape or edit during the fit ends it, and stopped() below
+            // then cancels the whole match.
+            const fit=await deps.nose(ctx,state,facePlacement.camera,photo.image,found.face,watch.progress)
+              .catch(e=>({skipped:'nose fit failed: '+(e?.message||String(e))}))
+            if(stopped())return {cancelled:true}
+            if(fit?.dx)done(step,fit)
+            else steps.push({step,skipped:fit?.skipped??'no result',silent:true,report:fit})
             continue
           }
           if(step.region==='mouth'){

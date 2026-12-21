@@ -1,7 +1,7 @@
 import {directLibrary} from '../platform/library-cache.js'
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {characterBase,characterPackages,characterInstallSize,missingCharacter,requiredKeys,sourceManifest} from '../../services/character-catalog.mjs'
-import {managed,modelRoute} from '../../services/package-catalog.mjs'
+import {setupModels} from '../../services/package-catalog.mjs'
 import {currentCompanion,ensureCompanion,localFetch} from '../platform/companion.js'
 import {attr,button,div,h,icon,info,span} from './ui.js'
 import {editorFileSize} from './editor-file-size.js'
@@ -12,7 +12,6 @@ import './packages.css'
 
 const link=(label,href)=>attr(h('a','',label),{href,target:'_blank',rel:'noopener noreferrer'})
 const character=Object.values(characterPackages)
-const extras=Object.entries(managed).map(([id,item])=>({...item,id,route:modelRoute(id)}))
 
 // The catalog orders the body before anything that needs its mesh. Never ask
 // people to construct a valid combination of dependencies themselves.
@@ -55,7 +54,9 @@ async function openSetup({referenceOnly=false,startup=false,migration=false}){
   function render({present,installed:models},missing){
     const groups=migration?[characterPackages.dna]:referenceOnly?[]:character.filter(item=>item.outputs.some(key=>!present.includes(key)))
     verified=models
-    const addons=migration?[]:extras.filter(item=>!(referenceOnly&&item.key)&&!models.includes(item.id))
+    // Models the connected Companion cannot serve wait for its update (services/package-catalog.mjs setupModels).
+    const {models:addons,withheld}=migration?{models:[],withheld:[]}:
+      setupModels(models,currentCompanion()?.services?.packages,{referenceOnly})
     addons.push(...missing)
     queue=[...groups,...addons]
     coreReady=migration||referenceOnly||!missingCharacter(present).length
@@ -76,6 +77,7 @@ async function openSetup({referenceOnly=false,startup=false,migration=false}){
     }))
     recheck.hidden=true
     notice.replaceChildren()
+    if(withheld.length)notice.append(h('p','hint','Update Companion to install '+withheld.map(item=>item.title).join(', ')+'.'))
     if(queue.length){
       if(migration)notice.append(h('p','hint','Companion needs the DNA package to read this older character. The original stays unchanged. Save the converted copy to reopen it without Companion.'))
       if(startup&&coreReady)notice.append(h('p','hint','The editor is ready. You can finish these optional downloads later in Settings → Integrations → Packages.'))

@@ -22,6 +22,7 @@ licenses/Dependencies.txt
 licenses/GroomLab-LICENSE.txt
 licenses/GroomLab-NOTICE.txt
 licenses/Humanoit.txt
+licenses/Humanoit-nose-fit.txt
 licenses/MediaPipe.txt
 licenses/Native-Web.txt
 licenses/NixieFX.txt
