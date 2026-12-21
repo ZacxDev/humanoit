@@ -393,3 +393,18 @@ test('reader: a model that fails to load releases the sessions already created',
   assert.deepEqual(log.created,['nose-face','nose-crop'])
   assert.deepEqual(log.released.sort(),['nose-crop','nose-face'])
 })
+
+test('step: "Loading the nose models" only once the models are installed; the check reads no model bytes',async()=>{
+  const {ctx,state,probe}=editorFor({values:{noseWidth:0},anatomy:{left:{wingFlare:0},right:{wingFlare:0}}})
+  for(const present of [false,true]){
+    const events=[]
+    const deps={installed:async ids=>{events.push('installed:'+ids.join());return present},
+      bytesOf:async id=>{events.push('read:'+id);return null},probe,
+      progress:async text=>{events.push('progress:'+text)}}
+    const r=await fitNoseToPhoto(ctx,state,{},{},{points:[{x:0,y:0}]},deps)
+    assert.deepEqual(r,{skipped:'nose models not installed'})
+    assert.deepEqual(events,present?
+      ['installed:nose-face,nose-crop,nose-chin','progress:Loading the nose models','read:nose-face']:
+      ['installed:nose-face,nose-crop,nose-chin'])
+  }
+})

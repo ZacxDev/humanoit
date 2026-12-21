@@ -73,8 +73,8 @@ export const defaults={
   mouth:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthWidth(...args),
   // The closed-loop nose fit (nose/step.js). Never interactive: without its installed models it skips.
   nose:async(ctx,state,camera,image,face,progress)=>{
-    const [{fitNoseToPhoto},{installedModelBytes}]=await Promise.all([import('./nose/step.js'),import('../package-install.js')])
-    return fitNoseToPhoto(ctx,state,camera,image,face,{bytesOf:installedModelBytes,progress})
+    const [{fitNoseToPhoto},{installedModelBytes,modelsInstalled}]=await Promise.all([import('./nose/step.js'),import('../package-install.js')])
+    return fitNoseToPhoto(ctx,state,camera,image,face,{installed:modelsInstalled,bytesOf:installedModelBytes,progress})
   },
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),

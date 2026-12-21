@@ -7,7 +7,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {downloadVerified} from '../../services/package-download.mjs'
-import {models,modelRoute,supportsPackageRoute,noseModelsProtocol} from '../../services/package-catalog.mjs'
+import {models,modelRoute,supportsPackageRoute,noseModelsProtocol,setupModels} from '../../services/package-catalog.mjs'
 import {capabilities} from '../../companion/main.mjs'
 
 const body='abc',sha=createHash('sha256').update(body).digest('hex')
@@ -78,4 +78,21 @@ test('this Companion advertises the nose routes it serves (the client gate accep
   const {packages}=await capabilities('packages')
   assert.equal(packages.noseModels,noseModelsProtocol)
   for(const id of ['nose-face','nose-crop','nose-chin'])assert.equal(supportsPackageRoute(modelRoute(id),packages),true,id)
+})
+
+test('editor-files download: models an older Companion cannot serve are withheld and named, not requested',()=>{
+  const ids=r=>[r.models.map(m=>m.id),r.withheld.map(m=>m.id)]
+  const all=['face','pose','hair','hand','segment','nose-face','nose-crop','nose-chin','anatomy']
+  // Without a Companion record (desktop, development) every route is local.
+  assert.deepEqual(ids(setupModels([],undefined)),[all,[]])
+  // An older Companion: the nose models wait for its update.
+  assert.deepEqual(ids(setupModels([],{api:1,security:1,library:1})),
+    [['face','pose','hair','hand','segment','anatomy'],['nose-face','nose-crop','nose-chin']])
+  assert.deepEqual(ids(setupModels([],{noseModels:noseModelsProtocol})),[all,[]])
+  // Installed models and, for reference-only setups, converted files are not fetched.
+  assert.deepEqual(ids(setupModels(['face','nose-crop'],{api:1},{referenceOnly:true})),
+    [['pose','hair','hand','segment'],['nose-face','nose-chin']])
+  assert.deepEqual(setupModels([],{api:1}).withheld.map(m=>m.title),
+    ['Nose fit · face landmarks','Nose fit · nose landmarks','Nose fit · chin landmarks'])
+  assert.equal(setupModels([],{api:1}).models[0].route,modelRoute('face'))
 })

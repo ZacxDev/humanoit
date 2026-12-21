@@ -21,7 +21,8 @@ export function imagePixels(image,maxSide=MAX_SIDE){
   return {rgba:g.getImageData(0,0,w,h).data,w,h}
 }
 
-// deps: bytesOf(id) -> Uint8Array or null (installedModelBytes), progress (the match's busy text and Escape,
+// deps: installed(ids) -> boolean without reading bytes (modelsInstalled), bytesOf(id) -> Uint8Array or null
+// (installedModelBytes), progress (the match's busy text and Escape,
 // auto-align/progress.js; it throws an AbortError when cancelled), net / runtime (tests), pixels(image), now().
 export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
   const now=deps.now??(()=>performance.now())
@@ -31,8 +32,10 @@ export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
   const nose=noseParams(state.head)
   if(!nose)return {skipped:'no nose sliders'}
   const progress=deps.progress??(async()=>{})
-  await progress('Loading the nose models',true)
   let net=deps.net,own=false
+  // Say "Loading" only for models that are there; the check reads no bytes, so Escape still precedes every read.
+  if(!net&&deps.installed&&!await deps.installed(MODELS))return {skipped:'nose models not installed'}
+  await progress('Loading the nose models',true)
   if(!net){
     const bytes={}
     for(const id of MODELS){

@@ -77,6 +77,15 @@ export async function modelBytes(id){
   return readModel(id)
 }
 
+// Never interactive and reads no model bytes: whether every model in `ids` is installed through Companion. The
+// browser library serves no catalog model this way (installedModelBytes returns null there), so: false.
+export async function modelsInstalled(ids){
+  for(const id of ids)if(!Object.hasOwn(managed,id))throw Error('Unknown package.')
+  if(directLibrary)return false
+  const status=await packageStatus().catch(()=>null)
+  return ids.every(id=>!!status?.installed?.includes(id))
+}
+
 // Never interactive: the model's bytes when it is already installed, else null (no dialog, no pairing, no
 // download). For optional steps that skip silently without their package (match-image nose fit).
 export async function installedModelBytes(id){

@@ -106,6 +106,16 @@ export function supportsPackageRoute(path,service){
   return packageRoutes.has(path)
 }
 
+// The catalogued models the editor-files download should fetch, and those it withholds because the connected
+// Companion cannot serve their routes (an unknown route ends its session; it needs an update). `service`: the
+// Companion's packages record, or undefined without one (desktop, development: every route is local).
+export function setupModels(installed,service,{referenceOnly=false}={}){
+  const wanted=Object.entries(managed).map(([id,item])=>({...item,id,route:modelRoute(id)}))
+    .filter(item=>!(referenceOnly&&item.key)&&!installed.includes(item.id))
+  const served=item=>!service||supportsPackageRoute(item.route,service)
+  return {models:wanted.filter(served),withheld:wanted.filter(item=>!served(item))}
+}
+
 export function inventory(present){
   const found=new Set(present)
   return Object.fromEntries(Object.keys(groups).map(id=>{
