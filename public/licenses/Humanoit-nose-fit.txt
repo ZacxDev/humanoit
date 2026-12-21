@@ -1,0 +1,16 @@
+Humanoit nose-fit models (nose-face, nose-crop, nose-chin), revision nose-fit-v1
+
+Publisher: Humanoit contributors.
+
+What they are: three landmark networks (ResNet-34 trunk with an FPN decoder) used by the photo match to fit the nose
+sliders to a dropped front photo. They were initialised randomly (no pretrained weights) and trained only on
+synthetic renders produced by Humanoit's own renderer. No photographs of people, and no third-party datasets, were
+used in training.
+
+Status: the maintainers are reviewing the redistribution terms of these files, because the synthetic training renders
+show the character head mesh, whose terms are listed under "Character models, rig data, textures" in LICENSES.md.
+Until that review is complete the files are not published; a copy can only be installed locally by someone who
+already holds it. This notice will state the final terms when the files are published.
+
+The files are not part of the Humanoit source repository, web build or installer. Companion downloads them on
+request from the maintainers' release and verifies their size and SHA-256 before use.

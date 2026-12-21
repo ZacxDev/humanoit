@@ -6,6 +6,8 @@ import {fileURLToPath} from 'node:url'
 const root=fileURLToPath(new URL('../',import.meta.url))
 const read=file=>readFileSync(join(root,file),'utf8')
 // Git can check out notices with CRLF while npm supplies LF (or vice versa).
+// Packages whose npm tarball has no license file (their upstream license text is committed instead).
+export const ownNotice=['onnxruntime-web','onnxruntime-common','guid-typescript']
 export const sameNotice=(a,b)=>a.replaceAll('\r\n','\n')===b.replaceAll('\r\n','\n')
 export function notices(){
   const lock=JSON.parse(read('package-lock.json'))
@@ -21,6 +23,8 @@ export function notices(){
       continue
     }
     const files=readdirSync(join(root,dir)).filter(file=>/^(license|copying|notice)(\..+)?$/i.test(file)).sort()
+    // A package that ships no notice file: the committed upstream notice (scripts/license-notices/<name>.txt).
+    if(!files.length&&ownNotice.includes(name)){sections.push(read(join('scripts/license-notices',name+'.txt')).trim());continue}
     if(!files.length)throw Error('Missing notice for '+name)
     for(const file of files)sections.push(read(join(dir,file)).trim())
   }

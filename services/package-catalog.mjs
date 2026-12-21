@@ -40,7 +40,7 @@ export const textileKeys=entries.filter(([,record])=>record.group==='textiles').
 export const packageBase='/api/humanoit/packages'
 export const fileRoute=key=>packageBase+'/file/'+key
 export const modelRoute=id=>packageBase+'/model/'+id
-export const models={
+const mediapipe={
   face:{title:'Face landmarks',use:'Find facial features in a reference photo.',bytes:3758596,
     url:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
     sha256:'64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff'},
@@ -57,11 +57,26 @@ export const models={
     url:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite',
     sha256:'c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0',path:'segment.tflite'}
 }
-for(const [id,file] of Object.entries(models))Object.freeze(Object.assign(file,{
+for(const [id,file] of Object.entries(mediapipe))Object.freeze(Object.assign(file,{
   publisher:'Google MediaPipe',license:'Apache 2.0',terms:'./licenses/MediaPipe.txt',
   revision:'mediapipe-v1-'+file.sha256,path:file.path??id+'.task'
 }))
-Object.freeze(models)
+// The photo match's nose fit (src/app/match-image/nose/): three landmark networks, randomly initialised and trained
+// only on synthetic renders (see the terms file). The release asset is published separately by the maintainers.
+const noseRelease='https://github.com/ZacxDev/humanoit/releases/download/nose-fit-v1/'
+const nose={
+  'nose-face':{title:'Nose fit · face landmarks',use:'Fit the nose shape to a dropped front photo (whole face).',bytes:89118443,
+    sha256:'de7fff1f3552e608ef68fe6d16530a2712f9d70381fc1c60e3712b42c6944672'},
+  'nose-crop':{title:'Nose fit · nose landmarks',use:'Fit the nose shape to a dropped front photo (nose detail).',bytes:89118443,
+    sha256:'a5f0d2867ae14311b0fec703a29da9b4765179b481a02b3f0a363a8b873e1228'},
+  'nose-chin':{title:'Nose fit · chin landmarks',use:'Fit the nose shape to a dropped front photo (face height).',bytes:89118443,
+    sha256:'7e6d844a70ecd65c631584e5873b784426e0cef533f1aa3d816c4be17b8afa50'}
+}
+for(const [id,file] of Object.entries(nose))Object.freeze(Object.assign(file,{
+  url:noseRelease+id+'.onnx',publisher:'Humanoit contributors',license:'Humanoit nose-fit model terms',
+  terms:'./licenses/Humanoit-nose-fit.txt',revision:'nose-fit-v1-'+file.sha256,path:id+'.onnx'
+}))
+export const models=Object.freeze({...mediapipe,...nose})
 export const conversions={
   anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
     url:anatomyArchive.url,

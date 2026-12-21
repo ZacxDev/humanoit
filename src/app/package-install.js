@@ -74,6 +74,20 @@ export function ensureModel(id){
 export async function modelBytes(id){
   if(directLibrary)return featureBytes(id)
   if(!await ensureModel(id))throw new DOMException('Package installation cancelled.','AbortError')
+  return readModel(id)
+}
+
+// Never interactive: the model's bytes when it is already installed, else null (no dialog, no pairing, no
+// download). For optional steps that skip silently without their package (match-image nose fit).
+export async function installedModelBytes(id){
+  if(!Object.hasOwn(managed,id))throw Error('Unknown package.')
+  if(directLibrary)return featureBytes(id).catch(()=>null)
+  const status=await packageStatus().catch(()=>null)
+  if(!status?.installed?.includes(id))return null
+  return readModel(id)
+}
+
+async function readModel(id){
   const response=await localFetch('packages',modelRoute(id),{cache:'no-store'},{interactive:false})
   if(!response.ok)throw Error('Package unavailable. Check Settings → Packages.')
   const bytes=await response.arrayBuffer()

@@ -37,11 +37,17 @@ ZacxDev/humanoit `feat/nose-synth` (`scripts/synth/fit/`, `scripts/synth/train/`
 
 - The fit renders the current state from the photo's fitted front camera, exactly as `frontProbe`
   (`src/app/auto-align/fit-iris.js`) does for the mouth width, with the matched look in studio shade (so skin tone and
-  appearance already match the photo), at 640 x 768. No HDRI, estimator or second lighting: research arm "canonical".
-- The photo and each render are read the same way (the research pipeline's photo path): stage 1 on a square crop
-  around the MediaPipe face box, refined twice on the network's own points; stage 2 and stage 3 crop the full-resolution
-  image around the stage-1 nasion/subnasale and chin points. Readings are the research measures M1..M4 (alar width /
-  inter-canthal, nose length / face height, tip offset / nose length, alar flare) in P2 steps.
+  appearance already match the photo). No HDRI, estimator or second lighting: research arm "canonical".
+- As built (changed from the first draft, which rendered the whole 640 x 768 frame and read it like the photo): the
+  probe camera is `frontProbe`'s (shared as `probeView`, `src/app/auto-align/probe-view.js`), but each candidate is
+  rendered as a **native 512 px view** of the nose region through `camera.setViewOffset`, framed from the exact
+  projected rig vertices (the 12 measure points), so a render needs only the stage-2 network on a crop framed from
+  exact points (as the research harness frames renders), and no stage-1 pass. The chin is read once, from a native
+  chin view of the start state, and reused for every candidate (the chin does not move with the four nose sliders).
+- The photo is read with the research pipeline's photo path: stage 1 on a square crop around the MediaPipe face box,
+  refined twice on the network's own points; stage 2 and stage 3 crop the photo (long side capped at 2048 px) around the
+  stage-1 nasion/subnasale and chin points. Readings are the research measures M1..M4 (alar width / inter-canthal,
+  nose length / face height, tip offset / nose length, alar flare) in P2 steps.
 
 ## Where it sits in the match
 
