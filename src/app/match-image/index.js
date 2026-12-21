@@ -94,20 +94,18 @@ export const defaults={
 // their strands. A downloadable pack carries its catalog traits and
 // installed:false. A style that fails to load is left out rather than
 // failing the match. Upstream 1.2 retired the two packaged MetaHuman cuts
-// (curves.js retiredCut), so the editor offers none: installedGrooms is
-// empty here, and the 'epic' source only exists for injected test sources.
+// (curves.js retiredCut): library packs are the only installed source.
 async function hairSources(){
   const [{hairPackages,installed,readLibraryFile},{readStyle},{decodeAsset}]=
     await Promise.all([import('../../content/character-library.js'),
       import('../../hair-studio/bake.js'),import('../../hair-studio/import.js')])
-  return {installedGrooms:async()=>[],hairPackages,installed,
+  return {hairPackages,installed,
     // Strand-only wigs carry their curves; a mesh wig without them has none.
     libraryFibers:async item=>{const {asset}=readStyle(await readLibraryFile(item.keys[1]));return asset?decodeAsset(asset).fibers:null}}
 }
 const measured=new Map()
 export async function hairStyles(sources){
-  const {installedGrooms,hairPackages,installed,epicFibers,libraryFibers}=sources??await hairSources()
-  const epic=(await installedGrooms()).map(async ({cut,name,id})=>({source:'epic',cut,name,id,...groomAttributes(await epicFibers(cut))}))
+  const {hairPackages,installed,libraryFibers}=sources??await hairSources()
   const library=hairPackages.map(async item=>{
     const style={source:'library',name:item.title,id:'library:'+item.id}
     if(!await installed(item))return {...style,installed:false,...item.traits}
@@ -118,7 +116,7 @@ export async function hairStyles(sources){
     }
     return {...style,...measured.get(key)}
   })
-  const rows=await Promise.allSettled([...epic,...library])
+  const rows=await Promise.allSettled(library)
   return rows.filter(r=>r.status==='fulfilled'&&r.value?.length).map(r=>r.value)
 }
 

@@ -64,11 +64,11 @@ test('hair measures: boundaries overshoot the constants (fringe 0.45, chin, shou
 
 test('style pick: nearest length, then fringe; reports what differs',()=>{
   // Attributes as measured from the installed cuts' strands.
-  const styles=[{cut:'Hair_S_Casual',id:'epic:Hair_S_Casual',length:'short',fringe:false},
-    {cut:'Hair_M_BobStraight',id:'epic:Hair_M_BobStraight',length:'medium',fringe:false}]
+  const styles=[{source:'library',id:'library:crop',length:'short',fringe:false},
+    {source:'library',id:'library:bob',length:'medium',fringe:false}]
   const long={confident:true,length:'long',fringe:.7}
   assert.deepEqual(pickHairStyle(long,styles),{...styles[1],exact:false,download:null,noBangs:true,differs:['length','fringe']})
-  assert.equal(pickHairStyle({confident:true,length:'short',fringe:0},styles).cut,'Hair_S_Casual')
+  assert.equal(pickHairStyle({confident:true,length:'short',fringe:0},styles).id,'library:crop')
   const both=[{id:'a',length:'long',fringe:false},{id:'b',length:'long',fringe:true}]
   assert.deepEqual(pickHairStyle(long,both),{id:'b',length:'long',fringe:true,exact:true,download:null,noBangs:false,differs:[]})
   assert.equal(pickHairStyle({confident:false,length:'long',fringe:1},styles),null)
@@ -103,9 +103,10 @@ function run(hair,{styles}={}){
     pixels:()=>seen.hair?.data?paintHair(hairScene.pixels,seen.hair):hairScene.pixels,
     compute:async(_,[pair],isFace,scope,{base})=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),
     appearance:async(_,state)=>({state,info:{skin:{changed:0}}}),
-    hairStyles:async()=>styles??[['Hair_S_Casual','Short Casual','short'],['Hair_M_BobStraight','Bob Straight','medium']]
-      .map(([cut,name,length])=>({source:'epic',cut,id:'epic:'+cut,name,length,fringe:false})),
-    groomFor:async style=>{calls.push(style.cut);return {groom:{cut:style.cut,density:20000},item:null}}}
+    hairStyles:async()=>styles??[['crop','Crop','short'],['bob','Bob','medium']]
+      .map(([key,name,length])=>({source:'library',id:'library:'+key,name,length,fringe:false})),
+    groomFor:async style=>{calls.push(style.id);return {groom:{cut:'custom',density:20000,strandOnly:true,pending:false},item:{id:'wig-'+style.id.slice(8),name:style.name+'.hair'}}},
+    attachGroom:async()=>{}}
   return {ctx,log,calls,deps,seen:f=>(seen=f)}
 }
 
@@ -115,14 +116,14 @@ test('a long fringed photo applies the closest installed cut with the sampled co
   t.deps.detect=async()=>(t.seen({...found,hair:maskFor(found.face.points)}))
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
   assert.equal(t.log.edits.length,1)
-  assert.deepEqual(t.calls,['Hair_M_BobStraight'])
+  assert.deepEqual(t.calls,['library:bob'])
   const {look}=t.ctx.s
   assert.deepEqual({hair:look.hair,showHair:look.showHair,head:look.head,shade:look.shade,hairColor:look.hairColor},
     {hair:'studio',showHair:true,head:'none',shade:'studio',hairColor:'#34221a'})
   // The sampled colour also drives the cut's accent and roots (hair-pigment.js).
-  assert.deepEqual(look.groom,{cut:'Hair_M_BobStraight',density:20000,title:'Bob Straight',libraryId:'epic:Hair_M_BobStraight',recentId:'',accent:'#34221a',rootColor:'#34221a'})
-  assert.deepEqual(t.ctx.s.attachments,{})
-  assert.match(t.log.toasts[0][0],/ · Hairstyle · Bob Straight \(closest available; photo: long\) · Hair colour #34221a · /)
+  assert.deepEqual(look.groom,{cut:'custom',density:20000,strandOnly:true,pending:false,title:'Bob',libraryId:'library:bob',recentId:'',accent:'#34221a',rootColor:'#34221a'})
+  assert.deepEqual(t.ctx.s.attachments,{groom:{id:'wig-bob',name:'Bob.hair'}})
+  assert.match(t.log.toasts[0][0],/ · Hairstyle · Bob \(closest available; photo: long\) · Hair colour #34221a · /)
 })
 
 test('no hair package: the cut and the colour are skipped with one reason (no mask, no hair pixels to read)',async()=>{
@@ -244,22 +245,22 @@ test('groom attributes: fringe is hair in front of the forehead centre, not temp
   assert.deepEqual([fringe(inside()).fringe,fringe(inside()).fringeCover],[false,0])
 })
 
-// As measured from the real installed strands (see match-image-grooms).
-const casual={source:'epic',cut:'Hair_S_Casual',id:'epic:Hair_S_Casual',name:'Short Casual',length:'short',belowChin:-.249,fringe:false}
-const bob={source:'epic',cut:'Hair_M_BobStraight',id:'epic:Hair_M_BobStraight',name:'Bob Straight',length:'short',belowChin:.065,fringe:false}
+// Two short library cuts (traits as the retired MetaHuman cuts measured from their strands: the pick sees only these fields).
+const casual={source:'library',id:'library:crop',name:'Crop',length:'short',belowChin:-.249,fringe:false}
+const bob={source:'library',id:'library:bob',name:'Bob',length:'short',belowChin:.065,fringe:false}
 const shadow={source:'library',id:'library:shadow-blonde',name:'Shadow Blonde · Layered Waves',length:'long',belowChin:1.694,fringe:true}
 // The operator's photo, as measured: long, heavy fringe, 1.12 below the chin.
 const photo={confident:true,length:'long',fringe:.695,belowChin:1.12,reachesBottom:false}
 
-test('style pick: an installed long fringed pack beats the built-in cuts for a long fringed photo',()=>{
+test('style pick: an installed long fringed pack beats short unfringed cuts for a long fringed photo',()=>{
   const pick=pickHairStyle(photo,[casual,bob,shadow])
   assert.deepEqual(pick,{...shadow,exact:true,download:null,noBangs:false,differs:[]})
 })
 
 test('style pick: a downloadable pack is suggested, never picked; missing bangs are reported',()=>{
   const pick=pickHairStyle(photo,[casual,bob,{...shadow,installed:false}])
-  // Bob ends nearer the photo's reach than Short Casual (0.065 vs -0.249).
-  assert.equal(pick.id,'epic:Hair_M_BobStraight')
+  // Bob ends nearer the photo's reach than Crop (0.065 vs -0.249).
+  assert.equal(pick.id,'library:bob')
   assert.deepEqual([pick.exact,pick.noBangs,pick.differs],[false,true,['length','fringe']])
   assert.deepEqual(pick.download,{id:'library:shadow-blonde',name:'Shadow Blonde · Layered Waves',exact:true})
   // Not suggested when it is no better than what is installed.
@@ -273,8 +274,8 @@ test('style pick: a downloadable pack is suggested, never picked; missing bangs 
 
 test('style pick: within a length class the nearest reach below the chin wins',()=>{
   const short=b=>({confident:true,length:'short',fringe:0,belowChin:b,reachesBottom:false})
-  assert.equal(pickHairStyle(short(-.3),[bob,casual]).id,'epic:Hair_S_Casual')
-  assert.equal(pickHairStyle(short(.05),[casual,bob]).id,'epic:Hair_M_BobStraight')
+  assert.equal(pickHairStyle(short(-.3),[bob,casual]).id,'library:crop')
+  assert.equal(pickHairStyle(short(.05),[casual,bob]).id,'library:bob')
   // Hair cut off by the image bottom is at least that long: the longer style.
   const a={id:'a',length:'long',fringe:false,belowChin:.45},b={id:'b',length:'long',fringe:false,belowChin:.8}
   assert.equal(pickHairStyle({confident:true,length:'long',fringe:0,belowChin:.5,reachesBottom:true},[a,b]).id,'b')
@@ -284,22 +285,22 @@ test('style pick: within a length class the nearest reach below the chin wins',(
   assert.equal(pickHairStyle(photo,[near,far]).id,'far')
 })
 
-test('candidates: installed cuts and library packs, measured from strands; downloadable packs carry catalog traits',async()=>{
+test('candidates: library packs, measured from strands; downloadable packs carry catalog traits',async()=>{
   const pack=(id,traits)=>({id,title:'Pack '+id,revision:'1-'+id,keys:[id+'.jpg',id+'.hair'],traits})
-  const fibers={p1:strands([...back(1.2),...bangs(1)]),Hair_S_Casual:strands(back(1.55))}
+  const fibers={p1:strands([...back(1.2),...bangs(1)])}
   const rows=await hairStyles({
+    // The retired MetaHuman source is gone: a caller that still passes it gets no such rows.
     installedGrooms:async()=>[{cut:'Hair_S_Casual',name:'Short Casual',id:'epic:Hair_S_Casual'}],
-    epicFibers:async cut=>fibers[cut],
+    epicFibers:async()=>strands(back(1.55)),
     // p1's catalog traits are wrong on purpose: the strands decide.
     hairPackages:[pack('p1',{length:'short',fringe:false}),pack('p2',{length:'long',fringe:true}),pack('p3',{length:'long',fringe:true})],
     installed:async item=>item.id!=='p2',
     libraryFibers:async item=>{if(item.id==='p3')throw Error('Library file unavailable.');return fibers[item.id]}
   })
   assert.deepEqual(rows.map(({source,id,length,fringe,installed})=>({source,id,length,fringe,installed})),[
-    {source:'epic',id:'epic:Hair_S_Casual',length:'short',fringe:false,installed:undefined},
     {source:'library',id:'library:p1',length:'long',fringe:true,installed:undefined},
     {source:'library',id:'library:p2',length:'long',fringe:true,installed:false}])
-  assert.equal(rows[1].name,'Pack p1')
+  assert.equal(rows[0].name,'Pack p1')
 })
 
 // ---- Library hair packs through the orchestrator ----
@@ -341,12 +342,11 @@ function setup({styles,bangs=true,yaw=0,state={}}={}){
     compute:async(_,[pair],isFace,scope,{base})=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),
     appearance:async(_,state)=>({state,info:{skin:{changed:0}}}),
     hairStyles:async()=>styles,
-    // Either contract: a cut key, or the picked style.
     groomFor:async style=>{
-      const id=style&&typeof style==='object'?style.id:'epic:'+style
-      calls.push(id)
-      return id.startsWith('library:')?{groom:{cut:'custom',density:20000,strandOnly:true,pending:false},item:wig}:
-        {groom:{cut:id.slice(5),density:20000},item:null}
+      calls.push(style.id)
+      return {groom:{cut:'custom',density:20000,strandOnly:true,pending:false},
+        // A library pack without a strand asset (hair-studio/library.js readPackageHair: item may be null).
+        item:style.id==='library:shadow-blonde'?wig:style.id==='library:meshless'?null:{id:'wig-'+style.id.slice(8),name:style.name+'.hair'}}
     },
     attachGroom:async(_,item)=>{log.push('attach:'+item.id)}}
   return {ctx,log,toasts,edits,calls,deps}
@@ -373,27 +373,42 @@ test('a long fringed photo applies the installed library pack with its wig attac
   assert.match(t.toasts[0][0],/ · Hairstyle · Shadow Blonde · Layered Waves · Hair colour #34221a · /)
 })
 
-test('a built-in cut replaces a library wig and drops its attachment, as the Hair panel does',async()=>{
+test('a library cut with no strand asset replaces a wig and drops its attachment, as the Hair panel does',async()=>{
+  const meshless={source:'library',id:'library:meshless',name:'Meshless',length:'short',belowChin:.065,fringe:false}
+  const t=setup({styles:[meshless],bangs:false,state:{
+    attachments:{...references(),groom:{id:'old-wig',name:'Old.hair'}},
+    look:{skin:'#c',hairColor:'#4f392c',hair:'studio',showHair:true,head:'none',shade:'studio',
+      groom:{cut:'custom',density:20000,title:'Old',libraryId:'',recentId:''}}}})
+  await drop(t)
+  assert.equal(t.edits.length,1)
+  assert.deepEqual(t.calls,['library:meshless'])
+  // The old wig's attachment goes (index.js applyStep: else delete attachments.groom)...
+  assert.deepEqual(t.ctx.s.attachments,references())
+  assert.equal(t.ctx.s.look.groom.libraryId,'library:meshless')
+  // ...and the studio is re-synced although there is no new wig to attach (wig: the old one is replaced).
+  assert.deepEqual(t.log,['edit','restore'])
+})
+
+test('another library cut replaces a library wig with its own, as the Hair panel does',async()=>{
   const t=setup({styles:[casual,bob],bangs:false,state:{
     attachments:{...references(),groom:{id:'old-wig',name:'Old.hair'}},
     look:{skin:'#c',hairColor:'#4f392c',hair:'studio',showHair:true,head:'none',shade:'studio',
       groom:{cut:'custom',density:20000,title:'Old',libraryId:'',recentId:''}}}})
   await drop(t)
   assert.equal(t.edits.length,1)
-  assert.deepEqual(t.ctx.s.attachments,references())
-  assert.equal(t.ctx.s.look.groom.cut,'Hair_M_BobStraight')
-  // No wig to attach; the studio still drops the old one.
-  assert.deepEqual(t.log,['edit','restore'])
+  assert.deepEqual(t.ctx.s.attachments,{...references(),groom:{id:'wig-bob',name:'Bob.hair'}})
+  assert.deepEqual([t.ctx.s.look.groom.cut,t.ctx.s.look.groom.libraryId],['custom','library:bob'])
+  // The new wig is attached before the edit; the studio is re-synced after.
+  assert.deepEqual(t.log,['attach:wig-bob','edit','restore'])
 })
 
 test('no installed style with bangs: the toast says so and names the downloadable pack, which is not applied',async()=>{
   const t=setup({styles:[casual,bob,{...shadow,installed:false}]})
   await drop(t)
-  assert.deepEqual(t.calls,['epic:Hair_M_BobStraight'])
-  assert.equal(t.ctx.s.attachments.groom,undefined)
-  // No wig before or after: the studio's assets are left alone.
-  assert.deepEqual(t.log,['edit'])
-  assert.match(t.toasts[0][0],/ · Hairstyle · Bob Straight \(closest available; photo: long, fringe; no installed style has bangs; better match: Shadow Blonde · Layered Waves · download it in Settings → Packages\) · /)
+  assert.deepEqual(t.calls,['library:bob'])
+  assert.deepEqual(t.ctx.s.attachments.groom,{id:'wig-bob',name:'Bob.hair'})
+  assert.deepEqual(t.log,['attach:wig-bob','edit','restore'])
+  assert.match(t.toasts[0][0],/ · Hairstyle · Bob \(closest available; photo: long, fringe; no installed style has bangs; better match: Shadow Blonde · Layered Waves · download it in Settings → Packages\) · /)
 })
 
 test('nothing installed fits but a pack can be downloaded: the cut is skipped and the pack named',async()=>{
