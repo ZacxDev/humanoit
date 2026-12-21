@@ -3,7 +3,7 @@
 // and the hair step's choice between the draft and a library fallback.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {percentile,scanHair,draftDesign,draftTint,draftReason} from '../../src/app/match-image/hair-draft.js'
+import {percentile,scanHair,draftDesign,draftReason} from '../../src/app/match-image/hair-draft.js'
 import {matchImage} from '../../src/app/match-image/index.js'
 import {face,scene,paintHair} from './fixtures/match-image.mjs'
 
@@ -63,13 +63,6 @@ test('design: an open front without photo bangs, a wispy fringe with them; rows 
   assert.equal(spec.front.length,40)
 })
 
-test('draft tint inverts the drafted shell\'s render response (values from a separate numpy CIELAB)',()=>{
-  assert.equal(draftTint('#b7ada8'),'#fff3e9')
-  assert.equal(draftTint('#8a4524'),'#ad5103')
-  assert.equal(draftTint('#211a15'),'#170a00')
-  assert.equal(draftTint('nope'),'nope')
-})
-
 // ---- The hair step's choice ----
 function maskFor(pts){
   const width=200,height=200,data=new Uint8Array(width*height)
@@ -119,11 +112,10 @@ test('the hair step applies the drafted cut and its strand asset, with the photo
   // The drafted strand asset is stored once, at the commit.
   assert.equal(t.log.persisted,1)
   assert.match(t.log.toasts[0][0],/ · Hairstyle · Photo draft · Hair colour #/)
-  // The look gets the tint that renders as the sampled colour; the toast reports the sample.
+  // The look keeps the sampled photo colour; the shell correction is the strand renderer's (shell-tint.js).
   const sampled=t.log.toasts[0][0].match(/Hair colour (#[0-9a-f]{6})/)[1]
-  assert.notEqual(draftTint(sampled),sampled)
-  assert.equal(look.hairColor,draftTint(sampled))
-  assert.deepEqual([look.groom.accent,look.groom.rootColor],[draftTint(sampled),draftTint(sampled)])
+  assert.equal(look.hairColor,sampled)
+  assert.deepEqual([look.groom.accent,look.groom.rootColor],[sampled,sampled])
 })
 
 test('a refused draft falls back to a library style, never one with a fringe over a bare forehead; else no change',async()=>{

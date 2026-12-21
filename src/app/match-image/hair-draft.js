@@ -7,7 +7,6 @@
 // match's own face landmarks and hair mask: no model download, no service.
 //
 // Pure except draftHair(), which saves the strand asset (storage.js).
-import {toLab,fromLab} from '../../math/cielab.js'
 
 // The scanner works on a portrait shrunk to at most 800 px (photo-hair.py
 // load_pixels: thumbnail 800 x 800); its pixel-count thresholds below assume
@@ -135,28 +134,4 @@ export function draftReason(message=''){
   if(/Use one front face/.test(message))return 'no single front face'
   if(/research-only hair is hidden/.test(message))return 'research hair hidden'
   return 'hair draft failed'
-}
-
-// A drafted cut does not render the hair colour it is given. Its dense strand
-// shell under studio light compresses lightness and chroma: light hair comes
-// out darker and duller, dark hair lighter. Fitted on the 10 derivation rows
-// of the round-2 eval (8 took the draft path; least squares, 2 s.f.), the
-// render's hair reads, in CIELAB against the tint:
-//   L = 7.6 + 0.66 L(tint)   (bonanni, bursche, n_ascalon, n_levandowski,
-//                             redelf, smilefreck, smilingmodel, smithlake)
-//   chroma = 0.66 chroma(tint)   (median render/tint ratio, 7 rows with chroma > 6)
-//   hue = hue(tint) - 7.0 deg    (median, same 7 rows)
-// The packaged cuts this replaced rendered close to identity (round 1 base:
-// hair dL median 6.09 with a dark-hair floor), so only the draft path is
-// compensated. draftTint inverts the fit: the tint whose render reads as the
-// sampled colour. Lightness clamps to 0..100 and fromLab clips the gamut, so a
-// near-black or near-white sample is matched only as far as the shell can go.
-export const DRAFT_L_OFFSET=7.6,DRAFT_L_GAIN=.66,DRAFT_CHROMA_GAIN=.66,DRAFT_HUE_SHIFT=-7
-export function draftTint(hex){
-  if(!/^#[0-9a-f]{6}$/i.test(hex??''))return hex
-  const n=parseInt(hex.slice(1),16)
-  const [L,a,b]=toLab([n>>16,(n>>8)&255,n&255])
-  const C=Math.hypot(a,b)/DRAFT_CHROMA_GAIN,h=Math.atan2(b,a)-DRAFT_HUE_SHIFT*Math.PI/180
-  const L1=Math.min(100,Math.max(0,(L-DRAFT_L_OFFSET)/DRAFT_L_GAIN))
-  return '#'+fromLab([L1,C*Math.cos(h),C*Math.sin(h)]).map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')
 }

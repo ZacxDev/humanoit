@@ -140,5 +140,7 @@ export function designHair(input){
 }
 export function finishDesign(groom,spec){
   Object.assign(groom,{width:spec.width??42,gloss:spec.gloss??31,tipFullness:spec.tipFullness??43,rootFade:10,strandDepth:spec.strandDepth??62,frizz:spec.frizz??6,
-    strandChroma:25,rootFeather:19,stiffness:86,damping:32})
+    strandChroma:25,rootFeather:19,stiffness:86,damping:32,
+    // Drawn with the shell colour correction (shell-tint.js); the look keeps the true colour.
+    shellTint:true})
 }

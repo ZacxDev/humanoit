@@ -46,6 +46,7 @@ export function validateGroom(g,hasWig,{project=false}={}){
   check(g.renderMode===undefined||g.renderMode==='hybrid'||g.renderMode==='strands')
   check(g.accent===undefined||typeof g.accent==='string'&&/^#[a-f0-9]{6}$/i.test(g.accent))
   check(g.strandDetail===undefined||typeof g.strandDetail==='boolean')
+  check(g.shellTint===undefined||g.shellTint===true&&g.strandOnly===true)
   check(g.adaptiveStrands===undefined||typeof g.adaptiveStrands==='boolean')
   check(g.rootColor===undefined||typeof g.rootColor==='string'&&/^#[a-f0-9]{6}$/i.test(g.rootColor))
   check(g.rootLength===undefined||num(g.rootLength,0,120))

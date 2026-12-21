@@ -20,7 +20,7 @@ export function faceTargets(face){
 import {freckleScore,freckleLook} from './freckles.js'
 import {hairColor,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 import {measureViewHair,viewHairColor} from './views.js'
-import {scanHair,draftDesign,draftHair,draftTint,draftReason} from './hair-draft.js'
+import {scanHair,draftDesign,draftHair,draftReason} from './hair-draft.js'
 
 const TOAST_MS=8000
 
@@ -154,9 +154,9 @@ function applyStep(s,{step,applied}){
   }
   if(step.region==='hair'){
     const {style}=applied
-    // A drafted cut renders darker and duller than its tint (hair-draft.js
-    // draftTint): give it the tint that renders as the sampled colour.
-    const color=applied.color&&applied.path==='draft'?draftTint(applied.color):applied.color
+    // The look keeps the sampled colour. A drafted cut's shell correction is the
+    // strand renderer's (hair-studio/shell-tint.js).
+    const color=applied.color
     if(color)s.look.hairColor=color
     // As the Hair panel applies a library cut (hair-studio/library.js applyStyle),
     // with the sampled colour instead of the style's own.
