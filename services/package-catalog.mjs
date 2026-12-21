@@ -62,8 +62,8 @@ for(const [id,file] of Object.entries(mediapipe))Object.freeze(Object.assign(fil
   revision:'mediapipe-v1-'+file.sha256,path:file.path??id+'.task'
 }))
 // The photo match's nose fit (src/app/match-image/nose/): three landmark networks, randomly initialised and trained
-// only on synthetic renders (see the terms file). The release asset is published separately by the maintainers.
-const noseRelease='https://github.com/ZacxDev/humanoit/releases/download/nose-fit-v1/'
+// only on synthetic renders (see the notice). MIT; release assets on the fork's nose-models-v1 release.
+const noseRelease='https://github.com/ZacxDev/humanoit/releases/download/nose-models-v1/'
 const nose={
   'nose-face':{title:'Nose fit · face landmarks',use:'Fit the nose shape to a dropped front photo (whole face).',bytes:89118443,
     sha256:'de7fff1f3552e608ef68fe6d16530a2712f9d70381fc1c60e3712b42c6944672'},
@@ -73,8 +73,8 @@ const nose={
     sha256:'7e6d844a70ecd65c631584e5873b784426e0cef533f1aa3d816c4be17b8afa50'}
 }
 for(const [id,file] of Object.entries(nose))Object.freeze(Object.assign(file,{
-  url:noseRelease+id+'.onnx',publisher:'Humanoit contributors',license:'Humanoit nose-fit model terms',
-  terms:'./licenses/Humanoit-nose-fit.txt',revision:'nose-fit-v1-'+file.sha256,path:id+'.onnx'
+  url:noseRelease+id+'.onnx',publisher:'Humanoit contributors',license:'MIT',
+  terms:'./licenses/Humanoit-nose-fit.txt',revision:'nose-models-v1-'+file.sha256,path:id+'.onnx'
 }))
 export const models=Object.freeze({...mediapipe,...nose})
 export const conversions={
