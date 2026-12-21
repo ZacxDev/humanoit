@@ -105,6 +105,12 @@ function inspect(name,bytes,asset){
       unsafe.add('Unrecognized vision runtime · '+name)
     return hash
   }
+  // ONNX Runtime Web for the photo match's nose fit (notices: public/licenses/Native-Web.txt).
+  if(/^(?:dist|output\/web)\/assets\/ort-wasm-simd-threaded-[\w-]+\.wasm$/.test(name)){
+    if(hash!==sha(readFileSync('node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm')))
+      unsafe.add('Unrecognized ONNX runtime · '+name)
+    return hash
+  }
   if(/^(?:dist|output\/web)\/assets\/[^/]+\.woff2?$/.test(name)&&/^wO(?:FF|F2)$/.test(bytes.toString('ascii',0,4)))return hash
   if(bytes.includes(0)||/\.(?:bin|wasm|exe|dylib|dll|png|webp|jpe?g|tiff?|psd|dng|mp4|mov|wav|mp3)$/i.test(name))
     unsafe.add('Unreviewed binary · '+name)

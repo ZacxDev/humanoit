@@ -1,5 +1,5 @@
-import {SRGBColorSpace,Vector3,WebGLRenderTarget} from 'three'
-import {cameraForReference} from '../reference-camera.js'
+import {SRGBColorSpace,WebGLRenderTarget} from 'three'
+import {probeView} from './probe-view.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
 import {irisPositions,refineIris,inwardError,refineSpacing,irisMotionGuard} from './iris-height.js'
@@ -13,12 +13,8 @@ import {chooseMouthWidth} from '../match-image/mouth.js'
 export function frontProbe(ctx,state,camera){
   const {renderer,figure,scene}=ctx.stage
   const w=640,h=768
-  const view=cameraForReference()('Front',camera,w,h,w/.20,w/2,h/2)
   const model=ctx.fitIdentity(false,state)
-  const center=new Vector3().fromArray(model.joints,ctx.body.jointNames.indexOf('head')*3)
-  center.y+=.052;center.z+=.024
-  view.position.add(center).add(figure.group.position)
-  view.updateMatrixWorld()
+  const view=probeView(ctx,model,camera,w,h)
   const surface=new WebGLRenderTarget(w,h,{colorSpace:SRGBColorSpace,samples:4})
   const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h})
   const g=canvas.getContext('2d'),frame=g.createImageData(w,h),buf=new Uint8Array(w*h*4)

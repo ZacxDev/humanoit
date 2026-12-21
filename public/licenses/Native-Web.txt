@@ -1,9 +1,10 @@
 Humanoit • Additional notices for browser WebAssembly components
 ================================================================
 
-These acknowledgements supplement the AnyHair and MediaPipe notices.
-They apply only to the corresponding software components. The trained
-models have separate provenance. See MediaPipe.txt for their sources.
+These acknowledgements supplement the AnyHair, MediaPipe and ONNX Runtime
+notices. They apply only to the corresponding software components. The
+trained models have separate provenance. See MediaPipe.txt and
+Humanoit-nose-fit.txt for their sources.
 
 AnyHair by DSH Studio
 ---------------------
@@ -47,13 +48,34 @@ link map establishing the exact headers and revisions in the prebuilt
 module. In particular, the OpenCV host configuration mentions Eigen 3.4.0
 (https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz).
 
+ONNX Runtime Web 1.31.1
+-----------------------
+
+The package and upstream source license identify the MIT License
+(Copyright (c) Microsoft Corporation). Dependencies.txt carries the
+package notice.
+https://www.npmjs.com/package/onnxruntime-web/v/1.31.1
+https://github.com/microsoft/onnxruntime/tree/v1.31.1
+https://raw.githubusercontent.com/microsoft/onnxruntime/v1.31.1/ThirdPartyNotices.txt
+
+The photo match's nose fit uses ort.wasm.bundle.min.mjs and
+ort-wasm-simd-threaded.wasm. The binary's build paths name compiled
+sources from ONNX, Protocol Buffers, Abseil and RE2. Its symbols also
+reference Eigen (the thread pool), FlatBuffers, SafeInt, Microsoft GSL,
+nlohmann/json 3.11.3 and the LLVM C++ ABI runtime. The release pins these
+in cmake/deps.txt at v1.31.1: ONNX 1.22.0, Protocol Buffers 33.6, Abseil
+20250814.0, RE2 2024-07-02, Eigen 1d8b82b0, FlatBuffers 23.5.26, SafeInt
+3.0.28, Microsoft GSL 4.2.1 and nlohmann/json 3.11.3. The texts below
+follow the upstream ThirdPartyNotices.txt for that tag. The exact link
+inventory of the prebuilt module remains unconfirmed.
+
 Scope of the notices
 --------------------
 
 The license texts below come from upstream source and runtime projects.
 For MediaPipe, source references use its release configuration where
 available. The pthreadpool notice covers a declared XNNPACK dependency.
-For both packages, Emscripten, musl and LLVM notices cover supporting
+For these packages, Emscripten, musl and LLVM notices cover supporting
 runtime code where included. The reference revisions identify the notice
 texts. The exact toolchain revisions and full link inventories of these
 upstream builds remain unconfirmed.
@@ -67,6 +89,8 @@ ea489f48bccc491948b389d21606f03d69b3e46e3dce0e6dfa5b3e1a57b52ad2  hair-solver/me
 b169cbfc26baab3fd8f1f93ce45256126fb2f377145ff3d701cd95e9117a42e1  hair-solver/solver-worker.js
 e7fd9858e8e8f221d9b96eddc11f8e077f263e0b7bbd79d3cbe882b134274f8c  @mediapipe/tasks-vision/wasm/vision_wasm_internal.js
 6a5c64584c2ab61c763b6e204afbdbc7ce1caf7f5216187322bca8df94f646bc  @mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm
+51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd  onnxruntime-web/dist/ort.wasm.bundle.min.mjs
+4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d  onnxruntime-web/dist/ort-wasm-simd-threaded.wasm
 
 
 Apache License 2.0 • shared text for the following projects
@@ -74,12 +98,16 @@ Apache License 2.0 • shared text for the following projects
 
 Abseil
 https://raw.githubusercontent.com/abseil/abseil-cpp/9687a8ea750bfcddf790372093245a1d041b21a3/LICENSE
+https://raw.githubusercontent.com/abseil/abseil-cpp/20250814.0/LICENSE (ONNX Runtime)
+ONNX (Open Neural Network Exchange; Copyright (c) Facebook, Inc. and Microsoft Corporation)
+https://raw.githubusercontent.com/onnx/onnx/v1.22.0/LICENSE
 TensorFlow Lite
 https://raw.githubusercontent.com/tensorflow/tensorflow/fad6b3cf5a7d51a437bd01ee929853bc8554b618/LICENSE
 ruy
 https://raw.githubusercontent.com/google/ruy/3286a34cc8de6149ac6844107dfdffac91531e72/LICENSE
 FlatBuffers
 https://raw.githubusercontent.com/google/flatbuffers/595bf0007ab1929570c7671f091313c8fc20644e/LICENSE
+https://raw.githubusercontent.com/google/flatbuffers/v23.5.26/LICENSE (ONNX Runtime)
 TCMalloc
 https://raw.githubusercontent.com/google/tcmalloc/efa4ec6f69a8763c9cfdb293f315e2344b9311c1/LICENSE
 OpenCV
@@ -363,6 +391,7 @@ Protocol Buffers
 ----------------
 
 https://raw.githubusercontent.com/protocolbuffers/protobuf/v5.28.3/LICENSE
+https://raw.githubusercontent.com/protocolbuffers/protobuf/v33.6/LICENSE (ONNX Runtime)
 
 Copyright 2008 Google Inc.  All rights reserved.
 
@@ -467,6 +496,112 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+
+RE2 • ONNX Runtime
+------------------
+
+Copyright (c) 2009 The RE2 Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+  * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Microsoft GSL • ONNX Runtime
+----------------------------
+
+Copyright (c) 2015 Microsoft Corporation. All rights reserved.
+
+This code is licensed under the MIT License (MIT).
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+nlohmann/json • ONNX Runtime
+----------------------------
+
+MIT License
+
+Copyright (c) 2013-2019 Niels Lohmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+SafeInt • ONNX Runtime
+----------------------
+
+MIT License
+
+Copyright (c) 2018 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 Eigen • COPYING.MPL2
 --------------------
