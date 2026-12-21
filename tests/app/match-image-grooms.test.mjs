@@ -17,7 +17,6 @@ import {pickHairStyle} from '../../src/app/match-image/hair.js'
 const buffer=b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)
 // The production candidate builder over the files Companion serves.
 const styles=()=>hairStyles({
-  installedGrooms:async()=>[],
   hairPackages,
   installed:async()=>true,
   libraryFibers:async item=>{

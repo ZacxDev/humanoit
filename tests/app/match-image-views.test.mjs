@@ -156,9 +156,10 @@ function run(found,pixels){
   const deps={decode:async()=>({image:{src:'p'},release(){}}),detect:async()=>found,locked:async()=>false,bodyHeight:()=>1.7,
     pixels:()=>pixels,
     compute:async(_,[pair],isFace,scope,{base})=>{calls.push('compute:'+pair.angle);return {results:[],outcome:{state:base,placements:[],changed:[]}}},
-    hairStyles:async()=>[['Hair_S_Casual','Short Casual','short'],['Hair_M_BobStraight','Bob Straight','medium'],['Hair_L_Long','Long','long']]
-      .map(([cut,name,length])=>({source:'epic',cut,id:'epic:'+cut,name,length,fringe:false})),
-    groomFor:async style=>{calls.push(style.cut);return {groom:{cut:style.cut,density:20000},item:null}}}
+    hairStyles:async()=>[['crop','Short Casual','short'],['bob','Bob Straight','medium'],['long','Long','long']]
+      .map(([key,name,length])=>({source:'library',id:'library:'+key,name,length,fringe:false})),
+    groomFor:async style=>{calls.push(style.id);return {groom:{cut:'custom',density:20000,strandOnly:true,pending:false},item:{id:'wig-'+style.id.slice(8),name:style.name+'.hair'}}},
+    attachGroom:async()=>{}}
   return {ctx,log,calls,deps}
 }
 
@@ -167,7 +168,7 @@ test('a side-on photo neither landmark model reads: hair colour and a cut from t
   const t=run({pose:null,face:null,hair:null,segment,error:'No clear pose'},pixels)
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
   assert.equal(t.log.edits.length,1)
-  assert.deepEqual(t.calls,['Hair_S_Casual'])
+  assert.deepEqual(t.calls,['library:crop'])
   assert.equal(t.ctx.s.look.hairColor,'#462d1e')
   assert.equal(t.ctx.s.look.hair,'studio')
   assert.deepEqual(t.ctx.s.head,{jaw:1})
@@ -183,7 +184,7 @@ test('a back photo: body fitted as Back, then the hair; long hair past the shoul
   const {segment,pixels}=person({view:'back',hairTo:-.1})
   const t=run({pose:p,face:null,hair:null,segment},pixels)
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
-  assert.deepEqual(t.calls,['compute:Back','Hair_L_Long'])
+  assert.deepEqual(t.calls,['compute:Back','library:long'])
   assert.equal(t.ctx.s.look.hairColor,'#462d1e')
   assert.match(t.log.toasts[0][0],/^Back photo · .*Hairstyle · Long · Hair colour #462d1e · Face not visible · turned away · /)
 })
@@ -205,7 +206,7 @@ test('boundary: VIEW_HAIR_MIN 0.1 (a sliver of hair, coverage 0.066, is not read
   const sliver=await at(.8),some=await at(.7)
   assert.deepEqual([sliver.log.edits.length,sliver.calls],[0,[]])
   assert.match(sliver.log.toasts[0][0],/^Side photo · Hair colour skipped · too little hair in view · Face shape skipped · side-on head · Nothing changed$/)
-  assert.deepEqual([some.log.edits.length,some.calls],[1,['Hair_S_Casual']])
+  assert.deepEqual([some.log.edits.length,some.calls],[1,['library:crop']])
 })
 
 test('hair the colour of the skin is not written as hair colour (a covered or bald head), as on a front photo',async()=>{
@@ -214,7 +215,7 @@ test('hair the colour of the skin is not written as hair colour (a covered or ba
   const t=run({pose:null,face:null,hair:null,segment},pixels)
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
   assert.equal(t.ctx.s.look.hairColor,'#4f392c')
-  assert.deepEqual(t.calls,['Hair_S_Casual'])
+  assert.deepEqual(t.calls,['library:crop'])
   assert.match(t.log.toasts[0][0],/Hair colour skipped · hair too close to the skin colour \(covered or bald head\?\)/)
 })
 
@@ -233,7 +234,7 @@ test('view hair length: ears place the chin (0.68 head units below them); short,
     await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
     lengths[name]=t.calls.at(-1)
   }
-  assert.deepEqual(lengths,{short:'Hair_S_Casual',medium:'Hair_M_BobStraight',long:'Hair_L_Long'})
+  assert.deepEqual(lengths,{short:'library:crop',medium:'library:bob',long:'library:long'})
 })
 
 test('view hair measure: where the chin and the face height land (ears path and face-skin path)',async()=>{
