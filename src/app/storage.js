@@ -443,6 +443,8 @@ async function digest(bytes){
   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
   return Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')
 }
+// The id saveAsset stores bytes under, without storing them.
+export const assetId=bytes=>digest(bytes)
 export async function saveAsset(bytes,name,metadata={}){
   const id=await digest(bytes)
   await tx('assets','readwrite',t=>t.put(bytes,id))

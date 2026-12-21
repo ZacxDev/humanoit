@@ -105,18 +105,36 @@ export function draftDesign(spec,{fringe}){
   return design
 }
 
-// Build the drafted groom and save its strand asset, as the editor's
-// humanoit_apply_hair_design does (automation/design.js). Returns
-// {groom, color, item, name, fibers}.
+// Build the drafted groom, as the editor's humanoit_apply_hair_design does
+// (automation/design.js). The strand asset is NOT saved here: item carries the
+// id saveAsset will store it under, and persist() stores it. The photo match
+// calls persist() only when it commits, so a cancelled or refused match leaves
+// no asset behind. Returns {groom, color, item, name, fibers, persist}.
 export async function draftHair(design){
-  const [{designHair,finishDesign},{authorHair},{encodeAsset},{saveAsset},{validateGroom}]=await Promise.all([
+  const [{designHair,finishDesign},{authorHair},{encodeAsset},{saveAsset,assetId},{validateGroom}]=await Promise.all([
     import('../../hair-studio/design/fit.js'),import('../../hair-studio/author.js'),import('../../hair-studio/import.js'),
     import('../storage.js'),import('../../hair-studio/curves.js')])
   const {data,groom,color,name}=authorHair(designHair(design).recipe)
   finishDesign(groom,design)
-  const item=await saveAsset(encodeAsset(data),name)
   validateGroom(groom,true)
-  return {groom,color,item,name,fibers:data.fibers}
+  const bytes=encodeAsset(data)
+  const item={id:await assetId(bytes),name:name.slice(0,144)}
+  const persist=async()=>{
+    const saved=await saveAsset(bytes,name)
+    if(saved.id!==item.id)throw Error('Drafted hair asset changed before it was saved.')
+  }
+  return {groom,color,item,name,fibers:data.fibers,persist}
+}
+
+// The toast's words for why no draft was made (scanHair and the hair step's
+// own refusals). Unknown failures keep a generic reason.
+export function draftReason(message=''){
+  if(/upright frontal crop/.test(message))return 'photo not upright and frontal'
+  if(/Too little visible hair/.test(message))return 'too little hair to draft'
+  if(/One side is missing/.test(message))return 'one side of the hair not visible'
+  if(/Use one front face/.test(message))return 'no single front face'
+  if(/research-only hair is hidden/.test(message))return 'research hair hidden'
+  return 'hair draft failed'
 }
 
 // A drafted cut does not render the hair colour it is given. Its dense strand

@@ -3,7 +3,7 @@
 // and the hair step's choice between the draft and a library fallback.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {percentile,scanHair,draftDesign,draftTint} from '../../src/app/match-image/hair-draft.js'
+import {percentile,scanHair,draftDesign,draftTint,draftReason} from '../../src/app/match-image/hair-draft.js'
 import {matchImage} from '../../src/app/match-image/index.js'
 import {face,scene,paintHair} from './fixtures/match-image.mjs'
 
@@ -80,12 +80,12 @@ function maskFor(pts){
   }
   return {width,height,data}
 }
-function harness({draft,styles=[],hidden=false}){
+function harness({draft,styles=[],hidden=false,engine='epic',during}={}){
   const hairScene=scene(),base=face({height:.32})
   const pts=base.points.map((p,i)=>hairScene.points[i]??p)
   const found={pose:null,face:{...base,points:pts},hair:maskFor(pts)}
-  const log={edits:[],toasts:[],designs:[],groomFor:[]}
-  const ctx={s:{engine:'epic',attachments:{},head:{jaw:1},look:{skin:'#c',hairColor:'#4f392c',hair:'none',showHair:false,head:'scalp',shade:'clay'},angles:{}},
+  const log={edits:[],toasts:[],designs:[],groomFor:[],persisted:0}
+  const ctx={s:{engine,attachments:{},head:{jaw:1},look:{skin:'#c',hairColor:'#4f392c',hair:'none',showHair:false,head:'scalp',shade:'clay'},angles:{}},
     loading:false,pending:null,motion:{active:false},fixed:false,dom:{busy:{textContent:''}},
     snapshot:()=>structuredClone(ctx.s),async task(_,fn){ctx.loading=true;try{return await fn()}finally{ctx.loading=false}},
     edit(write,phase,options){log.edits.push(options);write(ctx.s)},notify:(...a)=>log.toasts.push(a)}
@@ -98,8 +98,9 @@ function harness({draft,styles=[],hidden=false}){
     attachGroom:async()=>{},
     researchHidden:async()=>hidden,
     scanHair:()=>({spec:{family:'bob',front:[[0,-90,90]],ends:[-150,-150],color:'#202020'},warnings:[]}),
-    draftHair:async design=>{log.designs.push(design);if(draft instanceof Error)throw draft
-      return {groom:{cut:'custom',strandOnly:true,density:20000},color:'#202020',item:{id:'draft-asset',name:'Photo draft'},name:'Photo draft',fibers:new Float32Array(0)}}}
+    draftHair:async design=>{log.designs.push(design);await during?.(ctx);if(draft instanceof Error)throw draft
+      return {groom:{cut:'custom',strandOnly:true,density:20000},color:'#202020',item:{id:'draft-asset',name:'Photo draft'},name:'Photo draft',fibers:new Float32Array(0),
+        persist:async()=>{log.persisted++}}}}
   return {ctx,log,deps}
 }
 const fringed={source:'library',id:'library:fringed',name:'Fringed',length:'long',fringe:true,installed:true}
@@ -115,6 +116,8 @@ test('the hair step applies the drafted cut and its strand asset, with the photo
   const {look,attachments}=t.ctx.s
   assert.deepEqual([look.hair,look.groom.title,look.groom.strandOnly,look.groom.libraryId],['studio','Photo draft',true,''])
   assert.deepEqual(attachments.groom,{id:'draft-asset',name:'Photo draft'})
+  // The drafted strand asset is stored once, at the commit.
+  assert.equal(t.log.persisted,1)
   assert.match(t.log.toasts[0][0],/ · Hairstyle · Photo draft · Hair colour #/)
   // The look gets the tint that renders as the sampled colour; the toast reports the sample.
   const sampled=t.log.toasts[0][0].match(/Hair colour (#[0-9a-f]{6})/)[1]
@@ -130,12 +133,13 @@ test('a refused draft falls back to a library style, never one with a fringe ove
   assert.equal(alone.log.designs.length,1)
   assert.deepEqual(alone.log.groomFor,[])
   assert.equal(alone.ctx.s.look.hair,'none')
-  assert.match(alone.log.toasts[0][0],/ · Hairstyle skipped · no installed style · /)
+  assert.match(alone.log.toasts[0][0],/ · Hairstyle skipped · photo not upright and frontal · /)
   // Control: an unfringed style is still picked, and keeps the sampled colour as is.
   const both=harness({draft:Error('One side is missing.'),styles:[fringed,open]})
   await matchImage(both.ctx,{name:'p.jpg',type:'image/jpeg'},both.deps)
   assert.deepEqual(both.log.groomFor,['library:open'])
   assert.equal(both.ctx.s.look.groom.title,'Open')
+  assert.match(both.log.toasts[0][0],/ · Hairstyle · Open \(draft skipped: one side of the hair not visible\) · /)
   assert.equal(both.ctx.s.look.hairColor,both.log.toasts[0][0].match(/Hair colour (#[0-9a-f]{6})/)[1])
 })
 
@@ -144,4 +148,37 @@ test('hidden research-only hair: no draft is built; the library path runs instea
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
   assert.deepEqual(t.log.designs,[])
   assert.deepEqual(t.log.groomFor,['library:open'])
+})
+
+test('draft reasons in the toast\'s words',()=>{
+  assert.equal(draftReason('Use a larger, upright frontal crop or measure the rows by hand.'),'photo not upright and frontal')
+  assert.equal(draftReason('Too little visible hair for a reliable outline.'),'too little hair to draft')
+  assert.equal(draftReason('One side is missing. Set the two ends manually.'),'one side of the hair not visible')
+  assert.equal(draftReason('Use one front face.'),'no single front face')
+  assert.equal(draftReason('research-only hair is hidden'),'research hair hidden')
+  assert.equal(draftReason('boom'),'hair draft failed')
+})
+
+test('a character that is not a MetaHuman: no draft, no library cut, no wig; the toast says why',async()=>{
+  const t=harness({draft:null,styles:[open],engine:'momentum'})
+  await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
+  assert.deepEqual([t.log.designs.length,t.log.groomFor.length,t.log.persisted],[0,0,0])
+  assert.equal(t.ctx.s.look.hair,'none')
+  assert.equal(t.ctx.s.attachments.groom,undefined)
+  assert.match(t.log.toasts[0][0],/ · Hairstyle skipped · this character has no hair · /)
+})
+
+test('Escape during the draft cancels the match: nothing committed, no asset stored',async()=>{
+  // Node's EventTarget keeps a capture listener after removeEventListener(type,f,true) (node 24),
+  // so earlier matches' Escape listeners would swallow this one: give this match a fresh window.
+  globalThis.window=new EventTarget()
+  const escape=()=>window.dispatchEvent(Object.assign(new Event('keydown'),{key:'Escape'}))
+  const t=harness({draft:null,styles:[open],during:escape})
+  const before=structuredClone(t.ctx.s)
+  await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
+  assert.equal(t.log.designs.length,1)
+  assert.deepEqual(t.log.edits,[])
+  assert.equal(t.log.persisted,0)
+  assert.deepEqual(t.ctx.s,before)
+  assert.deepEqual(t.log.toasts.map(a=>a[0]),['Photo match cancelled.'])
 })
