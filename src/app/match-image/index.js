@@ -270,11 +270,11 @@ export async function matchImage(ctx,file,deps=defaults){
             const measure=found.hair?.data?measureHair(found.hair,found.face.points,found.pose?.points):null
             // A hairstyle drafted from this photo (upstream's portrait draft).
             // Else (a scan the drafter refuses, or hidden research hair) the
-            // closest library style. pickHairStyle already gives that order:
-            // a style of the photo's length that puts no fringe over a
-            // forehead the photo shows bare, else the best one even with a
-            // fringe (a length miss costs 2, a fringe miss 1). `path` records
-            // which one ran.
+            // closest library style that puts no fringe over a forehead the
+            // photo shows bare; with none, the hairstyle is left as it was
+            // (round 3 of the merge eval: a fringed fallback lifted skin error
+            // on two bare-forehead faces for one gain). `path` records which
+            // one ran.
             let style=null,path=null,draftError=null,pick=null
             if(measure?.confident&&deps.draftHair){
               try{
@@ -289,7 +289,8 @@ export async function matchImage(ctx,file,deps=defaults){
               }catch(e){draftError=e?.message||String(e)}
             }
             if(!style&&measure?.confident){
-              pick=pickHairStyle(measure,await deps.hairStyles())
+              const photoBangs=measure.fringe>=FRINGE
+              pick=pickHairStyle(measure,(await deps.hairStyles()).filter(s=>photoBangs||s.fringe!==true))
               style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
               if(style)path='library'
             }

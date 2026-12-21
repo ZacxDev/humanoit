@@ -123,24 +123,20 @@ test('the hair step applies the drafted cut and its strand asset, with the photo
   assert.deepEqual([look.groom.accent,look.groom.rootColor],[draftTint(sampled),draftTint(sampled)])
 })
 
-test('a refused draft: first an unfringed style of the photo\'s length, else the closest style even with a fringe',async()=>{
-  // Only a fringed style installed (as here, Shadow Blonde): it is used rather than leaving the hair as it was.
+test('a refused draft falls back to a library style, never one with a fringe over a bare forehead; else no change',async()=>{
+  // Only a fringed style installed (as here, Shadow Blonde) and no bangs in the photo: the hair is left as it was.
   const alone=harness({draft:Error('Use a larger, upright frontal crop or measure the rows by hand.'),styles:[fringed]})
   await matchImage(alone.ctx,{name:'p.jpg',type:'image/jpeg'},alone.deps)
   assert.equal(alone.log.designs.length,1)
-  assert.deepEqual(alone.log.groomFor,['library:fringed'])
-  assert.equal(alone.ctx.s.look.groom.title,'Fringed')
-  // An unfringed style of the same (long) length wins over the fringed one.
+  assert.deepEqual(alone.log.groomFor,[])
+  assert.equal(alone.ctx.s.look.hair,'none')
+  assert.match(alone.log.toasts[0][0],/ · Hairstyle skipped · no installed style · /)
+  // Control: an unfringed style is still picked, and keeps the sampled colour as is.
   const both=harness({draft:Error('One side is missing.'),styles:[fringed,open]})
   await matchImage(both.ctx,{name:'p.jpg',type:'image/jpeg'},both.deps)
   assert.deepEqual(both.log.groomFor,['library:open'])
-  // A library cut keeps the sampled colour as is.
+  assert.equal(both.ctx.s.look.groom.title,'Open')
   assert.equal(both.ctx.s.look.hairColor,both.log.toasts[0][0].match(/Hair colour (#[0-9a-f]{6})/)[1])
-  // An unfringed style of the wrong length does not: the closest style overall is used.
-  const short={...open,id:'library:short',name:'Short',length:'short'}
-  const wrong=harness({draft:Error('One side is missing.'),styles:[fringed,short]})
-  await matchImage(wrong.ctx,{name:'p.jpg',type:'image/jpeg'},wrong.deps)
-  assert.deepEqual(wrong.log.groomFor,['library:fringed'])
 })
 
 test('hidden research-only hair: no draft is built; the library path runs instead',async()=>{
