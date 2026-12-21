@@ -16,6 +16,12 @@
   {"face": "jemison-face", "from": 2.66, "to": 5.47, "pr": "#18",
    "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. Strong side light: #18's lit set takes the lit side, the eval sites average both."},
   {"face": "sotomayor-face", "from": 5.03, "to": 7.22, "pr": "#18",
-   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's LIT_FRACTION took 7.44 at efc1feb; 7.22 is the best on main since (ee1a90f)."}
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's LIT_FRACTION took 7.44 at efc1feb; 7.22 is the best on main since (ee1a90f)."},
+  {"face": "curlysenior-face", "from": 2.39, "to": 3.75, "pr": "#31",
+   "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. Upstream's portrait scanner (scripts/fit/photo-hair.py, ported unchanged) refuses this photo as not upright/frontal, and the retired MetaHuman cut base used is gone, so the hairstyle is left as it was (a fringed fallback cost two other faces). Measured at 4274860 (round 4 of the 1.2 merge eval)."},
+  {"face": "venezuelan94", "from": 1.84, "to": 3.22, "pr": "#31",
+   "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. The drafted cut that replaces the retired Bob Straight raises this face's skin reading (1.66 -> 3.22 vs the base run). Measured at 4274860 (round 4 of the 1.2 merge eval)."},
+  {"face": "n_ascalon", "from": 2.16, "to": 2.68, "pr": "#31",
+   "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. Derivation row; drafted cut in place of the retired Short Casual, 0.02 over tol. Measured at 4274860 (round 4 of the 1.2 merge eval)."}
  ]
 }
