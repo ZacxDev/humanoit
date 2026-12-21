@@ -20,7 +20,7 @@ export function faceTargets(face){
 import {freckleScore,freckleLook} from './freckles.js'
 import {hairColor,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 import {measureViewHair,viewHairColor} from './views.js'
-import {scanHair,draftDesign,draftHair} from './hair-draft.js'
+import {scanHair,draftDesign,draftHair,draftTint} from './hair-draft.js'
 
 const TOAST_MS=8000
 
@@ -153,7 +153,10 @@ function applyStep(s,{step,applied}){
     return s
   }
   if(step.region==='hair'){
-    const {color,style}=applied
+    const {style}=applied
+    // A drafted cut renders darker and duller than its tint (hair-draft.js
+    // draftTint): give it the tint that renders as the sampled colour.
+    const color=applied.color&&applied.path==='draft'?draftTint(applied.color):applied.color
     if(color)s.look.hairColor=color
     // As the Hair panel applies a library cut (hair-studio/library.js applyStyle),
     // with the sampled colour instead of the style's own.
@@ -265,9 +268,13 @@ export async function matchImage(ctx,file,deps=defaults){
             const color=tone?.color??null
             const colorWhy=color?null:mask?tone.reason:found.hair?.error?'hair model unavailable':'no hair mask'
             const measure=found.hair?.data?measureHair(found.hair,found.face.points,found.pose?.points):null
-            // A hairstyle drafted from this photo (upstream's portrait draft),
-            // else the closest library style that puts no fringe over a
-            // forehead the photo shows bare. `path` records which one ran.
+            // A hairstyle drafted from this photo (upstream's portrait draft).
+            // Else (a scan the drafter refuses, or hidden research hair) the
+            // closest library style. pickHairStyle already gives that order:
+            // a style of the photo's length that puts no fringe over a
+            // forehead the photo shows bare, else the best one even with a
+            // fringe (a length miss costs 2, a fringe miss 1). `path` records
+            // which one ran.
             let style=null,path=null,draftError=null,pick=null
             if(measure?.confident&&deps.draftHair){
               try{
@@ -282,8 +289,7 @@ export async function matchImage(ctx,file,deps=defaults){
               }catch(e){draftError=e?.message||String(e)}
             }
             if(!style&&measure?.confident){
-              const photoBangs=measure.fringe>=FRINGE
-              pick=pickHairStyle(measure,(await deps.hairStyles()).filter(s=>photoBangs||s.fringe!==true))
+              pick=pickHairStyle(measure,await deps.hairStyles())
               style=pick?.id?{...pick,...await deps.groomFor(pick)}:null
               if(style)path='library'
             }

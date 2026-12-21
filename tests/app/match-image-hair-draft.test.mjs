@@ -3,7 +3,7 @@
 // and the hair step's choice between the draft and a library fallback.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {percentile,scanHair,draftDesign} from '../../src/app/match-image/hair-draft.js'
+import {percentile,scanHair,draftDesign,draftTint} from '../../src/app/match-image/hair-draft.js'
 import {matchImage} from '../../src/app/match-image/index.js'
 import {face,scene,paintHair} from './fixtures/match-image.mjs'
 
@@ -63,6 +63,13 @@ test('design: an open front without photo bangs, a wispy fringe with them; rows 
   assert.equal(spec.front.length,40)
 })
 
+test('draft tint inverts the drafted shell\'s render response (values from a separate numpy CIELAB)',()=>{
+  assert.equal(draftTint('#b7ada8'),'#fff3e9')
+  assert.equal(draftTint('#8a4524'),'#ad5103')
+  assert.equal(draftTint('#211a15'),'#170a00')
+  assert.equal(draftTint('nope'),'nope')
+})
+
 // ---- The hair step's choice ----
 function maskFor(pts){
   const width=200,height=200,data=new Uint8Array(width*height)
@@ -109,20 +116,31 @@ test('the hair step applies the drafted cut and its strand asset, with the photo
   assert.deepEqual([look.hair,look.groom.title,look.groom.strandOnly,look.groom.libraryId],['studio','Photo draft',true,''])
   assert.deepEqual(attachments.groom,{id:'draft-asset',name:'Photo draft'})
   assert.match(t.log.toasts[0][0],/ · Hairstyle · Photo draft · Hair colour #/)
+  // The look gets the tint that renders as the sampled colour; the toast reports the sample.
+  const sampled=t.log.toasts[0][0].match(/Hair colour (#[0-9a-f]{6})/)[1]
+  assert.notEqual(draftTint(sampled),sampled)
+  assert.equal(look.hairColor,draftTint(sampled))
+  assert.deepEqual([look.groom.accent,look.groom.rootColor],[draftTint(sampled),draftTint(sampled)])
 })
 
-test('a failed draft falls back to a library style, never one with a fringe over a bare forehead',async()=>{
-  const alone=harness({draft:Error('One side is missing.'),styles:[fringed]})
+test('a refused draft: first an unfringed style of the photo\'s length, else the closest style even with a fringe',async()=>{
+  // Only a fringed style installed (as here, Shadow Blonde): it is used rather than leaving the hair as it was.
+  const alone=harness({draft:Error('Use a larger, upright frontal crop or measure the rows by hand.'),styles:[fringed]})
   await matchImage(alone.ctx,{name:'p.jpg',type:'image/jpeg'},alone.deps)
   assert.equal(alone.log.designs.length,1)
-  assert.deepEqual(alone.log.groomFor,[])
-  assert.equal(alone.ctx.s.look.hair,'none')
-  assert.match(alone.log.toasts[0][0],/ · Hairstyle skipped · no installed style · /)
-  // Control: an unfringed style is still picked.
+  assert.deepEqual(alone.log.groomFor,['library:fringed'])
+  assert.equal(alone.ctx.s.look.groom.title,'Fringed')
+  // An unfringed style of the same (long) length wins over the fringed one.
   const both=harness({draft:Error('One side is missing.'),styles:[fringed,open]})
   await matchImage(both.ctx,{name:'p.jpg',type:'image/jpeg'},both.deps)
   assert.deepEqual(both.log.groomFor,['library:open'])
-  assert.equal(both.ctx.s.look.groom.title,'Open')
+  // A library cut keeps the sampled colour as is.
+  assert.equal(both.ctx.s.look.hairColor,both.log.toasts[0][0].match(/Hair colour (#[0-9a-f]{6})/)[1])
+  // An unfringed style of the wrong length does not: the closest style overall is used.
+  const short={...open,id:'library:short',name:'Short',length:'short'}
+  const wrong=harness({draft:Error('One side is missing.'),styles:[fringed,short]})
+  await matchImage(wrong.ctx,{name:'p.jpg',type:'image/jpeg'},wrong.deps)
+  assert.deepEqual(wrong.log.groomFor,['library:fringed'])
 })
 
 test('hidden research-only hair: no draft is built; the library path runs instead',async()=>{
