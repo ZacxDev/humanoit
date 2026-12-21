@@ -3,7 +3,6 @@
 import {sliders,adjusted} from '../../../precision/solve/parameters.js'
 import {SLIDERS} from './fitter.js'
 
-export {SLIDERS}
 
 // The nose sliders of a head (parameters.js sliders(), non-split), in SLIDERS order, with their current values:
 // set(head, d) writes initial + d, and lo = -100 - initial for a single-valued control (wingFlare: both sides, which

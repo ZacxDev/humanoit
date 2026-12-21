@@ -72,9 +72,9 @@ export const defaults={
   appearance:async(...args)=>(await import('../appearance/solve.js')).computeAppearance(...args),
   mouth:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthWidth(...args),
   // The closed-loop nose fit (nose/step.js). Never interactive: without its installed models it skips.
-  nose:async(ctx,state,camera,image,face)=>{
+  nose:async(ctx,state,camera,image,face,progress)=>{
     const [{fitNoseToPhoto},{installedModelBytes}]=await Promise.all([import('./nose/step.js'),import('../package-install.js')])
-    return fitNoseToPhoto(ctx,state,camera,image,face,{bytesOf:installedModelBytes})
+    return fitNoseToPhoto(ctx,state,camera,image,face,{bytesOf:installedModelBytes,progress})
   },
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),
@@ -315,7 +315,9 @@ export async function matchImage(ctx,file,deps=defaults){
             // Optional, and only after a front face fit registered the photo. Any failure (no models, Companion
             // unreachable, a render or inference error) leaves the nose unchanged and the match goes on.
             if(!deps.nose||!facePlacement)continue
-            const fit=await deps.nose(ctx,state,facePlacement.camera,photo.image,found.face)
+            // watch.progress drives the busy text; an Escape or edit during the fit ends it, and stopped() below
+            // then cancels the whole match.
+            const fit=await deps.nose(ctx,state,facePlacement.camera,photo.image,found.face,watch.progress)
               .catch(e=>({skipped:'nose fit failed: '+(e?.message||String(e))}))
             if(stopped())return {cancelled:true}
             if(fit?.dx)done(step,fit)

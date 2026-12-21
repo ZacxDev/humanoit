@@ -9,6 +9,8 @@
 export const SLIDERS=['noseWidth','noseLength','tipAngle','wingFlare']
 export const UNIT=50
 export const PROBE=25,MU=0.02,MAX_ITERS=4,MAX_DX=40,TRAVEL=55,HALVINGS=2,MIN_DX=2,LO=-100,HI=100
+// Most evaluations fitNose can request: the start, then per iteration one probe per slider and up to HALVINGS + 1 tries.
+export const MAX_EVALUATIONS=1+MAX_ITERS*(SLIDERS.length+HALVINGS+1)
 
 export function limits(x0,travel=TRAVEL){
   return {lo:x0.map(v=>Math.max(LO,v-travel)),hi:x0.map(v=>Math.min(HI,v+travel))}

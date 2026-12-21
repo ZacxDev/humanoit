@@ -4,7 +4,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {POINTS,VERTEX,NOSE_STAGE,CHIN_STAGE,STEPS,noseMeasures,inSteps} from '../../src/app/match-image/nose/points.js'
-import {cropMatrix,frameMatrix,noseFrame,noseMatrix,boxMatrix,apply,invert,scaleOf} from '../../src/app/match-image/nose/frame.js'
+import {cropMatrix,frameMatrix,noseFrame,noseMatrix,boxMatrix,apply,invert} from '../../src/app/match-image/nose/frame.js'
 import {warpCrop} from '../../src/app/match-image/nose/warp.js'
 import {probeDeltas,solveStep,boundStep,halve,roundHalfEven,fitNose,SLIDERS} from '../../src/app/match-image/nose/fitter.js'
 import {decode,merge,faceBox,readPhoto,readView} from '../../src/app/match-image/nose/reader.js'
@@ -55,7 +55,6 @@ test('crop matrices: literal values and inverse',()=>{
   close(frameMatrix(1.8,1.2,3,0.3,4),[[1.273782,0.394027,-0.76564],[-0.394027,1.273782,1.18071],[0,0,1]],1e-6)
   const M=frameMatrix(10,20,50,0.7)
   close(apply(invert(M),apply(M,[3,4])),[3,4],1e-9)
-  close(scaleOf(M),256/50,1e-12)
   assert.deepEqual(boxMatrix([[0,0],[70,35]]),cropMatrix(35,17.5,100))
 })
 
@@ -321,4 +320,36 @@ test('step: a mirrored retry reads the photo with the face box mirrored back',as
   await fitNoseToPhoto(ctx,state,{},{},{points,retry:true},{net,probe,pixels:()=>photo})
   // (x + 1/2) * 800 px: box centre x 0.2 -> 560 px; mirrored -0.2 -> 240 px. First stage-1 crop of each run.
   close([centres[0],centres[3]],[560,240],1e-9)
+})
+
+test('step: progress before the chin read, then once per candidate render, k of 29 in order',async()=>{
+  const {ctx,state,probe}=editorFor({values:{noseWidth:0,noseLength:10,tipAngle:-5},anatomy:{left:{wingFlare:15},right:{wingFlare:15}}})
+  let noseRenders=0
+  const counting=(...a)=>{const p=probe(...a);return {...p,render:async(m,kind)=>{if(kind==='nose')noseRenders++;return p.render(m,kind)}}}
+  const texts=[]
+  const progress=async(text,force)=>{texts.push([text,force])}
+  const photo={rgba:null,w:800,h:800,truth:geometry([30,-20,25,-10])}
+  await fitNoseToPhoto(ctx,state,{},{},{points:[{x:-.2,y:.25},{x:.2,y:-.25}]},{net:echo,probe:counting,pixels:()=>photo,progress})
+  assert.deepEqual(texts[0],['Fitting the nose shape',true])
+  const ks=texts.slice(1).map(([t,force])=>{
+    assert.equal(force,true)
+    const m=/^Fitting the nose shape · (\d+)\/29$/.exec(t)
+    assert.ok(m,t)
+    return +m[1]
+  })
+  assert.ok(ks.length>4)
+  assert.deepEqual(ks,ks.map((_,i)=>i+1))
+  assert.equal(ks.length,noseRenders)
+})
+
+test('step: an Escape mid-fit (progress throws AbortError) rejects and still disposes the probe',async()=>{
+  const {ctx,state,probe}=editorFor({values:{noseWidth:0,noseLength:10,tipAngle:-5},anatomy:{left:{wingFlare:15},right:{wingFlare:15}}})
+  let disposed=0,renders=0,calls=0
+  const tracked=(...a)=>{const p=probe(...a);return {render:async(...b)=>{renders++;return p.render(...b)},dispose:()=>{disposed++}}}
+  const progress=async()=>{if(++calls===3)throw new DOMException('Cancelled','AbortError')}
+  const photo={rgba:null,w:800,h:800,truth:geometry([30,-20,25,-10])}
+  await assert.rejects(fitNoseToPhoto(ctx,state,{},{},{points:[{x:-.2,y:.25},{x:.2,y:-.25}]},{net:echo,probe:tracked,pixels:()=>photo,progress}),
+    {name:'AbortError'})
+  assert.equal(disposed,1)
+  assert.equal(renders,2) // the chin view and the first candidate; the third progress call stops the second
 })

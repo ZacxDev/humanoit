@@ -24,14 +24,14 @@ ZacxDev/humanoit `feat/nose-synth` (`scripts/synth/fit/`, `scripts/synth/train/`
   `logvar [1,607]`, `vis [1,607,3]`. Export parity is checked against torch on fixed inputs before use.
 - Size: ~89 MB fp32 each, ~267 MB together (fp16 storage is a later option). They are package-catalog models (`models`
   in `services/package-catalog.mjs`: `nose-face`, `nose-crop`, `nose-chin`) with title, use, bytes, SHA-256, revision,
-  publisher, licence and terms, like the MediaPipe entries; users get them through **Settings → Integrations →
-  Packages**. `docs/packages.md` and `LICENSES.md` gain an entry.
+  publisher, licence and terms, like the MediaPipe entries. **They are part of the default one-click download** of the
+  editor files (operator decision, PR #34 round 0), like the MediaPipe models, and can also be installed through
+  **Settings → Integrations → Packages**. Until they are installed the nose step skips silently. `docs/packages.md`
+  and `LICENSES.md` gain an entry.
 - The weights never enter Git, the web build or the installer.
-- **Rights — open, for the operator before publishing:** the networks are ours (random initialisation, trained only on
-  synthetic renders), but the renders show the MetaHuman-derived head mesh, which `LICENSES.md` lists under Epic's
-  publisher terms. Whether weights learned from those renders may be redistributed is not decided here. The catalog
-  entry's `url` therefore points at a release asset that the operator publishes (or not) after that check; until then
-  the package can only be installed locally (the eval does this with a private packages root).
+- **Rights — decided:** the networks are ours (random initialisation, trained only on synthetic renders of the
+  editor's head, which may carry Epic terms of its own; see `LICENSES.md`). The operator released them under MIT, like
+  the repository. The catalog `url`s point at the fork's `nose-models-v1` release, published after the PR's audit.
 
 ## Candidate renders inside the editor
 

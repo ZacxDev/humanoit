@@ -6,7 +6,7 @@
 //  - a render: the candidate's native nose (or chin) view with its exact projected points (probe.js): only that
 //    stage runs, framed from the exact points.
 // All points are returned in the source image's pixels.
-import {POINTS,NOSE_STAGE,CHIN_STAGE,N_POINTS,noseMeasures,inSteps} from './points.js'
+import {NOSE_STAGE,CHIN_STAGE,N_POINTS,noseMeasures,inSteps} from './points.js'
 import {SIZE,FILL,cropMatrix,boxMatrix,noseMatrix,apply,invert} from './frame.js'
 import {warpCrop} from './warp.js'
 
@@ -94,4 +94,3 @@ export function faceBox(points,ratio,h){
   return {cx:(x0+x1)/2,cy:(y0+y1)/2,side:Math.max(x1-x0,y1-y0)/FILL}
 }
 
-export {POINTS}

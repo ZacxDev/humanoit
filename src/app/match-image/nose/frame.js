@@ -51,6 +51,3 @@ export function invert(M){
   if(!det)throw Error('singular crop matrix')
   return [[e/det,-b/det,(b*f-c*e)/det],[-d/det,a/det,(c*d-a*f)/det],[0,0,1]]
 }
-
-// Uniform scale of a similarity matrix (source px -> crop px).
-export const scaleOf=M=>Math.sqrt(Math.abs(M[0][0]*M[1][1]-M[0][1]*M[1][0]))

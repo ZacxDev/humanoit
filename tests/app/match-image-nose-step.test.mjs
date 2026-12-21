@@ -73,3 +73,26 @@ test('nose fit: not run when the face fit registered no camera',async()=>{
   assert.match(log.toasts[0],/Appearance skipped · face not registered/)
   assert.doesNotMatch(log.toasts[0],/Nose|failed/)
 })
+
+test('nose fit: Escape during the fit cancels the whole match and commits nothing',async()=>{
+  // A fresh window: Node's EventTarget does not remove a listener added with a boolean capture flag
+  // (progress.js: addEventListener('keydown',escape,true)), so an earlier match's stale listener would take the
+  // Escape and stop its propagation. Browsers remove it; this is a test-environment workaround only.
+  globalThis.window=new EventTarget()
+  const {ctx,log}=editor()
+  const escape=()=>{const e=new Event('keydown');Object.defineProperty(e,'key',{value:'Escape'});window.dispatchEvent(e)}
+  const seen=[]
+  const {deps:d}=deps(async(c,state,cam,image,face,progress)=>{
+    await progress('Fitting the nose shape · 1/29',true)
+    seen.push(ctx.dom.busy.textContent)
+    escape()
+    await progress('Fitting the nose shape · 2/29',true)
+    return {dx:[7,0,0,0]}
+  })
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.deepEqual(seen,['Fitting the nose shape · 1/29 · Esc to cancel'])
+  assert.equal(log.edits,0)
+  assert.equal(ctx.s.head.values.noseWidth,5)
+  assert.equal(ctx.s.look.skin,'#a')
+  assert.deepEqual(log.toasts,['Photo match cancelled.'])
+})
