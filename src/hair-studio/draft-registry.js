@@ -27,9 +27,13 @@ export async function loadDrafts(){
 }
 export const ready=loadDrafts().catch(()=>drafted)
 
+// `locked`: recorded by a page that holds the library lock (project-library.js),
+// the only records app/draft-sweep.js may delete with their asset. A page from
+// before the lock holds none, so its undo stack is invisible to the lock; its
+// drafts, recorded without the flag, are never swept.
 export async function recordDraft(id){
   if(!/^[0-9a-f]{64}$/.test(id))throw Error('Invalid drafted hair asset id.')
-  if(hasStore())await tx('assets','readwrite',t=>t.put({drafted:true},PREFIX+id))
+  if(hasStore())await tx('assets','readwrite',t=>t.put({drafted:true,locked:true},PREFIX+id))
   drafted.add(id)
 }
 export const isDrafted=id=>typeof id==='string'&&drafted.has(id)
