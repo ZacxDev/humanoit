@@ -4,6 +4,7 @@ import {origin,size} from '../contact.js'
 import {scalpOrigin} from '../scalp-field.js'
 import {fitHeadwear} from '../headwear.js'
 import {N,defaultAccent} from '../curves.js'
+import {strandTint} from '../shell-tint.js'
 import {rootDefaults} from '../root-pigment.js'
 import {transportFrames} from './frames.js'
 import {followCurlAxes,maxFan} from './friction.js'
@@ -226,9 +227,10 @@ export function hybridHair(bake,fibers,scalp,contact,wispStart){
     keyVector(uniforms.sun.value,look).normalize()
     uniforms.power.value=2**(look.exposure||0)*(.45+.55*(look.keyPower??100)/100)
     uniforms.density.value=(s.coverage??100)*.01
-    uniforms.tint.value.set(clay?'#aaa8ae':look.hairColor)
-    uniforms.accent.value.set(clay?'#aaa8ae':s.accent??defaultAccent)
-    uniforms.rootDye.value.set(clay?'#aaa8ae':s.rootColor??rootDefaults.rootColor)
+    // A designed shell is drawn with its colour correction (shell-tint.js).
+    uniforms.tint.value.set(clay?'#aaa8ae':strandTint(s,look.hairColor))
+    uniforms.accent.value.set(clay?'#aaa8ae':strandTint(s,s.accent??defaultAccent))
+    uniforms.rootDye.value.set(clay?'#aaa8ae':strandTint(s,s.rootColor??rootDefaults.rootColor))
     uniforms.rootSpan.value.set(s.strandDetail===true?(s.rootLength??0)*.001:-1,(s.rootFeather??rootDefaults.rootFeather)*.001)
     // Surface lighting uses the lock frame. Radius controls the projected
     // coverage of the thin details, independently of the card fill.

@@ -21,7 +21,7 @@ export function faceTargets(face){
 import {freckleScore,freckleLook} from './freckles.js'
 import {hairColor,measureHair,pickHairStyle,groomAttributes,FRINGE,browCover,BROW_HIDDEN} from './hair.js'
 import {measureViewHair,viewHairColor} from './views.js'
-import {scanHair,draftDesign,draftHair,draftTint,draftReason} from './hair-draft.js'
+import {scanHair,draftDesign,draftHair,draftReason} from './hair-draft.js'
 
 const TOAST_MS=8000
 
@@ -158,9 +158,10 @@ function applyStep(s,{step,applied}){
   }
   if(step.region==='hair'){
     const {style}=applied
-    // A drafted cut renders darker and duller than its tint (hair-draft.js
-    // draftTint): give it the tint that renders as the sampled colour.
-    const color=applied.color&&applied.path==='draft'?draftTint(applied.color):applied.color
+    // The look keeps the sampled colour. A drafted cut's shell correction is the
+    // strand renderer's (hair-studio/shell-tint.js).
+    const color=applied.color
+    const shellBefore=s.look.groom?.shellTint===true
     if(color)s.look.hairColor=color
     // As the Hair panel applies a library cut (hair-studio/library.js applyStyle),
     // with the sampled colour instead of the style's own.
@@ -169,6 +170,15 @@ function applyStep(s,{step,applied}){
         showHair:true,head:'none',shade:'studio'})
       if(style.item)s.attachments.groom=structuredClone(style.item)
       else delete s.attachments.groom
+      // Colour refused: the look keeps its previous colour. Only a designed
+      // shell's look colour is known to be a true sample; any other (a library
+      // or user colour, or a draft from before the correction moved to the
+      // renderer, which stored the corrected tint) is drawn as stored, so the
+      // new shell is not corrected on top of it.
+      if(!color&&!shellBefore&&s.look.groom.shellTint===true){
+        const {shellTint,...groom}=s.look.groom
+        s.look.groom=groom
+      }
     }
     // A style's accent, roots and sheen would override the sample (see hair-pigment.js).
     if(color&&s.look.groom)s.look.groom=pigmentGroom(s.look.groom,color)

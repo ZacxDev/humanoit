@@ -9,6 +9,7 @@ import {scalpOrigin,scalpProjectionGLSL} from './scalp-field.js'
 import {fitHeadwear,headwearGLSL} from './headwear.js'
 import {keyVector} from '../studio/rig-light.js'
 import {N,stride,children,accentMask,defaultAccent} from './curves.js'
+import {strandTint} from './shell-tint.js'
 
 function skipWide(out,k,j){
   return j>9&&j%3&&j!==N-1&&out[k+1]>1.525&&
@@ -668,7 +669,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
       if(visible)resume()
     }
     const clay=look.shade==='clay'||look.shade==='rig'
-    uniforms.rootDye.value.set(clay?'#aaa8ae':opt.rootColor??detailDefaults.rootColor)
+    uniforms.rootDye.value.set(clay?'#aaa8ae':strandTint(opt,opt.rootColor??detailDefaults.rootColor))
     if(order)updateGuideFinish(uniforms,opt,fine)
     uniforms.rootFeather.value=(opt.rootFeather??detailDefaults.rootFeather)*.001
     uniforms.shadowDepth.value=(opt.strandDepth??detailDefaults.strandDepth)*.01
@@ -678,11 +679,14 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     updateAccent(opt)
     keyVector(uniforms.sun.value,look)
     uniforms.power.value=2**(look.exposure||0)*(.45+.55*(look.keyPower??100)/100)
-    uniforms.tint.value.set(look.shade==='clay'||look.shade==='rig'?'#aaa8ae':look.hairColor)
-    uniforms.accent.value.set(look.shade==='clay'||look.shade==='rig'?'#aaa8ae':opt.accent??defaultAccent)
+    // A designed shell is drawn with its colour correction (shell-tint.js).
+    uniforms.tint.value.set(look.shade==='clay'||look.shade==='rig'?'#aaa8ae':strandTint(opt,look.hairColor))
+    uniforms.accent.value.set(look.shade==='clay'||look.shade==='rig'?'#aaa8ae':strandTint(opt,opt.accent??defaultAccent))
     uniforms.finish.value.set(.0000021*opt.width,opt.gloss*.01,opt.roots*.01,opt.tips*.025)
   }
   return {fibers,mesh,guides,motion,resetMotion,paint,update,useContact,useSurface,prepareOrder,suspend,resume,withPortraitOrder,
+    // The groom this view last drew (its colours, and a designed shell's flag).
+    get groom(){return finish},
     get orderStats(){return lookahead?.stats},
     get canReduce(){return canReduce(order)},
     get reduced(){return reduced},

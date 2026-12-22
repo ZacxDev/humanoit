@@ -1,13 +1,14 @@
 import {Color,Vector3} from 'three'
 import {strToU8} from 'fflate'
 import {N,accentMask,defaultAccent} from '../curves.js'
-import {guideRootLengths,lockRootLengths,packDye,rootMaterial} from '../root-pigment.js'
+import {guideRootLengths,lockRootLengths,packDye,rootMaterial,rootDefaults} from '../root-pigment.js'
 import {packLockWidth} from '../guide-width.js'
 import {cardGeometry} from './render-geometry.js'
 import {bakePortraitPose,validatePortraitPose,portraitPoseGLSL,portraitPoseHLSL} from './portrait-pose.js'
 import {viewDirections,viewWeights,validBindings,validExposure,fiberSeed} from './view-bins.js'
 import {supportBytes} from './support.js'
 import {portraitPrograms} from './portrait-programs.js'
+import {strandTint} from '../shell-tint.js'
 
 const magic=0x31504855 // UHP1, little-endian
 const {max,min,abs,round}=Math
@@ -177,10 +178,14 @@ export function bakePortraitData(bake,fibers,look,options){
   const meta={version:1,pose,scale,fibers:count,cards:cards.cards.length,vertices:cards.lockIds.length,
     triangles:cards.indices.length/3,size:mips[0].size,levels:mips.length,
     support:!!support,scalp:!!scalp,drawCapacity:drawCapacity(arrays.cells,arrays.masks,flags,!!support),
-    tint:new Color(look.hairColor).toArray(),
-    accent:new Color(s.accent??defaultAccent).toArray(),coverage:(s.coverage??100)/100,
+    // The player draws with the editor's shaders: a designed shell carries its
+    // colour correction, as render.js and locks/render.js draw it (shell-tint.js).
+    tint:new Color(strandTint(s,look.hairColor)).toArray(),
+    accent:new Color(strandTint(s,s.accent??defaultAccent)).toArray(),coverage:(s.coverage??100)/100,
     finish:[.0000021*s.width,.01*s.gloss,.01*s.roots,.01*s.tips]}
-  Object.assign(meta,rootMaterial(s))
+  const root=rootMaterial(s)
+  if(root)root.rootDye=new Color(strandTint(s,s.rootColor??rootDefaults.rootColor)).toArray()
+  Object.assign(meta,root)
   if(roots)meta.packedDye=true
   if(s.guideWidths?.some(v=>v!==100))meta.packedWidths=true
   if(roots||meta.rootSpan?.[0])arrays.arcLengths=rig.frames.arcLengths
