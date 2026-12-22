@@ -121,6 +121,30 @@ test('fit: recovers a linear truth in two iterations (fitter.py test, same numbe
   assert.deepEqual(calls,[1,4,1,4,1])
 })
 
+// The shipped fit is three sliders (SLIDERS) against four readings: the evaluation count must follow x's size, not
+// the readings'. A3 = A without its wingFlare column.
+const A3=A.map(row=>row.slice(0,3))
+const lin3=x=>A3.map(row=>row.reduce((s,v,j)=>s+v*x[j],0)/50)
+
+test('fit, three sliders: protections that reject every step cost the start and one probe per slider',async()=>{
+  const calls=[]
+  const {x,log}=await fitNose(async xs=>{calls.push(xs.length);return xs.map(lin3)},async()=>false,lin3([10,-20,30]),[50,20,-10])
+  assert.deepEqual(x,[50,20,-10])
+  assert.equal(log.stop,'no_accepted_step')
+  // 1 (start) + 3 (probes); every try is invalid, so none is rendered.
+  assert.equal(log.evaluations,4)
+  assert.deepEqual(calls,[1,3])
+})
+
+test('fit, three sliders: each iteration counts three probes and its rendered tries',async()=>{
+  const calls=[]
+  const {x,log}=await fitNose(async xs=>{calls.push(xs.length);return xs.map(lin3)},async()=>true,lin3([10,-20,30]),[50,20,-10])
+  assert.deepEqual(x,[10,-20,30])
+  // Two iterations of 3 probes + 1 accepted try each, after the start: 1 + (3 + 1) + (3 + 1).
+  assert.deepEqual(calls,[1,3,1,3,1])
+  assert.equal(log.evaluations,9)
+})
+
 test('fit: protections that reject every step leave the start',async()=>{
   const {x,log}=await fitNose(linear([]),async()=>false,lin([10,-20,30,0]),[50,20,-10,40])
   assert.deepEqual(x,[50,20,-10,40])
@@ -322,8 +346,9 @@ test('step: the protections hold through the fit (pinned point, folded triangle,
   // tipAngle above 0 reverses the fit's triangle: the fit stops at or below 0 (unguarded it reaches ~25).
   const fold=await run(start(),{fold:true})
   assert.ok(fold.x[2]<=0,`tipAngle ${fold.x[2]}`)
-  // wingFlare under 5 would reverse the posed triangle, but the fit no longer moves wingFlare: guarded or not, the
-  // result is the same, and wingFlare stays at the start's 15.
+  // INVARIANT GUARD, not regression coverage: wingFlare under 5 would reverse the posed triangle (motionGuard), but
+  // the fit no longer moves wingFlare (SLIDERS has no wingFlare), so the guard cannot trip here. It pins that, guarded
+  // or not, the result is the same and only the three fitted sliders come back.
   const motion=await run(start(),{motion:true}),free=await run(start())
   assert.deepEqual(motion.x,free.x)
   assert.equal(motion.x.length,3)

@@ -33,7 +33,7 @@ test('nose fit runs after the appearance step, on the matched look, with the fac
   const seen=[]
   const {deps:d,order}=deps(async(c,state,cam,image,f)=>{
     seen.push({skin:state.look.skin,start:[state.head.values.noseWidth,state.head.values.noseLength],cam,image,points:f.points.length})
-    return {dx:[7,0,-12,0],start:[5,-10,0,0],x:[12,-10,-12,0]}
+    return {dx:[7,0,-12],start:[5,-10,0],x:[12,-10,-12]}
   })
   await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
   assert.deepEqual(order,['face','appearance','nose'])
@@ -63,7 +63,7 @@ test('nose fit: not run when the face fit registered no camera',async()=>{
   const {ctx,log}=editor()
   // A call counter, not assert.fail: the step's own catch would swallow a throw.
   let calls=0
-  const {deps:d}=deps(async()=>{calls++;return {dx:[7,0,0,0]}})
+  const {deps:d}=deps(async()=>{calls++;return {dx:[7,0,0]}})
   const compute=d.compute
   d.compute=async(...a)=>{const r=await compute(...a);return {...r,outcome:{...r.outcome,placements:[]}}}
   await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
@@ -87,7 +87,7 @@ test('nose fit: Escape during the fit cancels the whole match and commits nothin
     seen.push(ctx.dom.busy.textContent)
     escape()
     await progress('Fitting the nose shape · 2/25',true)
-    return {dx:[7,0,0,0]}
+    return {dx:[7,0,0]}
   })
   await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
   assert.deepEqual(seen,['Fitting the nose shape · 1/25 · Esc to cancel'])

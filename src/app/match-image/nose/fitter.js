@@ -1,4 +1,5 @@
-// The closed-loop nose fit (port of feat/nose-synth scripts/synth/fit/fitter.py, constants unchanged).
+// The closed-loop nose fit (port of feat/nose-synth scripts/synth/fit/fitter.py, constants unchanged), on three sliders
+// (noseWidth, noseLength, tipAngle; the research fitter also fitted wingFlare).
 //
 // x = (noseWidth, noseLength, tipAngle) in slider units: wingFlare is not fitted (it stays at the look's value and its
 // slider stays manual), though the residual still reads all four measures, alar flare included. Per iteration (at most MAX_ITERS): the residual
