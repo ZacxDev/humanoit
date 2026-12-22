@@ -25,7 +25,7 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
   - **#33** (3602a6b): dead 'epic' hair-source branch removed (#31 round-0 D1).
   - **#34** (493b1a2): **closed-loop nose fit in the photo drop.**
     - **How it runs:** in-browser onnxruntime-web 1.31.1. Three models, 3 × 89 MB, MIT, synthetic-only training. They are published as release `nose-models-v1` on the fork and are part of the default one-click download, by operator choice.
-    - **Fit:** noseWidth, noseLength, tipAngle and wingFlare, with a travel cap of 55 and protections. Progress plus Esc. Silent skip without models, without a face, or on a non-front/non-MetaHuman character.
+    - **Fit:** noseWidth, noseLength and tipAngle, with a travel cap of 55 and protections. wingFlare was dropped from the fit (`feat/nose-no-wingflare`): it stays at the look's value and its slider is manual. Progress plus Esc. Silent skip without models, without a face, or on a non-front/non-MetaHuman character.
     - **Companion:** downloads follow a narrow redirect rule (fork release path → `release-assets.githubusercontent.com`), gated on a Companion `noseModels` capability, and verified live.
     - **Results:** synthetic error about 3–5× lower than before; real-photo nose gap 1.84 → 1.11 (20/23 closer). Accepted nose-confounded readings: upperLip +3.26 pp and chinHeight +1.03 pp. Rig lips and chin move 0.00%; MediaPipe moves.
     - **Cost:** about +205 s per drop on a GPU-less headless host (estimated 15–45 s with a GPU, not measured). About 0.6–1 GB of WASM memory stays resident.
