@@ -16,6 +16,8 @@ export const groups={
     use:'Legacy body rig and studio shading. Repack the v1.2.2 rig locally.'},
   anatomy:{title:'Facial anatomy',publisher:'BodyParts3D',license:'CC BY 4.0',terms:'./licenses/BodyParts3D.txt',
     use:'Skull geometry for tissue simulation. Run the atlas converter locally.'},
+  mouthParser:{title:'Mouth parts',publisher:'EasyPortrait authors',license:'EasyPortrait licence',terms:'./licenses/EasyPortrait.txt',
+    use:'Lips and teeth in a dropped photo, for the photo match\'s mouth state. Run the converter locally.'},
   textiles:{title:'After Hours textile detail',publisher:'Humanoit · private authoring',revision:'after-hours-textiles-v1',
     license:'Local use only · distribution pending review',terms:'https://ai.google.dev/gemini-api/terms',
     source:'Local material swatches generated with Google Nano Banana from user-supplied references',
@@ -83,7 +85,11 @@ const noseRoutes=new Set(Object.keys(nose).map(id=>modelRoute(id)))
 export const conversions={
   anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
     url:anatomyArchive.url,
-    use:'Download selected skull surfaces and simplify them locally for tissue simulation.'}
+    use:'Download selected skull surfaces and simplify them locally for tissue simulation.'},
+  mouthParser:{...groups.mouthParser,bytes:12927841,key:'Addons/match/mouth-parser.bin',path:'mouth-parser.bin',
+    url:'https://rndml-team-cv.obs.ru-moscow-1.hc.sbercloud.ru/datasets/easyportrait/experiments/models/fast_scnn-fp.pth',
+    sha256:'3aaf831544249b208fc7de31b8d6fd317c220cd5496e64902bfcb3b57ac4c98e',
+    use:'Download the EasyPortrait face parser and convert it locally (BatchNorm folded, same outputs).'}
 }
 for(const [id,item] of Object.entries(conversions))Object.freeze(Object.assign(item,{
   revision:id+'-v1-'+files[item.key].sha256

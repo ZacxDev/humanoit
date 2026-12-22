@@ -88,8 +88,10 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
         steps.push({region:'appearance',mode})
         allowed.add('look')
         if(mode==='all')allowed.add('head')
-        // Mouth width on a render with the matched look (mouth.js).
-        if(!locked)steps.push({region:'mouth'})
+        // Mouth state (closed, upper teeth, bite, open) on a render with the
+        // matched look (mouth-state.js), then mouth width (mouth.js). Both
+        // write under 'head', allowed above for the unlocked face fit.
+        if(!locked)steps.push({region:'mouthState'},{region:'mouth'})
         // Nose shape on renders with the matched look (nose/step.js); optional, skips without its models.
         if(!locked)steps.push({region:'nose'})
       }

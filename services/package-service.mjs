@@ -1,4 +1,4 @@
-import {mkdir,mkdtemp,writeFile,rename,rm} from 'node:fs/promises'
+import {mkdir,mkdtemp,readFile,writeFile,rename,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {availableMountedFiles,modelRoot,readMountedModel,readMountedFile,validate} from './package-store.mjs'
 import files from './pack-files.json' with {type:'json'}
@@ -20,11 +20,18 @@ const ids=new Map(Object.keys(managed).map(id=>[modelRoute(id),id]))
 async function install(id,root,download,progress,signal){
   const item=managed[id],target=join(root,item.path)
   if(!item.key)return download(target,item,progress,signal)
-  if(id!=='anatomy')throw Error('Unknown converter.')
+  if(id!=='anatomy'&&id!=='mouthParser')throw Error('Unknown converter.')
   const {convertAtlas}=await import('./package-convert.mjs')
   const temp=await mkdtemp(join(root,'.prepare-'))
   try{
-    const bytes=await convertAtlas({progress,signal})
+    let bytes
+    if(id==='anatomy')bytes=await convertAtlas({progress,signal})
+    else{ // mouthParser
+      const checkpoint=join(temp,'source.pth')
+      await download(checkpoint,item,progress,signal)
+      const {convertMouthParser}=await import('./mouth-parser-convert.mjs')
+      bytes=convertMouthParser(await readFile(checkpoint))
+    }
     validate(bytes,files[item.key])
     const path=join(temp,item.path)
     await writeFile(path,bytes,{flag:'wx',mode:0o600,signal})

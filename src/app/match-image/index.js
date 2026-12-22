@@ -9,6 +9,7 @@ import {applyExpression,mouthWeight,blendshapesOf} from './expression.js'
 import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
 import {applyNose} from './nose/apply.js'
+import {mouthAppearance} from './mouth-state.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
@@ -76,6 +77,10 @@ export const defaults={
     const [{fitNoseToPhoto},{installedModelBytes,modelsInstalled}]=await Promise.all([import('./nose/step.js'),import('../package-install.js')])
     return fitNoseToPhoto(ctx,state,camera,image,face,{installed:modelsInstalled,bytesOf:installedModelBytes,progress})
   },
+  mouthState:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthState(...args),
+  // Optional: without the face-parser package the mouth state is not read.
+  mouthParser:async()=>(await import('../auto-align/detect.js')).loadMouthParser().catch(()=>null),
+  mouthRecheck:async(...args)=>(await import('../auto-align/fit-iris.js')).recheckMouthState(...args),
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),
   groomFor,
@@ -151,6 +156,10 @@ function applyStep(s,{step,applied}){
     return s
   }
   if(step.region==='nose')return applyNose(s,applied)
+  if(step.region==='mouthState'){
+    s.head={...s.head,expression:{...applied.expression},rawExpression:{...applied.raw}}
+    return s
+  }
   if(step.region==='appearance'){
     applyAppearance(s,applied)
     if(applied.freckles?.values)s.look={...s.look,...applied.freckles.values}
@@ -188,7 +197,7 @@ function applyStep(s,{step,applied}){
 }
 
 const viewNames={Front:'Front photo',Back:'Back photo',Side:'Side photo'}
-const regionNames={body:'Body',head:'Head',face:'Face',expression:'Expression',appearance:'Appearance',mouth:'Mouth width',nose:'Nose shape',hair:'Hair colour'}
+const regionNames={body:'Body',head:'Head',face:'Face',expression:'Expression',appearance:'Appearance',mouthState:'Mouth',mouth:'Mouth width',nose:'Nose shape',hair:'Hair colour'}
 
 function summary(run){
   const {classified,plan,steps,changed}=run
@@ -203,7 +212,8 @@ function summary(run){
       if(applied.browsHidden)parts.push('Brows skipped · '+Math.round(100*applied.browsHidden)+'% hidden by hair')
       const f=applied.freckles
       if(f)parts.push(f.values?'Freckles · '+f.count+(f.count===1?' spot':' spots'):'Freckles skipped · '+f.reason)
-    }else if(step.region==='mouth')parts.push('Mouth width '+(applied.value>applied.start?'+':'')+(applied.value-applied.start))
+    }else if(step.region==='mouthState')parts.push(applied.reverted?'Mouth state kept as detected (width changed)':'Mouth · '+applied.name.replace(/[+-]$/,''))
+    else if(step.region==='mouth')parts.push('Mouth width '+(applied.value>applied.start?'+':'')+(applied.value-applied.start))
     else if(step.region==='nose')parts.push('Nose shape · '+applied.dx.filter(Boolean).length+' sliders')
     else if(step.region==='hair'){
       const {color,style,measure,why,colorWhy}=applied
@@ -253,7 +263,7 @@ export async function matchImage(ctx,file,deps=defaults){
       // hair design tools make (automation/design.js). Others keep only the colour.
       const hairCapable=original.engine==='epic'
       const base=ctx.snapshot()
-      let state=base,facePlacement
+      let state=base,facePlacement,mouthPick=null
       const steps=[]
       const done=(step,applied,results=[])=>{
         state=applyStep(structuredClone(state),{step,applied})
@@ -334,6 +344,23 @@ export async function matchImage(ctx,file,deps=defaults){
             else steps.push({step,skipped:fit?.skipped??'no result',silent:true,report:fit})
             continue
           }
+          if(step.region==='mouthState'){
+            // The mouth as the photo's pixels show it (mouth-state.js): the
+            // blendshapes read a lip bite as an open mouth. After the
+            // appearance step, so lips and teeth render in the matched look.
+            if(!deps.mouthState||!deps.mouthParser||!facePlacement||!found.face.photo?.data)continue
+            const parse=await deps.mouthParser()
+            const target=parse?mouthAppearance(found.face.photo,found.face.points,parse):null
+            if(!target)continue
+            const pick=await deps.mouthState(ctx,state,target,facePlacement.camera,watch.progress,parse)
+            if(stopped())return {cancelled:true}
+            if(pick?.name){
+              const baseline={expression:{...state.head.expression??{}},raw:{...state.head.rawExpression??{}}}
+              done(step,{name:pick.name,expression:pick.expression,raw:pick.raw,baseline,before:pick.before,after:pick.after,tried:pick.tried,target})
+              mouthPick={target,parse,step,applied:steps.at(-1).applied}
+            }else if(pick)steps.push({step,skipped:'as detected',info:{...pick,target}})
+            continue
+          }
           if(step.region==='mouth'){
             // Optional dependency, and only after a front face fit registered
             // the photo; a mouth the shape fit already sized has no target.
@@ -341,7 +368,18 @@ export async function matchImage(ctx,file,deps=defaults){
             if(!deps.mouth||!facePlacement||!target)continue
             const fit=await deps.mouth(ctx,state,target,facePlacement.camera,watch.progress)
             if(stopped())return {cancelled:true}
-            if(fit)done(step,fit.result)
+            if(fit){
+              done(step,fit.result)
+              // A chosen mouth state must still beat the detected one at the
+              // new width; otherwise the detected expression goes back.
+              if(mouthPick&&deps.mouthRecheck){
+                const {applied}=mouthPick
+                const check=await deps.mouthRecheck(ctx,state,mouthPick.target,facePlacement.camera,applied,applied.baseline,watch.progress,mouthPick.parse)
+                if(stopped())return {cancelled:true}
+                applied.recheck=check
+                if(!check.keep)done(mouthPick.step,{...applied.baseline,name:'baseline',reverted:true,recheck:check})
+              }
+            }
             continue
           }
           if(step.region==='appearance'){

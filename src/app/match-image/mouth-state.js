@@ -1,0 +1,238 @@
+// Mouth appearance read from the photo, not from blendshapes. MediaPipe reads
+// a lower-lip bite (upper teeth resting on the lower lip) as mouthStretch plus
+// mouthUpperUp with mouthRollLower 0; the rig renders those channels as both
+// rows of teeth edge to edge, never as a bite. It also reads some closed-lip
+// smiles with the inner lips apart, which renders a sliver of teeth. Neither
+// shows in the blendshapes; both show in the image.
+//
+// The face is parsed into lips and teeth by a learned segmenter
+// (mouth-parser.js), run on a square crop around the landmarks. The parse is
+// then sampled on a grid in the mouth's own frame: u along the corner line
+// (MediaPipe 61 -> 291, in corner spans about the midpoint), t down from the
+// top of the upper lip (point 0, t=0) to the bottom of the lower lip (point
+// 17, t=1). Each row gives the share of teeth, lips and inner mouth that is
+// neither (the dark cavity: inside the inner-lip contour, not lips, not
+// teeth). The profiles place the teeth and show how much lower lip is left
+// below them, so an upper row resting on a tucked lower lip (a bite), an
+// upper row over a full lower lip, two rows and a closed mouth all differ.
+// Teeth are a class here, not a colour: dim or yellow teeth still count.
+export const GRID={cols:9,rows:12,u:.3,t0:-.1,t1:1.1,sub:3},CROP=1.35
+const INNER=[78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95]
+const OUTER=[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146]
+const inside=(poly,x,y)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+export const LIPS=6,TEETH=7
+
+// pixels: {data, width, height, reverse?} RGBA top-down, as a face detection's
+// `photo` (detect.js); points in that detection's frame.
+const toPixel=pixels=>{
+  const {width,height}=pixels,ratio=width/height,sign=pixels.reverse?-1:1
+  return p=>[(.5+sign*p.x/ratio)*width-.5,(.5-p.y)*height-.5]
+}
+
+// A size x size RGBA crop, square around the landmarks' bounding box widened
+// by CROP (bilinear), and the map from pixel coordinates into it.
+export function faceCrop(pixels,points,size){
+  const at=toPixel(pixels),xy=points.filter(Boolean).map(at)
+  const xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1])
+  const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2
+  const side=CROP*Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))
+  const x0=cx-side/2,y0=cy-side/2,k=side/size
+  const {data,width,height}=pixels,rgba=new Uint8ClampedArray(size*size*4)
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const fx=Math.max(0,Math.min(width-1,x0+(i+.5)*k-.5)),fy=Math.max(0,Math.min(height-1,y0+(j+.5)*k-.5))
+    const ix=Math.min(width-2,Math.floor(fx)),iy=Math.min(height-2,Math.floor(fy)),ax=fx-ix,ay=fy-iy
+    for(let c=0;c<3;c++){
+      const v=(1-ay)*((1-ax)*data[4*(iy*width+ix)+c]+ax*data[4*(iy*width+ix+1)+c])+ay*((1-ax)*data[4*((iy+1)*width+ix)+c]+ax*data[4*((iy+1)*width+ix+1)+c])
+      rgba[4*(j*size+i)+c]=v
+    }
+    rgba[4*(j*size+i)+3]=255
+  }
+  return {rgba,size,toCrop:([x,y])=>[(x-x0)/k-.5,(y-y0)/k-.5]}
+}
+
+// Inside the inner-lip contour the parser often marks only part of the teeth
+// (or none, on a blurred photo) and can miss dark lips altogether. There each
+// sample is ranked by brightness against two anchors read from the same crop:
+// the parser's own teeth there (median luma), and the lip band between the
+// outer and inner contours (median luma). Brighter than halfway to the teeth
+// anchor is teeth; with no teeth anchor, LIGHT above the lips is teeth; DARK
+// below the lips is cavity; anything else is lips (a closed seam). Outside
+// the inner contour the parser's lips and teeth are used, and the rest of the
+// outer contour counts as lips.
+export const LIGHT=20,DARK=20,ANCHOR=20
+const luma=(rgba,i)=>.299*rgba[4*i]+.587*rgba[4*i+1]+.114*rgba[4*i+2]
+const median=a=>{const s=Float64Array.from(a).sort();return s.length?s[s.length>>1]:NaN}
+
+// parse(rgba, size) -> Uint8Array(size*size) of classes (mouth-parser.js).
+export function mouthAppearance(pixels,points,parse,size=384,{light=LIGHT,dark=DARK}={}){
+  if(!pixels?.data||!parse||![0,17,61,291,...OUTER,...INNER].every(i=>points?.[i]))return null
+  const at=toPixel(pixels),P=i=>at(points[i])
+  const [ax,ay]=P(61),[bx,by]=P(291)
+  const span=Math.hypot(bx-ax,by-ay)
+  if(!(span>4))return null
+  const ex=[(bx-ax)/span,(by-ay)/span],ey=[-ex[1],ex[0]]
+  const mx=(ax+bx)/2,my=(ay+by)/2
+  const down=([x,y])=>(x-mx)*ey[0]+(y-my)*ey[1]
+  const top=down(P(0)),bottom=down(P(17))
+  if(!(bottom-top>1))return null
+  const crop=faceCrop(pixels,points,size),classes=parse(crop.rgba,size)
+  const inner=INNER.map(P).map(crop.toCrop),outer=OUTER.map(P).map(crop.toCrop)
+  // Anchors over the crop pixels within the outer contour's bounding box.
+  const xs=outer.map(p=>p[0]),ys=outer.map(p=>p[1])
+  const teethL=[],lipL=[]
+  for(let j=Math.max(0,Math.floor(Math.min(...ys)));j<=Math.min(size-1,Math.ceil(Math.max(...ys)));j++)
+    for(let i=Math.max(0,Math.floor(Math.min(...xs)));i<=Math.min(size-1,Math.ceil(Math.max(...xs)));i++){
+      const k=j*size+i
+      if(inside(inner,i,j)){if(classes[k]===TEETH)teethL.push(luma(crop.rgba,k))}
+      else if(inside(outer,i,j)&&classes[k]!==TEETH)lipL.push(luma(crop.rgba,k))
+    }
+  const lipsAt=median(lipL),teethAt=teethL.length>=ANCHOR?median(teethL):null
+  const classify=(i,j)=>{
+    const k=j*size+i,cls=classes[k]
+    if(inside(inner,i,j)){
+      if(cls===TEETH)return TEETH
+      const L=luma(crop.rgba,k)
+      if(teethAt!=null?L>=(teethAt+lipsAt)/2:L>=lipsAt+light)return TEETH
+      return L<=lipsAt-dark?0:LIPS
+    }
+    if(cls===TEETH||cls===LIPS)return cls
+    return inside(outer,i,j)?LIPS:1
+  }
+  const {cols,rows,u,t0,t1,sub}=GRID
+  const teeth=[],lips=[],cavity=[]
+  for(let r=0;r<rows;r++){
+    let nt=0,nl=0,nc=0,n=0
+    for(let a=0;a<sub;a++){
+      const t=t0+(t1-t0)*(r+(a+.5)/sub)/rows,d=top+t*(bottom-top)
+      for(let c=0;c<cols*sub;c++){
+        const s=-u+2*u*(c+.5)/(cols*sub)
+        const [i,j]=crop.toCrop([mx+s*span*ex[0]+d*ey[0],my+s*span*ex[1]+d*ey[1]]).map(Math.round)
+        if(i<0||j<0||i>=size||j>=size)continue
+        n++
+        const k=classify(i,j)
+        if(k===TEETH)nt++
+        else if(k===LIPS)nl++
+        else if(k===0)nc++
+      }
+    }
+    teeth.push(n?+(nt/n).toFixed(3):0);lips.push(n?+(nl/n).toFixed(3):0);cavity.push(n?+(nc/n).toFixed(3):0)
+  }
+  return {teeth,lips,cavity,anchors:{lips:+lipsAt.toFixed(1),teeth:teethAt==null?null:+teethAt.toFixed(1)},...summary(teeth,lips,cavity)}
+}
+
+// Scalar readouts: teeth above and below the middle of the lip height, lower
+// lip left showing below the teeth, cavity, all as shares of rows.
+export function summary(teeth,lips,cavity){
+  const n=teeth.length,h=n>>1,mean=a=>+(a.reduce((s,v)=>s+v,0)/a.length).toFixed(3)
+  return {upperTeeth:mean(teeth.slice(0,h)),lowerTeeth:mean(teeth.slice(h)),lowerLip:mean(lips.slice(h)),cavityArea:mean(cavity)}
+}
+
+// Distance between two appearances: mean absolute row difference of the
+// teeth profile, plus LIP_WEIGHT times that of the lips and CAVITY_WEIGHT
+// times that of the cavity.
+export const LIP_WEIGHT=1,CAVITY_WEIGHT=.5
+export function mouthDistance(a,b,{lip=LIP_WEIGHT,cavity=CAVITY_WEIGHT}={}){
+  if(!a||!b)return null
+  let s=0
+  for(let i=0;i<a.teeth.length;i++)s+=Math.abs(a.teeth[i]-b.teeth[i])+lip*Math.abs(a.lips[i]-b.lips[i])+cavity*Math.abs(a.cavity[i]-b.cavity[i])
+  return +(s/a.teeth.length).toFixed(4)
+}
+
+// Detector geometry the search must not trade away: smile curvature (corner
+// height over the inner-lip midpoint, in corner spans), eye opening and the
+// corner span (both over the outer eye span).
+export function mouthGeometry(points){
+  if(![13,14,61,291,33,263,159,145,386,374,133,362].every(i=>points?.[i]))return null
+  const p=i=>points[i],d=(a,b)=>Math.hypot(p(a).x-p(b).x,p(a).y-p(b).y)
+  const span=d(61,291),eyes=d(33,263)
+  if(!(span>0&&eyes>0))return null
+  const curve=((p(61).y+p(291).y)/2-(p(13).y+p(14).y)/2)/span
+  const eye=(d(159,145)/d(33,133)+d(386,374)/d(263,362))/2
+  return {curve:+curve.toFixed(4),eye:+eye.toFixed(4),span:+(span/eyes).toFixed(4)}
+}
+
+// Mouth states the search renders, from the expression the blendshapes gave.
+// The channels that part the lips (OPENING) are what the states change; the
+// smile and everything else is kept. The amounts are rig reachability-grid
+// values (front renders of 7 identities): upperLip .4 shows one row of upper
+// teeth with the lower lip below it; the bite is the lower lip rolled in
+// under the upper teeth with the jaw drawn back (rig channels
+// mouthLowerLipRollIn and jawBack, which no Face-panel control drives);
+// jawOpen .3 with lowerLip .3 shows both rows and the cavity.
+export const OPENING=['jawOpen','upperLip','lowerLip','stretch']
+export const UPPER_LIP=.4,BITE_UPPER_LIP=.5,OPEN_JAW=.3,OPEN_LOWER_LIP=.3
+export const BITE_RAW={jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1}
+const round=v=>+Math.max(0,Math.min(1,v)).toFixed(2)
+export function mouthCandidates(expression={}){
+  const rest=Object.fromEntries(Object.entries(expression).filter(([k])=>!OPENING.includes(k)))
+  const out=[{name:'baseline',expression:{...expression},raw:{}}]
+  if(OPENING.some(k=>expression[k]))out.push({name:'closed',expression:rest,raw:{}})
+  out.push({name:'upper',expression:{...rest,upperLip:UPPER_LIP},raw:{}},
+    {name:'bite',expression:{...rest,upperLip:BITE_UPPER_LIP},raw:{...BITE_RAW}},
+    {name:'open',expression:{...expression,jawOpen:round(Math.max(expression.jawOpen??0,OPEN_JAW)),
+      lowerLip:round(Math.max(expression.lowerLip??0,OPEN_LOWER_LIP))},raw:{}})
+  return out
+}
+
+// Refinements of a winning state: its own amount a step either way.
+export const REFINE_STEP=.15
+export function refinements(c){
+  const step=(key,d)=>({...c,name:c.name+(d>0?'+':'-'),expression:{...c.expression,[key]:round((c.expression[key]??0)+d)}})
+  if(c.name==='upper'||c.name==='bite')return [step('upperLip',-REFINE_STEP),step('upperLip',REFINE_STEP)]
+  if(c.name==='open')return [step('jawOpen',-REFINE_STEP),step('jawOpen',REFINE_STEP)]
+  return []
+}
+
+// Score of one render against the photo: appearance distance plus
+// GEOMETRY_WEIGHT times the change in detector geometry from the baseline
+// render (smile curvature in corner spans, eye opening relative). The corner
+// span is not scored here: the width step that follows refits it to the
+// photo's (mouth.js), and the choice is re-checked at the new width.
+// LIP_WEIGHT 1, CAVITY_WEIGHT .5, GEOMETRY_WEIGHT .25, KEEP_MARGIN .025:
+// chosen on the derivation rows of the match eval (replaying every logged
+// candidate read of 25 rows over a weight grid; 20 of 25 end in their
+// labelled mouth state; numbers in the commit).
+export const GEOMETRY_WEIGHT=.25,KEEP_MARGIN=.025
+export function stateScore(target,read,base,weights={}){
+  const {geometry=GEOMETRY_WEIGHT}=weights
+  const d=mouthDistance(target,read.appearance,weights)
+  if(d==null||!read.geometry||!base.geometry)return null
+  const g=Math.abs(read.geometry.curve-base.geometry.curve)+Math.abs(read.geometry.eye-base.geometry.eye)/base.geometry.eye
+  return +(d+geometry*g).toFixed(4)
+}
+
+// Analysis by synthesis: render each candidate state (measure(c) ->
+// {appearance, geometry} read off the render by the photo's detector, or
+// null), score it on the photo's mouth appearance (target), and keep a
+// non-baseline state only when it beats the baseline by KEEP_MARGIN; then try
+// its refinements. Returns {name, expression, raw, before, after, tried} or
+// null (baseline kept). Pure apart from measure.
+export async function chooseMouthState(target,expression,measure,weights={}){
+  const {margin=KEEP_MARGIN}=weights
+  if(!target)return null
+  const tried=[]
+  const run=async c=>{
+    const read=await measure(c)
+    const row={name:c.name,expression:c.expression,raw:c.raw,read}
+    tried.push(row)
+    return row
+  }
+  const [first,...rest]=mouthCandidates(expression)
+  const base=await run(first)
+  if(!base.read?.appearance||!base.read.geometry)return null
+  base.score=stateScore(target,base.read,base.read,weights)
+  let best=base
+  for(const c of rest){
+    const r=await run(c)
+    r.score=r.read?stateScore(target,r.read,base.read,weights):null
+    if(r.score!=null&&r.score<best.score)best=r
+  }
+  const keep=b=>b!==base&&b.score<base.score-margin
+  if(!keep(best))return {kept:'baseline',before:base.score,tried}
+  for(const c of refinements(best)){
+    const r=await run(c)
+    r.score=r.read?stateScore(target,r.read,base.read,weights):null
+    if(r.score!=null&&r.score<best.score)best=r
+  }
+  return {kept:best.name,name:best.name,expression:best.expression,raw:best.raw,before:base.score,after:best.score,tried}
+}
