@@ -123,3 +123,36 @@ test('export disclosures describe the selected format and never interpolate proj
     assert.doesNotMatch(prompts.at(-1),/<img/)
   }
 })
+
+// Native-Web.txt is written by hand. Its ONNX Runtime Web section names the
+// package version (heading, npm and source links, cmake/deps.txt tag) and the
+// SHA-256 of each shipped file under "Input files". Tie both to what is pinned
+// and installed, so an ORT bump cannot ship with a stale notice.
+function ortNoticeProblems(notice,{pinned,installed,sha}){
+  const problems=[]
+  const versions=[...notice.matchAll(/ONNX Runtime Web (\S+)\n|onnxruntime-web\/v\/(\S+)|microsoft\/onnxruntime\/tree\/v(\S+)|microsoft\/onnxruntime\/v([^/\s]+)\/|cmake\/deps\.txt at v([^:\s]+):/g)]
+    .map(m=>m.slice(1).find(Boolean))
+  if(versions.length!==5)problems.push('expected 5 ONNX Runtime version references, found '+versions.length)
+  for(const v of versions){
+    if(v!==pinned)problems.push('notice names ORT '+v+', package.json pins '+pinned)
+    if(v!==installed)problems.push('notice names ORT '+v+', node_modules has '+installed)
+  }
+  const files=[...notice.matchAll(/^([0-9a-f]{64})  onnxruntime-web\/(\S+)$/gm)]
+  if(files.length!==2)problems.push('expected 2 onnxruntime-web input files, found '+files.length)
+  for(const [,hash,file] of files)if(hash!==sha(file))problems.push(file+' SHA-256 differs from the notice')
+  return problems
+}
+
+test('the ONNX Runtime notice names the pinned, installed version and the shipped files\' SHA-256',async()=>{
+  const {createHash}=await import('node:crypto')
+  const notice=read('public/licenses/Native-Web.txt')
+  const sha=file=>createHash('sha256').update(readFileSync(new URL('../../node_modules/onnxruntime-web/'+file,import.meta.url))).digest('hex')
+  const real={pinned:JSON.parse(read('package.json')).dependencies['onnxruntime-web'],
+    installed:JSON.parse(read('node_modules/onnxruntime-web/package.json')).version,sha}
+  assert.match(real.pinned,/^\d+\.\d+\.\d+$/,'onnxruntime-web is pinned to an exact version')
+  assert.deepEqual(ortNoticeProblems(notice,real),[])
+  // The check can fail: a bumped pin, a different install, a rebuilt wasm.
+  assert.equal(ortNoticeProblems(notice,{...real,pinned:'1.32.0'}).length,5)
+  assert.equal(ortNoticeProblems(notice,{...real,installed:'1.32.0'}).length,5)
+  assert.deepEqual(ortNoticeProblems(notice,{...real,sha:f=>f.endsWith('.wasm')?'0'.repeat(64):sha(f)}),['dist/ort-wasm-simd-threaded.wasm SHA-256 differs from the notice'])
+})
