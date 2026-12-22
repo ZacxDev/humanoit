@@ -43,13 +43,13 @@ test('recheck: contact survives a worse profile at the new width',async()=>{
   const photo={...mouthAppearance(UPPER.pixels,UPPER.points,parse),teethCols:27,lowerLipRatio:1,opening:.14}
   const r=await recheck(photo)
   // About 4 rows where one has teeth and the other lips (teeth + lips): 8/12.
-  assert.deepEqual(r,{keep:true,chosen:.6655,baseline:0})
+  assert.deepEqual(r,{keep:true,chosen:.6655,baseline:0,bite:true,drift:null})
 })
 
 test('recheck: a bite still nearer than the baseline at the new width stays',async()=>{
   const photo=mouthAppearance(BITE.pixels,BITE.points,parse)
   const r=await recheck(photo)
-  assert.deepEqual(r,{keep:true,chosen:0,baseline:.6655})
+  assert.deepEqual(r,{keep:true,chosen:0,baseline:.6655,bite:true,drift:null})
 })
 
 test('recheck: losing the tuck vetoes a bite even when its profile wins',async()=>{
@@ -57,5 +57,31 @@ test('recheck: losing the tuck vetoes a bite even when its profile wins',async()
   const ctx=stage(UPPER,BITE)
   const r=await recheckMouthState(ctx,{head:{expression:{}},look:{}},photo,undefined,
     CHOSEN,BASELINE,async()=>{},parse)
-  assert.deepEqual(r,{keep:false,chosen:0,baseline:.6655})
+  assert.deepEqual(r,{keep:false,chosen:0,baseline:.6655,bite:false,drift:null})
+})
+
+test('recheck: a score winner may retain contact when width alone barely changes the pose',async()=>{
+  const photo={...mouthAppearance(UPPER.pixels,UPPER.points,parse),lowerLipRatio:1}
+  // Both eyes open by 8/30 in the original scene. Shift both corners up
+  // 12 pixels to put the new bite .12 spans above the baseline curve.
+  const shifted=withEyes(scene([[86,118,TEETH]],{inner:[86,100]}))
+  for(const i of [61,291])shifted.points[i].y+=.06
+  const check=(curve,extra={})=>{
+    const chosen={...CHOSEN,before:.3,after:.2,tried:[
+      {name:'baseline',read:{geometry:{curve:-.07,eye:.2667}}},
+      {name:'bite',read:{geometry:{curve,eye:.2667}}}
+    ],...extra}
+    return recheckMouthState(stage(shifted),{head:{expression:{}},look:{}},photo,undefined,
+      chosen,BASELINE,async()=>{},parse)
+  }
+  const r=await check(.07)
+  assert.equal(r.keep,true)
+  assert.equal(r.bite,true)
+  assert.equal(r.drift,.01)
+  assert.ok(r.chosen>r.baseline)
+  assert.equal((await check(.17)).keep,false)
+  assert.equal((await check(.02)).keep,false) // originally within priority budget
+  assert.equal((await check(.07,{after:.27})).keep,false)
+  assert.equal((await check(.07,{name:'bite-'})).keep,false)
+  assert.equal((await check(.07,{tried:[]})).keep,false)
 })

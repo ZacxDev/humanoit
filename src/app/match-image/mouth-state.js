@@ -262,6 +262,21 @@ export function preferBite(target,read,base,weights={}){
     geometryCost(read,base,weights)<=(weights.margin??KEEP_MARGIN)
 }
 
+// A canonical bite above the priority budget already paid for the change
+// from the detected pose by winning on the full score. At the new width,
+// measure the additional change from that accepted pose. Never waive the
+// tuck check, or extend this exception to priority picks or refinements.
+export function biteWidthCheck(target,chosen,pick){
+  const bite=readsAsBite(pick.appearance)
+  const previous=name=>chosen.tried?.find(r=>r.name===name)?.read
+  const start=previous(chosen.name),base=previous('baseline')
+  const drift=start?.geometry?geometryCost(pick,start):null
+  const scored=chosen.name==='bite'&&chosen.after<chosen.before-KEEP_MARGIN&&
+    start?.geometry&&base?.geometry&&geometryCost(start,base)>KEEP_MARGIN
+  const stable=!!scored&&bite&&photoReadsAsBite(target)&&drift<=KEEP_MARGIN
+  return {bite,drift:drift==null?null:+drift.toFixed(6),stable}
+}
+
 // Analysis by synthesis: render each candidate state (measure(c) ->
 // {appearance, geometry} read off the render by the photo's detector, or
 // null), score it on the photo's mouth appearance (target), and keep a

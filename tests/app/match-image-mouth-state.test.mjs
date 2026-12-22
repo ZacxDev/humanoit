@@ -290,3 +290,27 @@ test('canonical bite can beat a perfect profile only within the geometry budget'
   assert.deepEqual(r.raw,{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1})
   assert.equal((await pick(.1501)).kept,'baseline')
 })
+
+test('priority includes exactly .05 geometry cost and excludes the next curvature step',async()=>{
+  const target=shaped(prof([3]),1)
+  const pick=curve=>chooseMouthState(target,{},async c=>({
+    appearance:c.name==='bite'?shaped(prof([3,4]),1):target,
+    geometry:{...geometry,curve:c.name==='bite'?curve:0}
+  }))
+  // .5 * (.1 - 0) is exactly the same double as .05.
+  assert.equal((await pick(.1)).kept,'bite')
+  assert.equal((await pick(.1001)).kept,'baseline')
+})
+
+test('width stability requires retained tuck and measures drift from the accepted pose',async()=>{
+  const {biteWidthCheck}=await import('../../src/app/match-image/mouth-state.js')
+  const photo=shaped(prof([3]),1)
+  const read=(curve,ratio=1)=>({appearance:shaped(prof([3]),ratio),geometry:{...geometry,curve}})
+  const chosen={name:'bite',before:.4,after:.3,tried:[
+    {name:'baseline',read:read(-.12)},{name:'bite',read:read(0)}
+  ]}
+  assert.deepEqual(biteWidthCheck(photo,chosen,read(.1)),{bite:true,drift:.05,stable:true})
+  assert.equal(biteWidthCheck(photo,chosen,read(.1001)).stable,false)
+  assert.equal(biteWidthCheck(photo,chosen,read(0,1.484)).stable,false)
+  assert.equal(biteWidthCheck({...photo,opening:.25},chosen,read(0)).stable,false)
+})
