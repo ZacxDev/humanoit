@@ -6,7 +6,7 @@
 // UNMASKED_RENDERER_WEBGL in meta.json, GPU mode (the default) refuses to
 // fall back to a software rasteriser, and report/compare/gate refuse to put
 // two runs (or a run and the bar file) made on different renderers side by
-// side unless told to.
+// side (report/compare unless told to; the gate never).
 import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
@@ -17,17 +17,17 @@ export const SOFTWARE_ARGS=['--no-sandbox','--use-angle=swiftshader','--enable-u
 // sliders. `gl`, not `gl-egl`: on a hybrid host gl-egl picked the integrated GPU.
 export const GPU_ARGS=['--no-sandbox','--enable-gpu','--ignore-gpu-blocklist','--use-angle=gl']
 
-// GPU unless --software or HUMANOIT_EVAL_GPU=0. A flag beats the variable;
-// --gpu and --software together, or a variable value other than 1/0, is a
-// usage error rather than a guess: HUMANOIT_EVAL_GPU=false must not silently
-// give the GPU run its author meant to avoid.
-export function renderMode({gpu=false,software=false,env={}}={}){
-  if(gpu&&software)throw new Error('--gpu and --software are mutually exclusive')
-  const v=env.HUMANOIT_EVAL_GPU
-  if(v!==undefined&&v!==''&&v!=='0'&&v!=='1')throw new Error(`HUMANOIT_EVAL_GPU must be 1 or 0, got '${v}'`)
-  if(gpu)return 'gpu'
-  if(software)return 'software'
-  return v==='0'?'software':'gpu'
+// GPU unless --software: one switch, no environment variable, so a run's
+// renderer mode is always visible on its command line.
+export const renderMode=({software=false}={})=>software?'software':'gpu'
+
+// What a GPU run prints when it cannot use the GPU (exit 3).
+export const NO_GPU_HINT='Re-run with --software to render with SwiftShader (slower; gate.mjs refuses it against GPU-measured bars).'
+
+// The renderer probe must not hang a GPU-less host: resolve p, or reject after ms.
+export function withTimeout(p,ms,what){
+  let timer
+  return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(`${what} timed out after ${ms} ms`)),ms)})]).finally(()=>clearTimeout(timer))
 }
 
 export const chromiumArgs=mode=>mode==='gpu'?GPU_ARGS:SOFTWARE_ARGS

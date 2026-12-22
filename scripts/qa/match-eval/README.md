@@ -9,15 +9,21 @@ tree, and any `--overrides`. `gate.mjs` checks such a run against each face's sk
 ~60–80 ms a render on an RTX 5080, so a full 33-row run takes ~15–20 min rather than hours.
 - **OpenGL is pinned.** The same card through ANGLE/Vulkan fits different sliders. Use `gl`, not
   `gl-egl`: on a hybrid host `gl-egl` picked the integrated GPU.
-- `--software` (or `HUMANOIT_EVAL_GPU=0`) renders with SwiftShader instead (~5 s a render). It is the
-  only byte-deterministic mode.
-- A flag beats the variable. `--gpu` together with `--software`, or a `HUMANOIT_EVAL_GPU` value other
-  than `1`/`0`, is a usage error (exit 2).
+- `--software` renders with SwiftShader instead (~5 s a render). It is the only switch, and there is no
+  environment variable, so a run's renderer mode is always on its command line. SwiftShader is the only
+  byte-deterministic mode.
 
 - Every run writes `mode` and the page's `UNMASKED_RENDERER_WEBGL` string to `meta.json` as `renderer`,
-  and each row's own editor context string to `<key>.json`.
-- In GPU mode the run **fails with exit 3 and writes no report** if the renderer is a software
-  rasteriser (SwiftShader, llvmpipe, softpipe, lavapipe), is unreadable, or changes between rows.
+  and each row's own editor context string to `<key>.json`. `chromium` (the browser version) and
+  `gpuDriver` (the NVIDIA driver, from `nvidia-smi`, or null) are recorded for information. They are
+  not gated.
+- In GPU mode the run **fails with exit 3 and writes no report**, printing a hint to re-run with
+  `--software`, in any of these cases:
+  - the renderer is a software rasteriser (SwiftShader, llvmpipe, softpipe, lavapipe);
+  - the renderer is unreadable;
+  - the renderer changes between rows;
+  - the renderer probe takes more than 30 s.
+
   `meta.json` then carries `rendererError`. There is no silent fallback.
 - **Fitted sliders and scores depend on the renderer**, so runs on different renderers are not
   comparable. With the same code:
@@ -27,8 +33,8 @@ tree, and any `--overrides`. `gate.mjs` checks such a run against each face's sk
   strings differ, including when only one run has a string. Pass `--allow-renderer-mismatch` to compare
   anyway; a WARNING line is printed. Two runs that both predate the field still compare as before.
 - **`gate.mjs` refuses (exit 2) a run whose renderer differs from the bar file's `renderer`**, or that
-  has no recorded renderer. `--allow-renderer-mismatch` gates anyway with a WARNING line, which an
-  audit rejects. `--update` is refused regardless.
+  has no recorded renderer. There is no override. Run the eval on the bars' renderer, or re-baseline the
+  bars (see "Renderer re-baseline").
 - **GPU renders are not byte-identical run to run:** 2–12 pixels per image differ by 1–2 levels.
   Comparing two full 33-row runs at 9d7450b, these were identical on every row:
   - skinRaw.dE (the gate's value),
@@ -68,8 +74,10 @@ tolerance doesn't flake.
     none may change. Then one of two cases:
     - Same renderer: no `best` raised, and every bar raised over the base needs an entry new in this
       change with `to` equal to the new bar.
-    - Renderer changed (a re-baseline, see below): a `rebaseline` record for the new renderer, and
-      every face with `bar = best` from that one run (`sha = bestSha = rebaseline.sha`).
+    - Renderer changed (a re-baseline, see below): a new `rebaseline` record for the new renderer whose
+      `sha` is the base commit, and every face with `bar = best` from that one run
+      (`sha = bestSha = rebaseline.sha`).
+  - An old entry that only gained fields counts as kept, not as new, so it can't explain a raise.
   - The base is `MATCH_EVAL_BASE_REF`, else the merge-base with `fork/main` or `origin/main`. When
     neither exists, the test reports SKIPPED with the reason. That is not a pass.
 
@@ -110,13 +118,18 @@ in the PR that made the improvement.
 ## Renderer re-baseline
 When the eval's renderer changes (another ANGLE backend, another default), every bar is re-measured.
 `--update` can't do this, because it never raises a bar. Instead:
-- Make one clean full run (every bar row, no `--overrides`, clean tree) on the new renderer at main.
+- Make one clean full run (every bar row, no `--overrides`, clean tree) on the new renderer at the
+  commit the change will land on, i.e. the base the test resolves (the merge-base with main).
 - Set every face to `bar = best = <that run's skinRaw.dE>` and `sha = bestSha = <its sha>`.
 - Set `renderer` to the run's `meta.json` renderer, and write `rebaseline: {renderer, sha, run, reason}`.
 - Add `renderer` (the OLD one) to every existing accepted entry. Never change or drop an entry's fields.
 - List old → new bar per face in the commit and the PR body.
 
-The test's base diff accepts this only in that shape.
+The test's base diff accepts this only in that shape, and only when:
+- `rebaseline` is a new record that differs from the base's;
+- `rebaseline.sha` is that base commit.
+
+A renderer flip that reuses an old record, or claims a sha other than the one it lands on, is refused.
 
 The last re-baseline was SwiftShader → GPU/OpenGL at 9d7450b (PR #37). The bars of the faces with
 accepted trade-offs were re-measured like every other face. Their entries keep their reasons and

@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {renderMode,chromiumArgs,isSoftwareRenderer,rendererProblem,rendererMismatch,runRenderer,FORCE_FLAG}
+import {renderMode,chromiumArgs,isSoftwareRenderer,rendererProblem,rendererMismatch,runRenderer,withTimeout,NO_GPU_HINT,FORCE_FLAG}
   from '../../scripts/qa/match-eval/renderer.mjs'
 
 // Renderer strings read from the editor page on this project's eval host (2026-12-21).
@@ -14,23 +14,24 @@ const NVIDIA_VK='ANGLE (NVIDIA, Vulkan 1.4.357 (NVIDIA NVIDIA GeForce RTX 5080 (
 const SWIFTSHADER='ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)'
 const LLVMPIPE='ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL 4.5)'
 
-test('render mode: GPU by default; --software or HUMANOIT_EVAL_GPU=0 for SwiftShader', ()=>{
+test('render mode: GPU by default; --software is the only switch', ()=>{
   assert.equal(renderMode(),'gpu')
-  assert.equal(renderMode({env:{}}),'gpu')
-  assert.equal(renderMode({env:{HUMANOIT_EVAL_GPU:''}}),'gpu')
-  assert.equal(renderMode({env:{HUMANOIT_EVAL_GPU:'1'}}),'gpu')
-  assert.equal(renderMode({gpu:true,env:{}}),'gpu')
-  assert.equal(renderMode({software:true,env:{}}),'software')
-  assert.equal(renderMode({env:{HUMANOIT_EVAL_GPU:'0'}}),'software')
-  // A flag beats the variable, either way.
-  assert.equal(renderMode({software:true,env:{HUMANOIT_EVAL_GPU:'1'}}),'software')
-  assert.equal(renderMode({gpu:true,env:{HUMANOIT_EVAL_GPU:'0'}}),'gpu')
+  assert.equal(renderMode({}),'gpu')
+  assert.equal(renderMode({software:false}),'gpu')
+  assert.equal(renderMode({software:true}),'software')
 })
 
-test('render mode: both flags, or any other HUMANOIT_EVAL_GPU value, is a usage error', ()=>{
-  assert.throws(()=>renderMode({gpu:true,software:true,env:{}}),{message:'--gpu and --software are mutually exclusive'})
-  for(const v of ['true','false','yes','2','gpu'])
-    assert.throws(()=>renderMode({env:{HUMANOIT_EVAL_GPU:v}}),{message:`HUMANOIT_EVAL_GPU must be 1 or 0, got '${v}'`})
+test('the no-GPU message names --software', ()=>{
+  assert.equal(NO_GPU_HINT,'Re-run with --software to render with SwiftShader (slower; gate.mjs refuses it against GPU-measured bars).')
+})
+
+test('withTimeout: resolves in time, rejects with the named step after ms', async ()=>{
+  assert.equal(await withTimeout(Promise.resolve('ANGLE (x)'),50,'probe'),'ANGLE (x)')
+  const t=Date.now()
+  await assert.rejects(withTimeout(new Promise(()=>{}),40,'the WebGL renderer probe'),{message:'the WebGL renderer probe timed out after 40 ms'})
+  const took=Date.now()-t
+  assert.ok(took>=35&&took<1000,`timed out after ${took} ms`)
+  await assert.rejects(withTimeout(Promise.reject(new Error('page crashed')),1000,'probe'),{message:'page crashed'})
 })
 
 test('chromium args per mode are the measured ones', ()=>{

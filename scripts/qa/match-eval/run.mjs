@@ -8,11 +8,13 @@
 //     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--software]
 //
 // Renders on the host GPU by default (renderer.mjs GPU_ARGS, ANGLE/OpenGL);
-//   the run exits 3 without a report if the page reports a software or
-//   changing renderer. --software (or HUMANOIT_EVAL_GPU=0) renders with
-//   SwiftShader instead. Every run records the page's UNMASKED_RENDERER_WEBGL
-//   in meta.json (and each row's in <key>.json): fitted sliders differ by
-//   renderer, and gate.mjs refuses a run on another renderer than its bars.
+//   the run exits 3 without a report if the page reports a software,
+//   unreadable or changing renderer, or the renderer probe times out.
+//   --software renders with SwiftShader instead. Every run records the page's
+//   UNMASKED_RENDERER_WEBGL in meta.json (and each row's in <key>.json), plus
+//   the Chromium and NVIDIA driver versions (informational): fitted sliders
+//   differ by renderer, and gate.mjs refuses a run on another renderer than
+//   its bars.
 //
 // --overrides: JSON [{file:'/src/app/x.js', from:'NAME=1', to:'NAME=2'}].
 //   Each replacement must match EXACTLY ONCE in the served module, or the
@@ -26,13 +28,14 @@ import {join,resolve} from 'node:path'
 import {parseArgs} from 'node:util'
 import {rowOf} from './measures.js'
 import {writeReport} from './report.mjs'
-import {renderMode,chromiumArgs,rendererProblem} from './renderer.mjs'
+import {renderMode,chromiumArgs,rendererProblem,withTimeout,NO_GPU_HINT} from './renderer.mjs'
 
-const {values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
-  only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},gpu:{type:'boolean',default:false},software:{type:'boolean',default:false},
-  manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}})
-let mode
-try{mode=renderMode({gpu:arg.gpu,software:arg.software,env:process.env})}catch(e){console.error(e.message);process.exit(2)}
+// An unknown option (e.g. the removed --gpu) is a usage error: exit 2.
+let arg
+try{({values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
+  only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},software:{type:'boolean',default:false},
+  manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}}))}catch(e){console.error(`usage: ${e.message}`);process.exit(2)}
+const mode=renderMode({software:arg.software})
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').replace(/\/?$/,'/')
 const sha=execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8'}).trim()
 const label=arg.label||sha
@@ -55,16 +58,23 @@ const browser=await chromium.launch({...process.env.CHROME?{executablePath:proce
 // The renderer this browser gives a page (WebGL2, as the editor's three.js
 // uses), recorded before any row runs and checked again in every row's editor.
 const UNMASKED=`(g=>{if(!g)return null;const e=g.getExtension('WEBGL_debug_renderer_info');return e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):null})`
-const probe=await browser.newPage()
-const renderer=await probe.evaluate(UNMASKED+`(document.createElement('canvas').getContext('webgl2'))`).catch(()=>null)
-await probe.close()
-const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides,mode,renderer,...error?{rendererError:error}:{}},null,1))
-const problem=rendererProblem(mode,renderer)
+const PROBE_MS=30000
+let probeError=null
+const renderer=await withTimeout((async()=>{
+  const probe=await browser.newPage()
+  try{return await probe.evaluate(UNMASKED+`(document.createElement('canvas').getContext('webgl2'))`)}finally{probe.close().catch(()=>{})}
+})(),PROBE_MS,'the WebGL renderer probe').catch(e=>{probeError=e.message;return null})
+// Informational, not gated: which Chromium and which NVIDIA driver made the run.
+const chromiumVersion=browser.version()
+let gpuDriver=null
+try{gpuDriver=execFileSync('nvidia-smi',['--query-gpu=driver_version','--format=csv,noheader'],{encoding:'utf8',timeout:5000}).trim().split('\n')[0]||null}catch{}
+const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides,mode,renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
+const problem=rendererProblem(mode,renderer)&&[probeError,rendererProblem(mode,renderer)].filter(Boolean).join(': ')
 await writeMeta(problem)
-console.error('renderer',mode,renderer)
+console.error('renderer',mode,renderer,'chromium',chromiumVersion,'driver',gpuDriver)
 if(problem){
-  console.error(problem)
-  await browser.close()
+  console.error(problem+'. '+NO_GPU_HINT)
+  await withTimeout(browser.close(),5000,'browser close').catch(()=>{})
   process.exit(3)
 }
 let fatal=null
@@ -124,7 +134,7 @@ await browser.close()
 if(fatal){
   // A GPU run that fell back is not a GPU run: no report, non-zero exit.
   await writeMeta(fatal)
-  console.error(fatal)
+  console.error(fatal+'. '+NO_GPU_HINT)
   process.exit(3)
 }
 await writeReport(out,rows,label)

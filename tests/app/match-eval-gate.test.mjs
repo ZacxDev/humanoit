@@ -197,53 +197,86 @@ test('audit: an entry measured on another renderer explains nothing; an entry ne
 test('auditChange: a renderer re-baseline resets every face from one run and keeps the record', ()=>{
   const old={face:'beta',from:3,to:5,pr:'#18',reason:'trade-off'}
   const base={renderer:SW,faces:{alpha:{bar:2,sha:'aaa1111',best:1.5,bestSha:'bbb2222'},beta:{bar:5,sha:'ccc3333',best:3,bestSha:'ccc3333'}}}
+  const at={baseSha:'9d7450b1e2d3c4b5a6978877665544332211aabb'}
   const rb={renderer:R,sha:'9d7450b',reason:'renderer re-baseline (GPU/OpenGL), no code change'}
   const fresh=(a,b)=>({alpha:{bar:a,sha:'9d7450b',best:a,bestSha:'9d7450b'},beta:{bar:b,sha:'9d7450b',best:b,bestSha:'9d7450b'}})
   const head={renderer:R,rebaseline:rb,faces:fresh(2.74,4.1)}
   // alpha's bar and best go UP (2 → 2.74, best 1.5 → 2.74) with no accepted entry: allowed only here.
-  assert.deepEqual(auditChange(base,head,[old],[{...old,renderer:SW}]),[])
-  assert.deepEqual(auditChange(base,{...head,rebaseline:undefined},[old],[old]),
+  assert.deepEqual(auditChange(base,head,[old],[{...old,renderer:SW}],at),[])
+  assert.deepEqual(auditChange(base,{...head,rebaseline:undefined},[old],[old],at),
     [`renderer changed (${SW} → ${R}) without a rebaseline record {renderer, sha, reason} for the new renderer`])
-  assert.deepEqual(auditChange(base,{...head,rebaseline:{...rb,reason:' '}},[old],[old]),
+  assert.deepEqual(auditChange(base,{...head,rebaseline:{...rb,reason:' '}},[old],[old],at),
     [`renderer changed (${SW} → ${R}) without a rebaseline record {renderer, sha, reason} for the new renderer`])
-  assert.deepEqual(auditChange(base,{...head,rebaseline:{...rb,renderer:SW}},[old],[old]),
+  assert.deepEqual(auditChange(base,{...head,rebaseline:{...rb,renderer:SW}},[old],[old],at),
     [`renderer changed (${SW} → ${R}) without a rebaseline record {renderer, sha, reason} for the new renderer`])
-  assert.deepEqual(auditChange(base,{...head,faces:{...head.faces,alpha:{bar:2.74,sha:'9d7450b',best:1.5,bestSha:'bbb2222'}}},[old],[old]),
+  assert.deepEqual(auditChange(base,{...head,faces:{...head.faces,alpha:{bar:2.74,sha:'9d7450b',best:1.5,bestSha:'bbb2222'}}},[old],[old],at),
     ['alpha: a re-baseline sets bar = best from the one run at 9d7450b, got bar 2.74@9d7450b best 1.5@bbb2222'])
-  assert.deepEqual(auditChange(base,{...head,faces:{...head.faces,beta:{bar:4.1,sha:'1234567',best:4.1,bestSha:'1234567'}}},[old],[old]),
+  assert.deepEqual(auditChange(base,{...head,faces:{...head.faces,beta:{bar:4.1,sha:'1234567',best:4.1,bestSha:'1234567'}}},[old],[old],at),
     ['beta: a re-baseline sets bar = best from the one run at 9d7450b, got bar 4.1@1234567 best 4.1@1234567'])
   // Each part of "from the one run" on its own: bar ≠ best, then only sha, then only bestSha off the run.
-  const one=beta=>auditChange(base,{...head,faces:{...head.faces,beta}},[old],[old])
+  const one=beta=>auditChange(base,{...head,faces:{...head.faces,beta}},[old],[old],at)
   assert.deepEqual(one({bar:4.1,sha:'9d7450b',best:3.9,bestSha:'9d7450b'}),
     ['beta: a re-baseline sets bar = best from the one run at 9d7450b, got bar 4.1@9d7450b best 3.9@9d7450b'])
   assert.deepEqual(one({bar:4.1,sha:'7654321',best:4.1,bestSha:'9d7450b'}),
     ['beta: a re-baseline sets bar = best from the one run at 9d7450b, got bar 4.1@7654321 best 4.1@9d7450b'])
   assert.deepEqual(one({bar:4.1,sha:'9d7450b',best:4.1,bestSha:'7654321'}),
     ['beta: a re-baseline sets bar = best from the one run at 9d7450b, got bar 4.1@9d7450b best 4.1@7654321'])
-  assert.deepEqual(auditChange(base,{...head,faces:{alpha:head.faces.alpha}},[old],[old]),['beta: removed from the bar file'])
+  assert.deepEqual(auditChange(base,{...head,faces:{alpha:head.faces.alpha}},[old],[old],at),['beta: removed from the bar file'])
   // The record survives: fields may be added, none changed or dropped.
-  assert.deepEqual(auditChange(base,head,[old],[{...old,renderer:SW,reason:'edited'}]),['accepted beta 3 → 5 removed or edited'])
-  assert.deepEqual(auditChange(base,head,[old],[]),['accepted beta 3 → 5 removed or edited'])
+  assert.deepEqual(auditChange(base,head,[old],[{...old,renderer:SW,reason:'edited'}],at),['accepted beta 3 → 5 removed or edited'])
+  assert.deepEqual(auditChange(base,head,[old],[],at),['accepted beta 3 → 5 removed or edited'])
   // Same renderer on both sides: the ordinary rules, so the same raise is refused.
-  assert.deepEqual(auditChange({...base,renderer:R},head,[old],[old]),
+  assert.deepEqual(auditChange({...base,renderer:R},head,[old],[old],at),
     ['alpha: best raised 1.5 → 2.74','alpha: bar raised 2 → 2.74 with no new accepted entry to 2.74','beta: best raised 3 → 4.1'])
 })
 
-test('cli: the gate refuses a run on another renderer than its bars (exit 2) unless forced; --update never', ()=>{
+// Audit F1: an old entry that only GAINS a field is kept, so it must not also count as new and
+// license re-raising a bar that was ratcheted down after it.
+test('auditChange: an old entry with an added field is not a new entry (no re-raise through it)', ()=>{
+  const old={face:'watkins-face',from:1.84,to:6.41,pr:'#18',reason:'r',renderer:R}
+  const base={renderer:R,faces:{'watkins-face':{bar:2,sha:'abc1234',best:1.84,bestSha:'bb60c26'}}}
+  const reraised={renderer:R,faces:{'watkins-face':{bar:6.41,sha:'efc1feb',best:1.84,bestSha:'bb60c26'}}}
+  assert.deepEqual(auditChange(base,reraised,[old],[{...old,note:'annotated'}]),
+    ['watkins-face: bar raised 2 → 6.41 with no new accepted entry to 6.41'])
+})
+
+// Audit F2: a re-baseline needs evidence. The attack: flip the renderer, reuse an old rebaseline
+// sha, set every bar to 99. A re-baseline is a new record, measured at the commit it lands on.
+test('auditChange: a re-baseline must be a new record at the base commit', ()=>{
+  const rbOld={renderer:R,sha:'9d7450b',reason:'renderer re-baseline (GPU/OpenGL), no code change'}
+  const base={renderer:R,rebaseline:rbOld,faces:{alpha:{bar:2.74,sha:'9d7450b',best:2.74,bestSha:'9d7450b'},beta:{bar:4.1,sha:'9d7450b',best:4.1,bestSha:'9d7450b'}}}
+  const nines={alpha:{bar:99,sha:'9d7450b',best:99,bestSha:'9d7450b'},beta:{bar:99,sha:'9d7450b',best:99,bestSha:'9d7450b'}}
+  const attack={renderer:SW,rebaseline:{...rbOld,renderer:SW},faces:nines}
+  const later='4f00ba1c0ffee0000000000000000000000000000'
+  assert.deepEqual(auditChange(base,attack,[],[],{baseSha:later}),
+    ['rebaseline.sha 9d7450b is not the base commit 4f00ba1: a re-baseline is measured at the commit it lands on'])
+  // An unchanged record is no new measurement, even at its own commit.
+  const sameRecord={...base,renderer:'other',faces:nines}
+  assert.deepEqual(auditChange({...base,renderer:SW,rebaseline:{...rbOld,renderer:'other'}},{...sameRecord,rebaseline:{...rbOld,renderer:'other'}},[],[],{baseSha:'9d7450b0000'}),
+    ['rebaseline record unchanged from the base: a re-baseline must record a new measurement'])
+  // No base commit to check against: refused, never assumed.
+  assert.deepEqual(auditChange(base,attack,[],[]),['a re-baseline needs the base commit to check rebaseline.sha against'])
+  // The real thing: a new record at the base commit.
+  const rbNew={renderer:SW,sha:'4f00ba1',reason:'renderer re-baseline (SwiftShader), no code change'}
+  const ok={renderer:SW,rebaseline:rbNew,faces:{alpha:{bar:3,sha:'4f00ba1',best:3,bestSha:'4f00ba1'},beta:{bar:5,sha:'4f00ba1',best:5,bestSha:'4f00ba1'}}}
+  assert.deepEqual(auditChange(base,ok,[],[],{baseSha:later}),[])
+})
+
+test('cli: the gate refuses a run on another renderer than its bars (exit 2); there is no override', ()=>{
   const f=cliFixture({...clean,renderer:SW},{alpha:2,beta:3},{renderer:R})
   try{
+    const refused=`refused: the bars in ${f.ref} and this run were measured on different WebGL renderers: '${R}' vs '${SW}'. `+
+      'Run the eval on the bars\' renderer, or re-baseline the bars (README.md).\n'
     const r=f.cli()
     assert.equal(r.status,2)
     assert.equal(r.stdout,'')
-    assert.equal(r.stderr,`refused: the bars in ${f.ref} and this run were measured on different WebGL renderers: '${R}' vs '${SW}'. `+
-      'Re-baseline the bars on this renderer, or pass --allow-renderer-mismatch to gate anyway.\n')
+    assert.equal(r.stderr,refused)
     const forced=f.cli('--allow-renderer-mismatch')
-    assert.equal(forced.status,0)
-    assert.equal(forced.stdout,`run: abcdef1\nWARNING bars and run were measured on different WebGL renderers: '${R}' vs '${SW}' (--allow-renderer-mismatch)\n`+
-      'pass: 2/2 faces within tol 0.5 of their bar\n')
-    const upd=f.cli('--allow-renderer-mismatch','--update','--sha','abcdef1')
+    assert.equal(forced.status,2,'the old override flag is now an unknown option')
+    assert.equal(forced.stdout,'')
+    const upd=f.cli('--update','--sha','abcdef1')
     assert.equal(upd.status,2)
-    assert.equal(upd.stderr,'--update refused: the run and the bars were measured on different renderers\n')
+    assert.equal(upd.stderr,refused)
     assert.deepEqual(f.faces(),reference.faces)
   }finally{rmSync(f.dir,{recursive:true,force:true})}
   const g=cliFixture({...clean,renderer:R},{alpha:2,beta:3},{renderer:R})
@@ -292,5 +325,6 @@ test('committed bar file against its base: nothing removed, no best raised, rais
   const show=p=>{const r=git('show',`${base}:tests/app/fixtures/${p}`);return r.status?null:JSON.parse(r.stdout)}
   const before=show('match-eval-skin-best.json')
   if(!before){const why=`SKIPPED: match-eval-skin-best.json is not at base ${base.slice(0,7)} (this change adds it)`;console.error(why);t.skip(why);return}
-  assert.deepEqual(auditChange(before,fixture('match-eval-skin-best.json'),show('match-eval-skin-accepted.json')?.accepted??[],fixture('match-eval-skin-accepted.json').accepted),[])
+  const baseSha=git('rev-parse',base+'^{commit}').stdout.trim()
+  assert.deepEqual(auditChange(before,fixture('match-eval-skin-best.json'),show('match-eval-skin-accepted.json')?.accepted??[],fixture('match-eval-skin-accepted.json').accepted,{baseSha}),[])
 })
