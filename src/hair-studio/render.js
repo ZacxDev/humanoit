@@ -685,6 +685,8 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     uniforms.finish.value.set(.0000021*opt.width,opt.gloss*.01,opt.roots*.01,opt.tips*.025)
   }
   return {fibers,mesh,guides,motion,resetMotion,paint,update,useContact,useSurface,prepareOrder,suspend,resume,withPortraitOrder,
+    // The groom this view last drew (its colours, and a designed shell's flag).
+    get groom(){return finish},
     get orderStats(){return lookahead?.stats},
     get canReduce(){return canReduce(order)},
     get reduced(){return reduced},

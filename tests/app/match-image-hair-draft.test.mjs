@@ -73,17 +73,17 @@ function maskFor(pts){
   }
   return {width,height,data}
 }
-function harness({draft,styles=[],engine='epic',during}={}){
+function harness({draft,styles=[],engine='epic',during,shell=false,paint,look}={}){
   const hairScene=scene(),base=face({height:.32})
   const pts=base.points.map((p,i)=>hairScene.points[i]??p)
   const found={pose:null,face:{...base,points:pts},hair:maskFor(pts)}
   const log={edits:[],toasts:[],designs:[],groomFor:[],persisted:0}
-  const ctx={s:{engine,attachments:{},head:{jaw:1},look:{skin:'#c',hairColor:'#4f392c',hair:'none',showHair:false,head:'scalp',shade:'clay'},angles:{}},
+  const ctx={s:{engine,attachments:{},head:{jaw:1},look:look??{skin:'#c',hairColor:'#4f392c',hair:'none',showHair:false,head:'scalp',shade:'clay'},angles:{}},
     loading:false,pending:null,motion:{active:false},fixed:false,dom:{busy:{textContent:''}},
     snapshot:()=>structuredClone(ctx.s),async task(_,fn){ctx.loading=true;try{return await fn()}finally{ctx.loading=false}},
     edit(write,phase,options){log.edits.push(options);write(ctx.s)},notify:(...a)=>log.toasts.push(a)}
   const deps={decode:async()=>({image:{src:'b'},release(){}}),detect:async()=>found,locked:async()=>false,bodyHeight:()=>1.7,
-    pixels:()=>paintHair(hairScene.pixels,found.hair),
+    pixels:()=>paintHair(hairScene.pixels,found.hair,paint?.(hairScene.pixels)),
     compute:async(_,[pair],isFace,scope,{base})=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),
     appearance:async(_,state)=>({state,info:{skin:{changed:0}}}),
     hairStyles:async()=>styles,
@@ -91,7 +91,7 @@ function harness({draft,styles=[],engine='epic',during}={}){
     attachGroom:async()=>{},
     scanHair:()=>({spec:{family:'bob',front:[[0,-90,90]],ends:[-150,-150],color:'#202020'},warnings:[]}),
     draftHair:async design=>{log.designs.push(design);await during?.(ctx);if(draft instanceof Error)throw draft
-      return {groom:{cut:'custom',strandOnly:true,density:20000},color:'#202020',item:{id:'draft-asset',name:'Photo draft'},name:'Photo draft',fibers:new Float32Array(0),
+      return {groom:{cut:'custom',strandOnly:true,density:20000,...shell?{shellTint:true}:{}},color:'#202020',item:{id:'draft-asset',name:'Photo draft'},name:'Photo draft',fibers:new Float32Array(0),
         persist:async()=>{log.persisted++}}}}
   return {ctx,log,deps}
 }
@@ -172,4 +172,28 @@ test('Escape during the draft cancels the match: nothing committed, no asset sto
   assert.equal(t.log.persisted,0)
   assert.deepEqual(t.ctx.s,before)
   assert.deepEqual(t.log.toasts.map(a=>a[0]),['Photo match cancelled.'])
+})
+
+test('a re-match whose colour is refused corrects the new shell only when the previous look colour was a true sample',async()=>{
+  // Hair painted in the face's own colour: hairColor refuses (too close to the skin), the draft still runs.
+  const skin=({data,width,height})=>{const i=4*(Math.floor(height/2)*width+Math.floor(width/2));return [data[i],data[i+1],data[i+2]]}
+  const before=shellTint=>({skin:'#c',hairColor:'#6b5a4f',hair:'studio',showHair:true,head:'none',shade:'studio',
+    groom:{cut:'custom',strandOnly:true,density:20000,title:'Photo draft',...shellTint?{shellTint:true}:{}}})
+  const run=async look=>{
+    const t=harness({draft:null,shell:true,paint:skin,look})
+    await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
+    assert.match(t.log.toasts[0][0],/ · Hairstyle · Photo draft · Hair colour skipped · hair too close to the skin colour/)
+    return t.ctx.s.look
+  }
+  // A project drafted before this change: its look colour is the already-corrected tint. Drawn as stored.
+  const old=await run(before(false))
+  assert.deepEqual([old.hairColor,old.groom.title,old.groom.shellTint],['#6b5a4f','Photo draft',undefined])
+  // A designed shell's look colour is a true sample: the new shell keeps its correction.
+  const shell=await run(before(true))
+  assert.deepEqual([shell.hairColor,shell.groom.title,shell.groom.shellTint],['#6b5a4f','Photo draft',true])
+  // Control: with a sampled colour the new shell is corrected whatever came before.
+  const t=harness({draft:null,shell:true,look:before(false)})
+  await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
+  assert.equal(t.ctx.s.look.groom.shellTint,true)
+  assert.notEqual(t.ctx.s.look.hairColor,'#6b5a4f')
 })
