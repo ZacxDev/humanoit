@@ -90,7 +90,8 @@ test('local projects, wardrobe files, saved outfits and portable archives agree'
   const rows={}
   globalThis.indexedDB={open(){
     const db={transaction(){
-      const tx={objectStore:name=>({put(row){rows[name]=structuredClone(row);return {}}})}
+      // get: the library's write guard reads the sweep pass (draft-sweep.js guard); none here.
+      const tx={objectStore:name=>({put(row){rows[name]=structuredClone(row);return {}},get:()=>({})})}
       queueMicrotask(()=>tx.oncomplete())
       return tx
     }}

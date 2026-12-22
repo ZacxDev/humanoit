@@ -68,11 +68,11 @@ test('a draft named only outside the library (another database, web storage, his
 })
 
 test('anything unreadable keeps every draft: no database listing, a database that fails to open, web storage that throws, no time left',async()=>{
-  // Time: `now` is read for the deadline, then before each library read (projects, then one per record: 'hair:h'),
-  // then before each database (the library itself, then 'other'), then per record of it. 'library time' runs out at
-  // the 'hair:h' read (3rd), 'database time' at the first record of 'other' (6th). Both stop mid-read (OutOfTime),
-  // not at the last check before deleting.
-  const clocks={'library time':3,'database time':6}
+  // Time: `now` is read for the deadline, then before each library record (here only 'hair:h'), then before each
+  // database (the library itself, then 'other'), then per record of it. 'library time' runs out at the 'hair:h'
+  // read (2nd: no progress, so the pass ends), 'database time' at the first record of 'other' (5th). Both stop
+  // mid-read (OutOfTime), not at the last check before deleting.
+  const clocks={'library time':2,'database time':5}
   for(const fault of ['listing','open','web storage','library time','database time']){
     const idb=fakeIndexedDB()
     library(idb,{drafts:[1],records:{'hair:h':{name:'Other',item:{id:id(9)}}}})
@@ -90,6 +90,11 @@ test('anything unreadable keeps every draft: no database listing, a database tha
       assert.equal(calls,clocks[fault],fault+': stopped at that read')
       assert.equal(outcome?.name,'OutOfTime',fault)
     }
+    // 'database time' read the whole library in this run: it keeps that (a next start reads only 'other' again).
+    // Every other fault ends the pass: no progress, or unreadable.
+    const left=idb.store(LIB,'assets').get(ATTEMPT_KEY)
+    if(fault==='database time')assert.deepEqual(left,{pass:{ids:[id(1)],cursor:[1,'hair:h'],libraryDone:true,running:false}},fault)
+    else assert.deepEqual(Object.keys(left),['at'],fault)
   }
   // Control: the same library with nothing unreadable loses the draft.
   const idb=fakeIndexedDB()
@@ -106,13 +111,13 @@ function counted(idb){
     transaction:(...a)=>{n++;return db.transaction(...a)},close(){}}}}
 }
 
-test('at most one full read a day, whatever came of it: a later start reads the library keys and nothing else',async()=>{
+test('at most one new pass a day, whatever came of the last: a later start reads the library keys and nothing else',async()=>{
   const day=RETRY,t0=1e12
   const idb=fakeIndexedDB()
-  library(idb,{drafts:[1]})
-  // A run that ran out of time deletes nothing and records when it tried.
+  library(idb,{drafts:[1],records:{'hair:h':{name:'Other',item:{id:id(9)}}}})
+  // A run late at its first record makes no progress: the pass ends, nothing deleted, `at` is when.
   const over=await sweep(idb,{clock:()=>t0,budget:1,now:(()=>{let c=0;return ()=>c++?10:0})()}).catch(e=>e)
-  assert.ok(Array.isArray(over)?!over.length:over instanceof Error)
+  assert.equal(over?.name,'OutOfTime')
   assert.deepEqual(stored(idb),[id(1)])
   assert.deepEqual(idb.store(LIB,'assets').get(ATTEMPT_KEY),{at:t0})
   // Within a day: one transaction (the key read), nothing deleted, the record unchanged.
@@ -136,12 +141,12 @@ test('at most one full read a day, whatever came of it: a later start reads the 
 })
 
 test('the deadline also holds at a Blob and just before deleting (both: nothing deleted)',async()=>{
-  // `now` reads: the deadline, before the projects read, before each library record, then each Blob found
-  // ('blob at 4': the Blob in 'hair:h'); with no record and no other database: before the library database,
-  // then just before deleting ('delete at 4').
+  // `now` reads: the deadline, before each library record, then each Blob found ('blob at 3': the Blob in
+  // 'hair:h'); with no record and no other database: before the library database, then just before deleting
+  // ('delete at 3').
   for(const [fault,records,stop,outcome] of [
-    ['blob',{'hair:h':{thumb:new Blob(['x'])}},4,'OutOfTime'],
-    ['delete',{},4,'kept']]){
+    ['blob',{'hair:h':{thumb:new Blob(['x'])}},3,'OutOfTime'],
+    ['delete',{},3,'kept']]){
     const idb=fakeIndexedDB()
     library(idb,{drafts:[1],records})
     let calls=0
@@ -198,6 +203,131 @@ test('strike: any substring, either case, keys and values, nested; bytes as text
     [new Uint8Array(64),[id(1),id(2)]]]){
     const s=ids();strike(value,s);assert.deepEqual([...s],left)
   }
+})
+
+// ---- Passes: a library too large for one run is read over several starts ----
+
+// A run's clock: `n` library records fit (the deadline read, then n checks on time), the next check is late.
+const fits=n=>{let c=0;return {budget:1,now:()=>++c<=n+1?0:10}}
+const state=idb=>idb.store(LIB,'assets').get(ATTEMPT_KEY)
+const markers=idb=>all(idb).filter(k=>k.startsWith('sweep:kept:')).sort()
+const plain={look:{hair:'none'}}
+const run=(idb,n,t0)=>sweep(idb,{clock:()=>t0,...fits(n)}).catch(e=>e.name)
+
+test('a library too large for one run: later starts the same day go on from where the last stopped, and the draft goes',async()=>{
+  const t0=1e12
+  const idb=fakeIndexedDB()
+  // Six projects; only the last names draft 2. Two fit in a run.
+  library(idb,{drafts:[1,2],projects:{p0:{state:plain},p1:{state:plain},p2:{state:plain},p3:{state:plain},p4:{state:plain},
+    p5:{state:groomed(2)}}})
+  assert.equal(await run(idb,2,t0),'OutOfTime')
+  assert.deepEqual(state(idb),{pass:{ids:[id(1),id(2)],cursor:[0,'p1'],libraryDone:false,running:false}})
+  assert.equal(await run(idb,2,t0),'OutOfTime')
+  assert.deepEqual(state(idb),{pass:{ids:[id(1),id(2)],cursor:[0,'p3'],libraryDone:false,running:false}})
+  // p5 names draft 2: it leaves the pass. The library is done; the late check is the first database's.
+  assert.equal(await run(idb,2,t0),'OutOfTime')
+  assert.deepEqual(state(idb),{pass:{ids:[id(1)],cursor:[0,'p5'],libraryDone:true,running:false}})
+  // Nothing deleted before the whole library was read.
+  assert.deepEqual(stored(idb),[id(1),id(2)])
+  // The fourth start reads only what is outside the library, and deletes.
+  assert.deepEqual(await run(idb,2,t0),[id(1)])
+  assert.deepEqual(stored(idb),[id(2)])
+  assert.deepEqual(registry(idb),reg([1,2]))
+  // The pass is over: the next one in a day.
+  assert.deepEqual(state(idb),{at:t0})
+  assert.deepEqual(await run(idb,2,t0+1),[])
+  assert.deepEqual(state(idb),{at:t0})
+})
+
+test('a draft named only by a project the pass has not read yet is kept, however many runs it takes',async()=>{
+  const idb=fakeIndexedDB()
+  library(idb,{drafts:[1,2],projects:{a:{state:plain},b:{state:plain},c:{state:groomed(1)}}})
+  // One record a run: a, b, c; then the rest (two checks: the library database, then before deleting).
+  const outcomes=[]
+  for(const n of [1,1,1,2])outcomes.push(await run(idb,n,1e12))
+  assert.deepEqual(outcomes,['OutOfTime','OutOfTime','OutOfTime',[id(2)]])
+  assert.deepEqual(stored(idb),[id(1)])
+})
+
+test('a reference moved between starts into a part the pass has read is kept (library writes mark it)',async()=>{
+  // Each page writes through project-library.js tx(), as storage.js does.
+  for(const how of ['save as, then delete','history copied in a callback, then the old one deleted']){
+    ownLocks()
+    const idb=fakeIndexedDB()
+    globalThis.indexedDB=idb
+    try{
+      const item={recentId:'r',item:{id:id(2),name:'Photo draft'}}
+      library(idb,{drafts:[1,2,3],projects:{a:{state:plain},b:{state:plain},z:{state:groomed(1)}},
+        records:{'recent:c:x':{recentId:'x'},'recent:d:x':{recentId:'x'},'recent:z:r':item}})
+      // First start: a and b fit (Save As case), or every project and recent:c (history case).
+      const first=how.startsWith('save')?2:4
+      assert.equal(await run(idb,first,1e12),'OutOfTime',how)
+      assert.deepEqual(state(idb).pass.cursor,how.startsWith('save')?[0,'b']:[1,'recent:c:x'],how)
+      // A page, between starts: the reference moves behind the cursor, and the original goes.
+      const {tx}=await freshLibrary()
+      if(how.startsWith('save')){
+        await tx('projects','readwrite',t=>t.put({id:'a',state:groomed(1)},'a'))
+        await tx('projects','readwrite',t=>t.delete('z'))
+      }else{
+        await tx('assets','readwrite',t=>{
+          const rows=t.getAll(IDBKeyRange.bound('recent:z:','recent:z:~'))
+          rows.onsuccess=()=>{for(const row of rows.result)t.add(row,'recent:a:'+row.recentId)}
+          return rows
+        })
+        await tx('assets','readwrite',t=>t.delete('recent:z:r'))
+      }
+      const moved=how.startsWith('save')?1:2
+      assert.deepEqual(markers(idb),['sweep:kept:'+id(moved)],how)
+      // The pass goes on to its end: only draft 3 was named nowhere.
+      assert.deepEqual(await run(idb,20,1e12),[id(3)],how)
+      assert.deepEqual(stored(idb),[id(1),id(2)].sort(),how)
+      // The pass is over: its markers go.
+      assert.deepEqual(markers(idb),[],how)
+    }finally{delete globalThis.indexedDB}
+  }
+})
+
+test('a write while no pass runs, or naming no candidate, stores no marker',async()=>{
+  ownLocks()
+  const idb=fakeIndexedDB()
+  globalThis.indexedDB=idb
+  try{
+    library(idb,{drafts:[1,2],projects:{a:{state:plain},b:{state:plain}}})
+    const {tx}=await freshLibrary()
+    await tx('projects','readwrite',t=>t.put({id:'c',state:groomed(1)},'c'))
+    assert.deepEqual(markers(idb),[])
+    assert.equal(await run(idb,1,1e12),'OutOfTime')
+    await tx('projects','readwrite',t=>t.put({id:'d',state:groomed(9)},'d'))
+    assert.deepEqual(markers(idb),[])
+    // Control: the same write naming a candidate does.
+    await tx('projects','readwrite',t=>t.put({id:'d',state:groomed(2)},'d'))
+    assert.deepEqual(markers(idb),['sweep:kept:'+id(2)])
+  }finally{delete globalThis.indexedDB}
+})
+
+test('the cursor passes a record only once its Blobs are read',async()=>{
+  const idb=fakeIndexedDB()
+  library(idb,{drafts:[1,3],records:{'hair:a':{name:'A'},'hair:b':{thumb:new Blob(['x'+id(1)])},'hair:c':{name:'C'}}})
+  // Three records fit; the Blob in hair:b is the late check.
+  assert.equal(await run(idb,3,1e12),'OutOfTime')
+  assert.deepEqual(state(idb),{pass:{ids:[id(1),id(3)],cursor:[1,'hair:a'],libraryDone:false,running:false}})
+  assert.deepEqual(await run(idb,20,1e12),[id(3)])
+  assert.deepEqual(stored(idb),[id(1)])
+})
+
+test('a run that never finished (the page closed mid-read) ends the pass at the next start, deleting nothing',async()=>{
+  const t0=1e12
+  const idb=fakeIndexedDB()
+  library(idb,{drafts:[1],records:{
+    [ATTEMPT_KEY]:{pass:{ids:[id(1)],cursor:null,libraryDone:true,running:true}},['sweep:kept:'+id(9)]:true}})
+  assert.deepEqual(await sweep(idb,{clock:()=>t0}),[])
+  assert.deepEqual(stored(idb),[id(1)])
+  assert.deepEqual(state(idb),{at:t0})
+  assert.deepEqual(markers(idb),[])
+  // Control: the same pass, not running, goes on and deletes.
+  const ok=fakeIndexedDB()
+  library(ok,{drafts:[1],records:{[ATTEMPT_KEY]:{pass:{ids:[id(1)],cursor:null,libraryDone:true,running:false}}}})
+  assert.deepEqual(await sweep(ok,{clock:()=>t0}),[id(1)])
 })
 
 // ---- The lock: project-library.js sweeps only when asked, with the library to itself ----

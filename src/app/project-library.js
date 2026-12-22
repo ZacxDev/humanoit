@@ -1,4 +1,5 @@
 // The launcher reads browser saves before loading the character engine.
+import {sweepDrafts,guard} from './draft-sweep.js'
 let dbPromise
 function open(){
   return new Promise((resolve,reject)=>{
@@ -31,7 +32,6 @@ async function claim(locks=globalThis.navigator?.locks){
   if(sweepRequested)try{
     await locks.request(LIBRARY_LOCK,{mode:'exclusive',ifAvailable:true},async lock=>{
       if(!lock)return
-      const {sweepDrafts}=await import('./draft-sweep.js')
       await sweepDrafts({open}).catch(()=>{})
     })
   }catch{}
@@ -46,10 +46,16 @@ function database(){
   dbPromise??=claim().then(open)
   return dbPromise
 }
+// A write also takes 'assets': a value that names a candidate of a running
+// sweep pass stores a marker beside it, in the same transaction, so the pass
+// keeps that draft (draft-sweep.js guard). Every write to the library comes
+// through here.
 export async function tx(table,mode,fn,extra=[]){
   const db=await database()
   return new Promise((resolve,reject)=>{
-    const t=db.transaction([table,...extra],mode),q=fn(t.objectStore(table),t)
+    const write=mode==='readwrite'
+    const t=db.transaction([...new Set([table,...extra,...write?['assets']:[]])],mode),view=write?guard(t):t
+    const q=fn(view.objectStore(table),view)
     t.oncomplete=()=>resolve(q.result)
     t.onabort=t.onerror=()=>reject(t.error||Error('Cannot access the project library'))
   })

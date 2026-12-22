@@ -78,7 +78,8 @@ test('approved front view becomes a private editable attachment through one undo
   let bytes
   globalThis.indexedDB={open(){
     const req={result:{transaction(){
-      const tx={objectStore:()=>({put(data){bytes=data;return {}}})}
+      // get: the library's write guard reads the sweep pass (draft-sweep.js guard); none here.
+      const tx={objectStore:()=>({put(data){bytes=data;return {}},get:()=>({})})}
       queueMicrotask(()=>tx.oncomplete())
       return tx
     }}}
