@@ -1,11 +1,9 @@
-// Retargeting uses the operation
-// stack for the active preview asset.
+// Retarget bind-relative local motion onto a fitted character.
 import {Quaternion,Vector3} from 'three'
 import {profile} from './retarget-data.js'
 import {createFBIK} from './retarget-pbik.js'
 
 const q=()=>new Quaternion(),v=()=>new Vector3(),f=Math.fround
-const rootBasis=q().setFromAxisAngle(new Vector3(1,0,0),-Math.PI/2)
 
 // Normalize each joint’s distance along the chain by its total length.
 function parameters(chain,key){
@@ -48,37 +46,84 @@ function prepareChain(chain){
 function prepareSkeleton(body,rest){
   const {joints,rotations}=rest
   const byName=Object.create(null),count=body.jointNames.length
-  if(joints.length!==count*3||rotations.length!==count*4)throw new RangeError('Retarget skeleton dimensions')
-  const bones=profile.source.map(([name,parentName,x,y,z,qx,qy,qz,qw])=>{
+  if(joints.length!==count*3||rotations.length!==count*4||
+    body.jointBase?.length!==count*3||body.jointRotation?.length!==count*4)
+    throw new RangeError('Retarget skeleton dimensions')
+  const bones=profile.source.map(([name,parentName])=>{
     const parent=byName[parentName]
     const i=body.jointNames.indexOf(name)
-    if(i<0||body.parents[i]!== (parent?.i??-1))throw new RangeError('Invalid MetaHuman retarget hierarchy at '+name)
-    const sourceBindT=new Vector3(x,y,z),sourceBindQ=new Quaternion(qx,qy,qz,qw).normalize()
+    if(i<0||body.parents[i]!== (parent?.i??-1))throw new RangeError('Invalid retarget hierarchy at '+name)
+    // The body model already contains world-space neutral joints in cm.
+    const sourceBindT=v().fromArray(body.jointBase,3*i)
+    const sourceBindQ=q().fromArray(body.jointRotation,4*i).normalize()
+    const sourceOffset=sourceBindT.clone(),sourceLocal=sourceBindQ.clone()
     const refT=v().fromArray(joints,3*i).multiplyScalar(100)
     const refQ=q().fromArray(rotations,4*i).normalize()
     const invRefQ=refQ.clone().conjugate(), invLocal=invRefQ.clone(), offset=refT.clone()
     if(parent){
-      sourceBindT.applyQuaternion(parent.sourceBindQ).add(parent.sourceBindT)
-      sourceBindQ.premultiply(parent.sourceBindQ).normalize()
+      const inverse=parent.sourceBindQ.clone().conjugate()
+      sourceOffset.sub(parent.sourceBindT).applyQuaternion(inverse)
+      sourceLocal.premultiply(inverse)
       invLocal.multiply(parent.refQ)
       offset.sub(parent.refT).applyQuaternion(parent.invRefQ)
     }
     return byName[name]={
-      i,name,parent,invRefQ,invLocal,offset,refT,refQ,sourceBindT,sourceBindQ,
+      i,name,parent,invRefQ,invLocal,offset,refT,refQ,sourceBindT,sourceBindQ,sourceOffset,sourceLocal,
       sourceQ:q(),sourceT:v(),worldQ:q(),worldT:v(),local:q(),body:null,effector:false
     }
   })
   return {bones,byName,count}
 }
 
+// The full-body solve shares weight across both legs but a toe pin alone
+// can still swivel the heel. Finish the stance analytically in the fitted
+// knee plane, keeping both ankles planted without stretching either leg.
+function plantedStance(bones,byName){
+  const legs=['_l','_r'].map(side=>{
+    const hip=byName['thigh'+side],knee=byName['calf'+side]
+    const ankle=byName['foot'+side],toe=byName['ball'+side]
+    const upper=v().subVectors(knee.refT,hip.refT),lower=v().subVectors(ankle.refT,knee.refT)
+    const a=upper.length(),b=lower.length(),line=v().addVectors(upper,lower).normalize()
+    const pole=upper.clone().addScaledVector(line,-upper.dot(line))
+    if(pole.lengthSq()<1e-9)pole.set(0,0,1)
+    return {hip,knee,ankle,toe,upper:upper.normalize(),lower:lower.normalize(),a,b,pole:pole.normalize()}
+  })
+  const axis=v(),bend=v(),direction=v()
+  return ()=>{
+    // Lower the whole pose together if the shift exceeds one leg's reach.
+    let drop=0
+    for(const {hip,ankle,a,b} of legs){
+      const {x,y,z}=axis.subVectors(hip.worldT,ankle.refT)
+      drop=Math.max(drop,y-Math.sqrt(Math.max(0,(a+b)**2-x*x-z*z)))
+    }
+    if(drop>0)for(const bone of bones)if(bone.parent)bone.worldT.y-=drop
+    for(const {hip,knee,ankle,toe,upper,lower,a,b,pole} of legs){
+      axis.subVectors(ankle.refT,hip.worldT)
+      const reach=axis.length()
+      const along=(a*a-b*b+reach*reach)/(2*reach)
+      const height=Math.sqrt(Math.max(0,a*a-along*along))
+      axis.multiplyScalar(1/reach)
+      bend.copy(pole).addScaledVector(axis,-pole.dot(axis)).normalize()
+      knee.worldT.copy(hip.worldT).addScaledVector(axis,along).addScaledVector(bend,height)
+      hip.worldQ.setFromUnitVectors(upper,direction.subVectors(knee.worldT,hip.worldT).normalize()).multiply(hip.refQ)
+      knee.worldQ.setFromUnitVectors(lower,direction.subVectors(ankle.refT,knee.worldT).normalize()).multiply(knee.refQ)
+      ankle.worldT.copy(ankle.refT)
+      ankle.worldQ.copy(ankle.refQ)
+      toe.worldT.copy(toe.refT)
+      toe.worldQ.copy(toe.refQ)
+    }
+  }
+}
+
 // This separate pass exposes intermediate transforms for native solver
 // comparisons. All buffers are owned by the pass and reused on each frame.
 export function prepareRetargetPass(body,rest){
   const {bones,byName,count}=prepareSkeleton(body,rest)
-  const chains=Object.values(profile.chains).map(names=>prepareChain(names.map(n=>byName[n])))
+  const chains=profile.chains.map(names=>prepareChain(names.map(n=>byName[n])))
   const pelvis=byName.pelvis
-  const height=f(pelvis.refT.y),invHeight=f(1/f(pelvis.sourceBindT.y))
-  if(!(height>1e-4))throw new RangeError('Pelvis must be above the ground in Y-up metres')
+  if(!(pelvis.refT.y>1e-4&&pelvis.sourceBindT.y>1e-4))
+    throw new RangeError('Pelvis must be above the ground')
+  const heightRatio=pelvis.refT.y/pelvis.sourceBindT.y
   const hipRotation=pelvis.sourceBindQ.clone().conjugate().multiply(pelvis.refQ)
   const goals=profile.pins.map(names=>{
     const start=byName[names[0]],end=byName[names.at(-1)]
@@ -86,27 +131,33 @@ export function prepareRetargetPass(body,rest){
     const targetLength=f(start.refT.distanceTo(end.refT))
     if(!(sourceLength>1e-4&&targetLength>1e-4))throw new RangeError('Invalid IK reach at '+end.name)
     end.goalT=v();end.goalQ=q()
-    return {start,end,ratio:targetLength*f(1/sourceLength),rotation:end.sourceBindQ.clone().conjugate().multiply(end.refQ)}
+    const ratio=targetLength/sourceLength
+    const correction=v().subVectors(end.refT,start.refT)
+      .addScaledVector(v().subVectors(start.sourceBindT,end.sourceBindT),ratio)
+    return {start,end,ratio,correction,rotation:end.sourceBindQ.clone().conjugate().multiply(end.refQ)}
   })
-  const ik=createFBIK(byName)
+  const solve=createFBIK(byName),plant=plantedStance(bones,byName)
+  function ik(){
+    solve()
+    plant()
+  }
   const tmp=q(),align=q()
   function fk(localRotations,localTranslations){
     if(localRotations.length!==4*count||localTranslations.length!==3*count)
       throw new RangeError('Unexpected preview track length')
     for(let j=0;j<bones.length;j++){
-      const {i,sourceT,sourceQ,parent}=bones[j]
-      sourceQ.fromArray(localRotations,4*i).normalize()
-      sourceT.fromArray(localTranslations,3*i).multiplyScalar(100)
+      const {i,sourceT,sourceQ,parent,sourceOffset,sourceLocal}=bones[j]
+      sourceQ.fromArray(localRotations,4*i).normalize().premultiply(sourceLocal)
+      sourceT.fromArray(localTranslations,3*i).multiplyScalar(100).add(sourceOffset)
       if(parent){
         sourceT.applyQuaternion(parent.sourceQ).add(parent.sourceT)
         sourceQ.premultiply(parent.sourceQ).normalize()
-      }else sourceT.applyQuaternion(rootBasis)
+      }
     }
-    // PelvisMotionOp. This asset transfers the scaled absolute position.
-    pelvis.worldT.copy(pelvis.sourceT).multiplyScalar(invHeight).multiplyScalar(height)
+    // Scale motion relative to the fitted pelvis, preserving its rest position.
+    pelvis.worldT.subVectors(pelvis.sourceT,pelvis.sourceBindT).multiplyScalar(heightRatio).add(pelvis.refT)
     pelvis.worldQ.multiplyQuaternions(pelvis.sourceQ,hipRotation).normalize()
-    // TransformCurrentChainTransforms is a common left rotation of the
-    // entire source chain. Nlerp commutes with that rotation.
+    // Align each interpolated chain with its fitted parent's orientation.
     for(let i=0;i<chains.length;i++){
       const {parent,alignment,pairs}=chains[i]
       if(parent)align.copy(parent.worldQ).multiply(alignment).multiply(tmp.copy(parent.sourceQ).conjugate())
@@ -129,8 +180,13 @@ export function prepareRetargetPass(body,rest){
     }
     // Stretch is relative to the source's straight-line bind reach.
     for(let i=0;i<goals.length;i++){
-      const {start,end,ratio,rotation}=goals[i]
-      end.goalT.subVectors(end.sourceT,start.sourceT).multiplyScalar(ratio).add(start.worldT)
+      const {start,end,ratio,correction,rotation}=goals[i]
+      if(start.parent===pelvis){
+        end.goalT.copy(end.refT)
+        end.goalQ.copy(end.refQ)
+        continue
+      }
+      end.goalT.subVectors(end.sourceT,start.sourceT).multiplyScalar(ratio).add(start.worldT).add(correction)
       end.goalQ.multiplyQuaternions(end.sourceQ,rotation).normalize()
       // To avoid unstable Euler angles, snap nearly
       // vertical goals to +/-90 degrees pitch with zero roll. Expressed
@@ -158,8 +214,8 @@ function writeZYX(d,k,r){
 }
 
 /**
- * Compile once for a given target bind. The caller supplies absolute DNA
- * XYZW rotations, metric local translations and zeroed poser channels.
+ * Compile once for a given target bind. The caller supplies bind-relative
+ * XYZW rotations, metric local translation deltas and zeroed poser channels.
  * Returns the same output array. No sample state is carried across calls.
  */
 export function createRetargeter(body,rest){

@@ -1,25 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {read,rig} from '../../scripts/qa/shape.mjs'
-import {clips,readClip} from '../../src/motion/clip.js'
+import {clips,loadClip as clip} from '../../src/motion/clip.js'
 import {animateIdentity} from '../../src/motion/frame.js'
 import {calculate,project} from '../../src/app/models.js'
 import {normalizeProject} from '../../src/app/storage.js'
 import {loadEpicPresets} from '../../src/presets/epic.js'
 import {stateFor} from '../../src/app/runtime.js'
-const clip=async id=>readClip(id,await read('public/motion/'+id+'.fmo'))
 function max(a,b){
  let value=0
  assert.equal(a.length,b.length)
  for(let i=0;i<a.length;i++)value=Math.max(value,Math.abs(a[i]-b[i]))
  return value
 }
-test('All Creator preview assets load independently and sample unwrapped local rotations',async()=>{
+test('Built-in tracks sample independently on the loaded rig',async()=>{
+ const body=await rig()
+ await body.enableHead({bytes:await read('public/head/model-v1.bin')})
  assert.equal(Object.keys(clips).length,1)
  let count=0
  for(const id of Object.keys(clips)){
    const item=await clip(id)
-   const a=item.sampler(),b=item.sampler()
+   const a=item.sampler({rig:body}),b=item.sampler({rig:body})
    const x=a(item.length*.51)
    const raw=x.raw.slice()
    b(item.length)
@@ -35,14 +36,11 @@ test('All Creator preview assets load independently and sample unwrapped local r
  }
  assert.equal(count,1)
 })
-test('Clip integrity and clock guards reject corrupt inputs',async()=>{
- const source=new Uint8Array(await read('public/motion/Idle.fmo'))
- source[source.length-1]^=1
- await assert.rejects(readClip('Idle',source),/Damaged/)
- await assert.rejects(readClip('arbitrary',source),/Unknown/)
+test('Built-in tracks reject unknown names and invalid clocks',async()=>{
+ await assert.rejects(clip('arbitrary'),/Unknown/)
  const idle=await clip('Idle')
  assert.equal(idle.body.fps,30);assert.equal(idle.face.fps,60)
- assert.throws(()=>idle.sampler()(NaN),/Invalid/)
+ assert.throws(()=>idle.sampler({rig:{jointNames:[]}})(NaN),/Invalid/)
 })
 test('Keeping a pose reconstructs the animated surface, undo source and authored measurement pins remain intact',async()=>{
  const b=await rig()

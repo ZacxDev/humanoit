@@ -79,25 +79,37 @@ function concatBytes(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-/** Deterministic 128-bit content key for Ogawa cache/dedup tags */
+/**
+ * Deterministic 128-bit content key for Ogawa cache/dedup tags.
+ * Two 64-bit FNV-style lanes held as 32-bit halves: the prime is 2^40 + 0x1b3,
+ * so h * prime mod 2^64 is (h * 0x1b3) plus lo << 40. This avoids a BigInt per byte.
+ */
 function contentKey(blocks: Uint8Array[]): Uint8Array {
-  let h1 = 0x6c62272e07bb0142n;
-  let h2 = 0x62b821756295c58dn;
-  const prime = 0x00000100000001b3n;
-  const mask64 = 0xffffffffffffffffn;
+  let lo1 = 0x07bb0142, hi1 = 0x6c62272e;
+  let lo2 = 0x6295c58d, hi2 = 0x62b82175;
   for (const block of blocks) {
-    const step = block.byteLength > 65536 ? 7 : 1;
-    for (let i = 0; i < block.byteLength; i += step) {
-      const b = BigInt(block[i]);
-      h1 = ((h1 ^ b) * prime) & mask64;
-      h2 = ((h2 ^ (b + BigInt(i & 255))) * prime) & mask64;
+    const n = block.byteLength;
+    const step = n > 65536 ? 7 : 1;
+    for (let i = 0; i < n; i += step) {
+      const b = block[i];
+      let x = (lo1 ^ b) >>> 0, t = x * 0x1b3;
+      hi1 = (Math.imul(hi1, 0x1b3) + ((t / 0x100000000) | 0) + (x << 8)) >>> 0;
+      lo1 = t >>> 0;
+      x = (lo2 ^ (b + (i & 255))) >>> 0;
+      t = x * 0x1b3;
+      hi2 = (Math.imul(hi2, 0x1b3) + ((t / 0x100000000) | 0) + (x << 8)) >>> 0;
+      lo2 = t >>> 0;
     }
-    h1 = ((h1 ^ BigInt(block.byteLength)) * prime) & mask64;
+    const x = (lo1 ^ n) >>> 0, t = x * 0x1b3;
+    hi1 = (Math.imul((hi1 ^ Math.floor(n / 0x100000000)) >>> 0, 0x1b3) + ((t / 0x100000000) | 0) + (x << 8)) >>> 0;
+    lo1 = t >>> 0;
   }
   const out = new Uint8Array(16);
   const dv = new DataView(out.buffer);
-  dv.setBigUint64(0, h1, true);
-  dv.setBigUint64(8, h2, true);
+  dv.setUint32(0, lo1, true);
+  dv.setUint32(4, hi1, true);
+  dv.setUint32(8, lo2, true);
+  dv.setUint32(12, hi2, true);
   return out;
 }
 

@@ -1,3 +1,4 @@
+import {freeToeBends,toeBendLocks} from '../dynamics/air-toes.js'
 import {toes} from '../extremities/controls.js'
 import {restProfile} from '../extremities/rest-profile.js'
 import {sourceFootDetail} from '../extremities/foot-detail.js'
@@ -86,10 +87,23 @@ export function restPanel(ctx){
   },phase,{scene:phase!=='drag'})
   const auto=toggle('Relax in motion',false,v=>write(p=>{p.enabled=v}))
   const check=auto.querySelector('input')
+  const warning=info('')
+  const free=button('Free toe bends',()=>ctx.edit(s=>{
+    for(const side of active){
+      if(read(s,side).enabled&&toeBendLocks(s.digits,side).some(Boolean))freeToeBends(s.digits,side)
+    }
+  }),'LockKeyholeOpen','secondary fill','Clear manual toe bends, curl and lift on the listed feet. Keep animation keys.')
   ctx.watch(()=>{
     const enabled=active.filter(side=>read(ctx.s,side).enabled)
     check.checked=enabled.length===active.length
     check.indeterminate=enabled.length>0&&!check.checked
+    const locked=[]
+    for(const side of enabled){
+      const flags=toeBendLocks(ctx.s.digits,side)
+      if(flags.some(Boolean))locked.push(side+' foot ('+names.filter((_,i)=>flags[i]).join(', ')+')')
+    }
+    free.hidden=!locked.length
+    warning.textContent=locked.length?'Manual poses block relaxation on the '+locked.join(' and the ')+'. Clear these bends, curl and lift to allow relaxation. Animation keys still apply.':''
   })
   const reset=tool('RotateCcw','Reset resting toes',e=>{
     e.preventDefault()
@@ -112,5 +126,5 @@ export function restPanel(ctx){
         })
       })
   })
-  return section(ctx,'Resting toes',[auto,info('Lift always previews these settings. Enable motion to relax free toes in supported animations.'),...controls],false,reset)
+  return section(ctx,'Resting toes',[auto,info('Lift always previews these settings. Enable motion to relax free toes in supported animations.'),warning,free,...controls],false,reset)
 }

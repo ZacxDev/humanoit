@@ -1,4 +1,8 @@
+import {directLibrary} from '../platform/library-cache.js'
+import {featureBytes} from '../platform/features.js'
+import {addPackageFiles} from '../platform/pack-reader.js'
 import {libraryRoute} from '../../services/content-catalog.mjs'
+import {characterPackages} from '../../services/character-catalog.mjs'
 import files from '../../services/pack-files.json' with {type:'json'}
 import {matchesHash,managed,modelRoute} from '../../services/package-catalog.mjs'
 import {localFetch,ensureCompanion} from '../platform/companion.js'
@@ -13,12 +17,23 @@ export function terms(item){
   return item.terms?attr(h('a','',item.license),{href:item.terms,target:'_blank',rel:'noopener noreferrer'}):item.license
 }
 
+export class CompanionUpdateRequired extends Error {}
+
 export async function transferPackage(model,route,signal,report){
   const result=await localFetch('packages',route,{
     signal,method:'POST',headers:{'X-Humanoit':model.revision}
   },{interactive:false})
-  if(!result.ok||!result.headers.get('content-type')?.includes('application/x-ndjson'))
-    throw Error(result.status===409?'Already installing. Check again shortly.':'Update the local service, then try again.')
+  const type=result.headers.get('content-type')||''
+  // Older Companions reject the new head and rig revisions before starting
+  // a transfer. Other 400 responses (including invalid bodies) are unrelated.
+  if(web&&result.status===400&&type.includes('application/json')&&
+    (model===characterPackages.head||model===characterPackages.rig)){
+    const data=await result.json().catch(()=>null)
+    if(data?.error==='Review the current package terms first.')
+      throw new CompanionUpdateRequired('Update Companion to install “'+model.title+'”.')
+  }
+  if(!result.ok||!type.includes('application/x-ndjson'))
+    throw Error(result.status===409?'Already installing. Check again shortly.':'Could not start the download. Check your connection and try again.')
   const reader=result.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer='',verified=false
   while(true){
@@ -34,7 +49,10 @@ export async function transferPackage(model,route,signal,report){
     }
   }
   if(!verified||buffer)throw Error('Installation interrupted. Check again to verify the files.')
-  if(route===libraryRoute)window.dispatchEvent(new CustomEvent('humanoit-library-installed',{detail:model.id}))
+  if(route===libraryRoute){
+    addPackageFiles(model.keys)
+    window.dispatchEvent(new CustomEvent('humanoit-library-installed',{detail:model.id}))
+  }
 }
 
 const jobs=new Map()
@@ -54,7 +72,31 @@ export function ensureModel(id){
 }
 
 export async function modelBytes(id){
+  if(directLibrary)return featureBytes(id)
   if(!await ensureModel(id))throw new DOMException('Package installation cancelled.','AbortError')
+  return readModel(id)
+}
+
+// Never interactive and reads no model bytes: whether every model in `ids` is installed through Companion. The
+// browser library serves no catalog model this way (installedModelBytes returns null there), so: false.
+export async function modelsInstalled(ids){
+  for(const id of ids)if(!Object.hasOwn(managed,id))throw Error('Unknown package.')
+  if(directLibrary)return false
+  const status=await packageStatus().catch(()=>null)
+  return ids.every(id=>!!status?.installed?.includes(id))
+}
+
+// Never interactive: the model's bytes when it is already installed, else null (no dialog, no pairing, no
+// download). For optional steps that skip silently without their package (match-image nose fit).
+export async function installedModelBytes(id){
+  if(!Object.hasOwn(managed,id))throw Error('Unknown package.')
+  if(directLibrary)return featureBytes(id).catch(()=>null)
+  const status=await packageStatus().catch(()=>null)
+  if(!status?.installed?.includes(id))return null
+  return readModel(id)
+}
+
+async function readModel(id){
   const response=await localFetch('packages',modelRoute(id),{cache:'no-store'},{interactive:false})
   if(!response.ok)throw Error('Package unavailable. Check Settings → Packages.')
   const bytes=await response.arrayBuffer()

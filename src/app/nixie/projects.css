@@ -202,6 +202,24 @@
   transform: translateX(2px);
 }
 
+.pg-app-actions button.pg-open-wizard {
+  border-color: #5a8eed;
+  background: #2361c8;
+  color: white;
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.12), 0 2px 5px rgb(0 0 0 / 0.16);
+}
+
+.pg-app-actions .pg-open-wizard:hover:not(:disabled) {
+  background: #306dd7;
+  border-color: #8ab4ff;
+  color: white;
+}
+
+.pg-open-wizard:focus-visible {
+  outline: 2px solid #a6c7ff;
+  outline-offset: 2px;
+}
+
 .pg-welcome-foot {
   display: flex;
   align-items: center;

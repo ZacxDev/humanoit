@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createServer} from 'node:http'
 import {once} from 'node:events'
-import {characterBase,characterInstallSize,characterPackages,generatedKeys,missingCharacter,requiredKeys,revision,sourceHost} from '../../services/character-catalog.mjs'
+import {characterBase,characterInstallSize,characterPackages,generatedKeys,missingCharacter,requiredKeys,sourceHost} from '../../services/character-catalog.mjs'
 import {fetchSources,privateDirectory,unpackSources} from '../../services/character-download.mjs'
 import {packageHandler} from '../../services/package-service.mjs'
 import {installCharacter} from '../../services/character-install.mjs'
@@ -29,13 +29,13 @@ const options=()=>({signal:new AbortController().signal,progress:()=>{}})
 test('the data-only catalog builds in dependency order and fully satisfies startup',()=>{
   const groups=Object.values(characterPackages)
   assert.equal(groups[0].id,'body')
-  assert.equal(characterInstallSize(groups),379087656)
-  assert.equal(generatedKeys.size,114)
-  assert.equal(requiredKeys.length,112)
+  assert.equal(characterInstallSize(groups),145746981)
+  assert.equal(generatedKeys.size,15)
+  assert.equal(requiredKeys.length,15)
   assert.ok([...generatedKeys.keys()].every(key=>!key.endsWith('.wasm')))
   assert.deepEqual(missingCharacter(generatedKeys.keys()),[])
   assert.deepEqual(missingCharacter(requiredKeys.slice(1)),requiredKeys.slice(0,1))
-  assert.equal(new Set(groups.flatMap(item=>item.sources.map(s=>s.pack))).size,99)
+  assert.equal(new Set(groups.flatMap(item=>item.sources.map(s=>s.pack))).size,21)
 })
 
 test('one pinned Epic archive serves both inputs, caches only verified members and repairs equal-size corruption',async t=>{
@@ -59,21 +59,15 @@ test('one pinned Epic archive serves both inputs, caches only verified members a
   assert.deepEqual((await readdir(dir)).sort(),items.map(item=>item.sha256).sort())
 })
 
-test('a direct publisher path uses the pinned revision and a changed response is never installed',async t=>{
+test('setup uses only pinned dependency packs and rejects oversized transfers',async t=>{
   const dir=await temp(t)
-  const source={...items[0],direct:true,path:'Engine/Example/Test File.h',compressed:3}
-  let response=Buffer.from('bad')
-  t.mock.method(globalThis,'fetch',async url=>{
-    assert.equal(url,'https://raw.githubusercontent.com/UnrealEngine/UnrealEngine/'+revision+'/Engine/Example/Test%20File.h')
-    return new Response(response)
-  })
-  await assert.rejects(fetchSources(dir,[source],options()),/verification failed/)
-  response=Buffer.from('toolong')
-  await assert.rejects(fetchSources(dir,[source],options()),/exceeded/)
+  assert.deepEqual(Object.keys(characterPackages),['body','head','rig','dna','maps'])
+  const sources=Object.values(characterPackages).flatMap(group=>group.sources)
+  assert.equal(new Set(sources.map(s=>s.name)).size,23)
+  assert.ok(sources.every(s=>!s.direct&&s.remote&&s.pack))
+  t.mock.method(globalThis,'fetch',async()=>new Response(Buffer.concat([archive,Buffer.alloc(1)])))
+  await assert.rejects(fetchSources(dir,items,options()),/exceeded/)
   assert.deepEqual(await readdir(dir),[])
-  response=Buffer.from('abc')
-  const {a}=await fetchSources(dir,[source],options())
-  assert.equal(await readFile(a,'utf8'),'abc')
 })
 
 test('interruption, changed pack or bad member never publish an incomplete archive',async t=>{

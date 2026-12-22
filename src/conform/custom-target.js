@@ -1,23 +1,15 @@
 import {approximateHead,selectSection} from './head-target.js'
 import {Matrix4,Vector3,Quaternion} from 'three'
 import {alignCustom} from './custom/index.js'
+import {extent,inferUp} from './import-axis.js'
 import {units} from './apply.js'
 import {rigFromFile} from './body.js'
 import {reduceScan} from './scan.js'
 
+export {extent}
 export const registrationDefaults=()=>({
-  variant:'combined',aligned:false,up:'y',units:'auto',turn:'0',height:0,offset:[0,0,0],flipWinding:false
+  variant:'combined',aligned:false,up:'auto',units:'auto',turn:'0',height:0,offset:[0,0,0],flipWinding:false
 })
-export function extent(p){
-  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
-  for(let i=0;i<p.length;i++){
-    const k=i%3
-    if(!Number.isFinite(p[i]))throw Error('The scan contains invalid coordinates.')
-    if(p[i]<lo[k])lo[k]=p[i]
-    if(p[i]>hi[k])hi[k]=p[i]
-  }
-  return {lo,hi,span:lo.map((v,k)=>hi[k]-v)}
-}
 function transform(input,matrix){
   const out=new Float32Array(input.length),v=new Vector3()
   for(let i=0;i<input.length;i+=3)v.fromArray(input,i).applyMatrix4(matrix).toArray(out,i)
@@ -28,12 +20,13 @@ export function movePins(pins,from,to){
   return pins.map(pin=>({...pin,position:new Vector3().fromArray(pin.position).applyMatrix4(matrix).toArray()}))
 }
 export function buildTarget(b,mesh,head,options){
-  const {variant,up,turn,offset,height}=options
+  const {variant,turn,offset,height}=options
+  const box=extent(mesh.positions)
+  const up=options.up==='auto'?(mesh.format==='OBJ'?inferUp(box,variant):'y'):options.up
   const unit=units(mesh,variant,options.units)
   const angle={y:0,z:-Math.PI/2,negative:Math.PI}[up]
   const frame=new Matrix4().makeRotationY(Number(turn)*Math.PI/180).multiply(new Matrix4().makeRotationX(angle))
   const axis=up==='z'?2:1
-  const box=extent(mesh.positions)
   let min=box.lo[axis]*unit,max=box.hi[axis]*unit
   const hu=head?.format==='OBJ'&&mesh.format==='OBJ'?unit:head?units(head,'head',options.units):1
   if(head){
@@ -59,7 +52,7 @@ export function buildTarget(b,mesh,head,options){
     const rotation=new Quaternion().setFromRotationMatrix(frame),q=new Quaternion()
     for(let k=0;k<rig.rotations.length;k+=4)q.fromArray(rig.rotations,k).premultiply(rotation).normalize().toArray(rig.rotations,k)
   }
-  return {variant,positionsCm,triangles:mesh.triangles,head:extra,alignment,matrix:m,unit,spans,cm,nativeHeight,
+  return {variant,positionsCm,triangles:mesh.triangles,head:extra,alignment,matrix:m,up,unit,objUnit:mesh.format==='OBJ'?unit:hu,spans,cm,nativeHeight,
     jointRotations:rig?.rotations,flipWinding:options.flipWinding}
 }
 export async function demoScan(b,variant='combined'){
@@ -91,18 +84,4 @@ export function deltaPreview(fit,weight=1,neutral=false){
   if(!neutral)return start.map((v,i)=>fit.fittedPositionsCm[i]+(v-fit.fittedPositionsCm[i])*weight)
   return start.map((v,i)=>v-(1-weight)*fit.scale*fit.vertexDeltasCm[i])
 }
-export function readPins(value,available){
-  if(typeof value==='string')value=JSON.parse(value)
-  const rows=Array.isArray(value)?value:value?.keypoints
-  if(!Array.isArray(rows)||rows.length>available.length)throw Error('Choose a key point JSON file for this mesh.')
-  const seen=new Set()
-  return rows.map(p=>{
-    const point=available.find(k=>k.index===p?.index||(p?.index==null&&k.name===p?.name))
-    if(!point||seen.has(point.index))throw Error('Unknown or repeated template point.')
-    const pos=p.position
-    if(!Array.isArray(pos)||pos.length!==3||pos.some(v=>!Number.isFinite(v)||Math.abs(v)>1e5))
-      throw Error('Each correspondence requires three coordinates in centimetres.')
-    seen.add(point.index)
-    return {index:point.index,position:pos.slice()}
-  })
-}
+export {readPins} from './scan-pins.js'

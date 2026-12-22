@@ -9,7 +9,7 @@ import {join} from 'node:path'
 import {packageBase,supportsPackageRoute} from '../../services/package-catalog.mjs'
 import {libraryStore} from '../../services/content-store.mjs'
 import {packageHandler} from '../../services/package-service.mjs'
-import {libraryProtocol,libraryItems,contentManifest,contentOrigin,manifestRecord,libraryObjects,objectName,
+import {libraryProtocol,localFeet,contentItems,libraryItems,contentManifest,contentOrigin,manifestRecord,libraryObjects,objectName,
   libraryRoute,libraryStatusRoute} from '../../services/content-catalog.mjs'
 import {hostedObjects} from '../../deploy/bucket.mjs'
 import {webServer} from '../../deploy/web.mjs'
@@ -40,15 +40,21 @@ test('previous Companion keeps its existing routes without probing unsupported l
 
 test('starter IDs and the independently versioned Humanoit library stay consistent',()=>{
   assert.equal(names.asian,'Petite')
+  assert.equal(names.anime,'Anime')
   assert.equal(presets.neutral.label,'Neutral')
-  assert.deepEqual(starter.feet.map(f=>f.id),['defined-instep','soft-porcelain','forefoot-contact'])
+  assert.deepEqual(starter.feet.map(f=>f.id),['defined-instep','soft-porcelain','forefoot-contact','footsie2'])
   assert.deepEqual(starter.hands.map(h=>h.id),['tapered-almond'])
   assert.ok(starter.hands.every(h=>h.name&&h.identity.version===1))
-  assert.ok(starter.feet.every(f=>f.name&&f.identity.version===1))
+  assert.ok(starter.feet.slice(0,3).every(f=>f.name&&f.identity.version===1))
   const ids=new Set(starter.garments.map(g=>g.id))
+  assert.ok(ids.has('motoJacket'))
   assert.equal(ids.size,starter.garments.length)
   assert.deepEqual(starter.bodies[0].outfit,['sandShorts','sandTop'])
-  for(const id of starter.bodies[0].outfit)assert.ok(ids.has(id))
+  for(const body of starter.bodies){
+    for(const id of body.outfit)assert.ok(ids.has(id))
+    if(body.face)assert.ok(starter.faces.some(face=>face.id===body.face))
+    if(body.hair?.packageId)assert.ok(libraryItems.some(item=>item.kind==='hairstyle'&&item.id===body.hair.packageId))
+  }
   const reserved=new Set(['procedural'])
   for(const item of libraryItems){
     assert.ok(/^[a-z0-9-]{1,80}$/.test(item.id))
@@ -175,4 +181,90 @@ test('first setup offers the official face and hairstyle as separate verified pa
   assert.deepEqual(faceRecipe(face,bytes).head,data.head)
   assert.throws(()=>faceRecipe(hair,bytes),/does not match/)
   assert.throws(()=>faceRecipe({...face,version:99},bytes),/does not match/)
+})
+
+test('Lexi shares the face download path with a separately pinned small preview',async()=>{
+  const {facePackages,faceRecipe,verifiedFile}=await import('../../src/content/character-library.js')
+  const item=facePackages.find(item=>item.id==='lexi')
+  assert.ok(item.starter&&item.distributable&&libraryItems.includes(item))
+  assert.ok(item.preview.bytes<16000)
+  assert.deepEqual(libraryObjects.get(objectName(item.preview)),item.preview)
+  assert.ok(!item.keys.some(key=>key.endsWith('.jpg')))
+  const data={format:'humanoit-face-1',id:item.id,version:1,head:{preset:'neutral'},look:{},lighting:{}}
+  const bytes=thumb=>Buffer.from(JSON.stringify({...data,thumb}))
+  const portrait='data:image/jpeg;base64,QQ=='
+  await assert.rejects(verifiedFile(item.keys[0],bytes(portrait)),/verification/)
+  assert.throws(()=>faceRecipe(item,bytes('https://example.invalid/preview.jpg')),/portrait/)
+  assert.equal(faceRecipe(item,bytes(portrait)).thumb,portrait)
+})
+
+test('public Footsie revisions are starter downloads and exclude the original cage and source maps',async t=>{
+  const preset=starter.feet[3]
+  const items=libraryItems.filter(item=>item.kind==='feet')
+  assert.deepEqual(items.map(item=>item.id),preset.packages)
+  assert.ok(items.every(item=>item.starter&&item.version===2))
+  assert.deepEqual(items.map(item=>item.keys.length),[9,3])
+  assert.ok(items[0].keys.includes('Addons/footsie2/binding.json'))
+  const root=await mkdtemp(join(tmpdir(),'humanoit-private-feet-'))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const store=libraryStore({root,pack:root,download:()=>assert.fail('unexpected network request')})
+  for(const item of localFeet){
+    const doc=Buffer.from(contentManifest(item))
+    assert.deepEqual(manifestRecord(item.revision),pin(doc))
+    assert.ok(!libraryObjects.has(objectName(pin(doc))))
+    const {files}=JSON.parse(doc)
+    item.keys.forEach((key,i)=>{
+      if(/(fit\.(json|bin)|\.png)$/.test(key))assert.ok(!libraryObjects.has(objectName(files[i])))
+    })
+    await assert.rejects(store.install(item.revision,()=>{},new AbortController().signal),/Local import only/)
+  }
+})
+
+test('a verified prior starter adds both foot packages once, preserving local studies and offline work',async()=>{
+  const {syncLibrary}=await import('../../src/platform/library-sync.js')
+  const items=contentItems.filter(item=>item.kind==='feet')
+  const keys=items.flatMap(item=>item.keys)
+  const installed=new Set(),calls=[]
+  const options={items,status:async item=>installed.has(item.revision)?'installed':'missing',
+    install:async item=>{calls.push(item.id);installed.add(item.revision)}}
+  assert.deepEqual(await syncLibrary(['core',...keys],options),['core'])
+  installed.add(libraryItems.find(item=>item.id==='porcelain').revision)
+  assert.deepEqual(await syncLibrary(['core'],options),['core'])
+  installed.add(libraryItems.find(item=>item.id==='sora-05').revision)
+  for(const change of [{starter:false},{terms:'new'},{source:'elsewhere'},{distributable:false},{revision:'unknown'}]){
+    assert.deepEqual(await syncLibrary([],{...options,items:[{...items[0],...change}]}),[])
+  }
+  for(const item of localFeet)installed.add(item.revision)
+  assert.deepEqual(await syncLibrary([],options),localFeet.flatMap(item=>item.keys))
+  for(const item of localFeet)installed.delete(item.revision)
+  assert.deepEqual(calls,[])
+  assert.deepEqual(await syncLibrary(['core'],{...options,install:async()=>{}}),['core'])
+  assert.deepEqual(await syncLibrary(['core'],options),['core',...keys])
+  assert.deepEqual(await syncLibrary(['core'],options),['core',...keys])
+  assert.deepEqual(calls,starter.feet[3].packages)
+})
+
+test('only verified older first-party packages with unchanged terms update on workspace open',async()=>{
+  const {releases,syncLibrary}=await import('../../src/platform/library-sync.js')
+  for(const item of libraryItems.filter(item=>item.publisher==='Humanoit'&&item.source===contentOrigin)){
+    const recorded=releases.find(r=>r.id===item.id&&r.version===item.version)
+    assert.ok(recorded,'Record the release pins for '+item.id)
+    for(const [key,value] of Object.entries(recorded))assert.equal(item[key],value)
+  }
+  const v1=libraryItems.find(item=>item.id==='porcelain')
+  const v2={...v1,version:2,revision:'123-'+'1'.repeat(64)}
+  const installed=new Set(),calls=[]
+  const options={items:[v2],status:async item=>installed.has(item.revision)?'installed':'missing',
+    install:async item=>{calls.push(item.id);installed.add(item.revision)}}
+  assert.deepEqual(await syncLibrary([],options),[])
+  installed.add(v1.revision)
+  for(const change of [{version:1},{distributable:false},{publisher:'Other'},{terms:'new'},{license:'changed'},{source:'other'}]){
+    assert.deepEqual(await syncLibrary([],{...options,items:[{...v2,...change}]}),[])
+  }
+  assert.deepEqual(calls,[])
+  assert.deepEqual(await syncLibrary([],options),v2.keys)
+  assert.deepEqual(await syncLibrary([],options),v2.keys)
+  assert.deepEqual(calls,[v2.id])
+  installed.delete(v2.revision)
+  assert.deepEqual(await syncLibrary(['core'],{...options,install:async()=>{}}),['core'])
 })

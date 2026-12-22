@@ -1,7 +1,9 @@
 // A pressed skirt has a ridge and a return at every pleat. All three layers
 // of a return remain triangles in the simulated surface, including the hem.
+import {bindTacks} from './pattern-tacks.js'
+import {seamTable} from './pattern-weld.js'
 import {seatPleats} from './seated-pleats.js'
-import {sampleEdge} from './pattern.js'
+import {panelSpacing,sampleEdge} from './pattern.js'
 import {sections,waistHeight,attachAnchors} from './pattern-fit.js'
 
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
@@ -28,26 +30,32 @@ function sample(panel,t,f){
   return {x:side.x+cut.x-straight.x,y:side.y+cut.y-straight.y}
 }
 function joins(pattern,chains){
-  const result=[],seen=new Set()
+  const {connect,seams,seamPairs}=seamTable(pattern)
   function range(s){
     const chain=chains.get(s.panel)[s.edge]
     const start=Math.round((s.start??0)*(chain.length-1)),end=Math.round((s.end??1)*(chain.length-1))
     return {steps:Math.abs(end-start),at:t=>chain[Math.round(lerp(start,end,t))]}
   }
-  for(const s of pattern.seams){
+  for(const [index,s] of pattern.seams.entries()){
     const a=range(s.a),b=range(s.b),n=Math.max(1,a.steps,b.steps)
-    for(let i=0;i<=n;i++){
-      const x=a.at(i/n),y=b.at(i/n),key=Math.min(x,y)*65536+Math.max(x,y)
-      if(x===y||seen.has(key))continue
-      seen.add(key)
-      result.push([x,y,{strength:s.strength??1,tear:s.tear}])
-    }
+    for(let i=0;i<=n;i++)connect(index,a.at(i/n),b.at(i/n))
   }
-  return result
+  return {seams,seamPairs}
+}
+
+// Fold creases fix the columns. Side seams and the seated solve need a
+// common row count, so honor the most demanding panel on the shared grid.
+export function pleatGrid(pattern){
+  const count=clamp(Math.round(pattern.pleats.count*.5),4,16)
+  const rows=Math.max(4,...pattern.panels.map(panel=>{
+    const p=panel.points
+    return Math.ceil(Math.abs(p[3].y-p[0].y)/panelSpacing(pattern,panel)/2)
+  }))
+  return {count,rows,cols:5*count}
 }
 
 export function pleatedMesh(pattern,{body,frame,item,layer=0}){
-  const pleats=pattern.pleats,count=clamp(Math.round(pleats.count*.5),4,16)
+  const pleats=pattern.pleats,{count,rows,cols}=pleatGrid(pattern)
   const depth=clamp(pleats.depth,3,45)*.001
   const waist=waistHeight(frame),size=clamp((frame?.stature||170)/170,.65,1.45)
   const {offset=3,ease=0,length=100,autoSize=true}=item?.regions?.whole?.fit??{}
@@ -57,11 +65,11 @@ export function pleatedMesh(pattern,{body,frame,item,layer=0}){
   const originFrame=seated?{...frame,positions:frame.restPositions}:frame
   const cutWaist=seated?waistHeight(originFrame):waist
   const {at}=sections(body,originFrame,cutWaist,extra)
-  const rows=Math.max(4,Math.ceil(Math.max(...pattern.panels.map(({points:p})=>Math.abs(p[3].y-p[0].y)))/(pattern.spacing||30)/2))
-  const cols=5*count,width=cols+1
+  const width=cols+1
   if(width*(rows*2+1)*pattern.panels.length>64000)throw Error('Increase particle spacing for this cut.')
   const positions=[],indices=[],groups=[],panelIds=[],rest=[],uv=[],grain=[],pins=new Set(),elastic=[],pinnedElastic=new Set(),creases=[]
-  const chains=new Map()
+  const chains=new Map(),vertices=new Map()
+  const tackPoints=(pattern.tacks??[]).flatMap(({a,b})=>[a,b])
   for(const [index,panel] of pattern.panels.entries()){
     const start=indices.length,base=positions.length/3,back=panel.placement==='back',sign=back?-1:1
     const rot=(panel.rotation||0)*Math.PI/180,cs=Math.cos(rot),sn=Math.sin(rot)
@@ -143,19 +151,22 @@ export function pleatedMesh(pattern,{body,frame,item,layer=0}){
         for(let t=1;t<line.length;t++)elastic.push([line[t-1],line[t],q.elastic])
       }
     }
-    for(const pin of pattern.pins.filter(p=>p.panel===panel.id)){
+    function closest(pin){
       let nearest=0,best=Infinity
       for(const [k,p] of points.entries()){
         const d=(p.x-pin.x)**2+(p.y-pin.y)**2
         if(d<best){best=d;nearest=k}
       }
-      pins.add(base+nearest)
+      return base+nearest
     }
+    for(const p of pattern.pins)if(p.panel===panel.id)pins.add(closest(p))
+    for(const p of tackPoints)if(p.panel===panel.id)vertices.set(p,closest(p))
     groups.push({id:panel.id,start,count:indices.length-start,grain:panel.grain||0})
   }
   const rest2d=Float32Array.from(rest)
   const mesh={positions:Float32Array.from(positions),rest2d,rest:rest2d,uv:Float32Array.from(uv),indices:Uint32Array.from(indices),
-    pleats,rowWidth:width,grain:Float32Array.from(grain),creases,seams:joins(pattern,chains),pins:[...pins],pinnedElastic,elastic,panelIds:Uint16Array.from(panelIds),groups}
+    pleats,rowWidth:width,grain:Float32Array.from(grain),creases,...joins(pattern,chains),pins:[...pins],pinnedElastic,elastic,panelIds:Uint16Array.from(panelIds),groups}
+  bindTacks(pattern,mesh,vertices)
   if(seated)seatPleats(mesh,body,frame,{width,rows:2*rows+1,waist,at:sections(body,frame,waist,extra).at,size,depth,heights:height,panels:pattern.panels})
   mesh.anchors=attachAnchors(mesh,body,frame)
   return mesh

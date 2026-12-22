@@ -10,8 +10,8 @@ export const sitting={label:'Sitting · foot motion',frames,fps,length,body:true
 export function seatedTrack(bytes,idle){
   const data=new Float32Array(bytes)
   if(data.length!==frames*60||!data.every(Number.isFinite))throw Error('Invalid seated foot track')
-  return {...sitting,sampler(){
-    const sample=idle.sampler(),q=new Float32Array(60)
+  return {...sitting,sampler(options){
+    const sample=idle.sampler(options),q=new Float32Array(60)
     const first=sample(0).raw.slice()
     const feet={right:q.subarray(0,30),left:q.subarray(30)}
     // Run a whole number of idle cycles, so the face and spine loop
@@ -73,7 +73,7 @@ export function seatedSolver(body,model,s,rig,convert,sample){
       result.joints[body.jointNames.indexOf('thigh_r')*3+1]+.029+feet.right.correction
     angles.lowerarm_r=[0,0,-rise*169]
     result=solve()
-    contact.apply(result.positions,{left:(digits.left.padCompression??70)*.01,right:(digits.right.padCompression??70)*.01})
+    contact.apply(result.positions,{digits,left:(digits.left.padCompression??70)*.01,right:(digits.right.padCompression??70)*.01})
     return {...result,seated:true,digits,footPressure:contact.pressure}
   }
 }

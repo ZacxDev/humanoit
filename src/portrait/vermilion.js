@@ -2,6 +2,7 @@
 // independent. Rest-space distances travel with the skin through smiles.
 import * as T from 'three'
 import {lipMapHeight,lipMapWidth,unpackLipMap} from '../lips/map.js'
+import {makeLipRelief} from './lip-relief.js'
 import {lipBounds} from './pigment.js'
 import {bell,smooth} from './surface.js'
 
@@ -25,17 +26,6 @@ export function lipField(body){
   return new T.BufferAttribute(values,3)
 }
 
-export async function loadLipRelief(){
-  const response=await fetch((import.meta.env?.BASE_URL||'./')+'portrait/lip-scan/height.r8')
-  if(response.status===404){
-    // A neutral height field leaves the lips smooth when no scan was installed.
-    return lipTexture(new Uint8Array(512*256).fill(128),T.RedFormat,'Vermilion · No scan')
-  }
-  const bytes=new Uint8Array(await response.arrayBuffer())
-  if(!response.ok||bytes.length!==512*256)throw Error('Expected a 512 × 256 lip height field')
-  return lipTexture(bytes,T.RedFormat,'Vermilion relief · Infinite Scan')
-}
-
 function lipTexture(bytes,format,name){
   const tex=new T.DataTexture(bytes,lipMapWidth,lipMapHeight,format)
   tex.name=name
@@ -48,22 +38,25 @@ function lipTexture(bytes,format,name){
 }
 
 // A material owns its sampler, including in Compare. The personalized
-// texture replaces the R8 scan on the same unit, keeping the WebGL budget.
-export function lipTextures(scan){
-  const uniform={value:scan}
+// texture replaces the R8 relief on the same unit, keeping the WebGL budget.
+let relief
+export function lipTextures(){
+  relief??=makeLipRelief()
+  const base=lipTexture(relief,T.RedFormat,'Vermilion · Humanoit relief')
+  const uniform={value:base}
   let stamp
   function update(value){
     if(stamp===value)return
-    let next=scan
+    let next=base
     if(value!=null){
       const {bytes,source}=unpackLipMap(value)
       next=lipTexture(bytes,T.RGBAFormat,'Vermilion · '+source)
     }
-    if(uniform.value!==scan)uniform.value.dispose()
+    if(uniform.value!==base)uniform.value.dispose()
     uniform.value=next
     stamp=value
   }
-  return {uniform,update,dispose(){update(undefined);scan.dispose()}}
+  return {uniform,update,dispose(){update(undefined);base.dispose()}}
 }
 
 export const lipGLSL=`
@@ -71,7 +64,7 @@ uniform vec4 lipFinish;
 uniform vec2 lipResponse; // light spread near contact and fold definition
 uniform vec3 lowerLipTint;
 uniform vec3 lipControls; // lower blend, custom chart present, chart strength
-uniform sampler2D lipScan;
+uniform sampler2D lipSurface;
 varying vec3 vLipBand;
 float lipBorder(vec3 p){
   float x=abs(p.x)*1000.;
@@ -92,7 +85,7 @@ vec4 sampleLipChart(vec3 p){
   vec2 uv=vec2(.5+p.x/.0508,.5-.5*vLipBand.y);
   vec2 du=dFdx(uv),dv=dFdy(uv);
   if(vLipBand.x<0.||vLipBand.z<=0.)return vec4(0.);
-  vec4 field=textureGrad(lipScan,uv,du,dv)-vec4(vec3(128./255.),0.);
+  vec4 field=textureGrad(lipSurface,uv,du,dv)-vec4(vec3(128./255.),0.);
   float core=smoothstep(.025,.19,abs(vLipBand.y))*smoothstep(.0,2.7,vLipBand.x);
   if(lipControls.y<.5)
     return vec4(field.r*core*vLipBand.z*lipFinish.y*(1.-smoothstep(.014,.025,abs(p.x))),0.,0.,0.);

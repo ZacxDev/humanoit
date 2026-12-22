@@ -11,8 +11,19 @@ const presets={
   velvet:['Velvet','#43223b',1,.94],
   leather:['Leather','#4b332b',1,.54],
   lace:['Lace','#342536',.93,.72],
-  wool:['Chunky wool','#c5c6c7',1,.94]
+  wool:['Chunky wool','#c5c6c7',1,.94],
+  fineWoven:['Fine luminous weave','#167a7b',1,.66],
+  brushedKnit:['Brushed knit','#947365',1,.91],
+  washedTwill:['Washed twill','#466482',1,.79]
 }
+// Optical properties only. A pattern can keep its existing mechanical
+// fabric, dye and maps while changing the structure of the exposed yarn.
+const textiles={
+  fineWoven:{pitch:.31,relief:.36,contrast:.13,variation:.18,sheen:.72,nap:.14},
+  brushedKnit:{pitch:1.65,relief:.68,contrast:.26,variation:.26,sheen:.11,nap:.86},
+  washedTwill:{pitch:.62,relief:.56,contrast:.31,variation:.53,sheen:.16,nap:.21}
+}
+export const isTextile=shader=>Object.hasOwn(textiles,shader)
 export const shaderOptions=Object.entries(presets).map(([key,[label]])=>[key,label])
 const num=(key,label,value,max=1,step=.001,min=0,unit='')=>({key,label,default:value,min,max,step,type:'number',unit})
 const color=(key,label,value)=>({key,label,type:'color',default:value})
@@ -69,6 +80,7 @@ const detail=group('Detail & emission',
   tex('emissionMap','Emission'))
 function sections(id){
   const [,tint,opacity,roughness]=presets[id]
+  const textile=textiles[id]
   const knit=['hosiery','silk','jersey','rib'].includes(id)
   const gloss=['silk','satin','velvet'].includes(id)
   const body=group('Surface',
@@ -77,9 +89,10 @@ function sections(id){
     num('rotation','Grain rotation',0,180,1,-180,'°'))
   const weave=group('Weave',
     num('normalStrength','Normal strength',1,3),
-    num('weaveTiling','Tile count',id==='rib'?4:12,80,.1,.1),
-    num('weaveNormalStrength','Weave relief',.845,3),
-    num('weaveContrast','Weave contrast',id==='wool'?.88:knit?.025:.09),
+    ...(textile?[num('yarnPitch',id==='brushedKnit'?'Stitch width':'Thread spacing',textile.pitch,5,.01,.08,'mm')]:[]),
+    num('weaveTiling',textile?'Weave map repeats':'Tile count',id==='rib'?4:12,80,.1,.1),
+    num('weaveNormalStrength','Weave relief',textile?.relief??.845,3),
+    num('weaveContrast','Weave contrast',textile?.contrast??(id==='wool'?.88:knit?.025:.09)),
     tex('weaveNormalMap','Weave normal'))
   const strain=group('Stretch & folds',
     bool('tensionMode','Follow stretch',true),
@@ -88,8 +101,12 @@ function sections(id){
     tex('baseWrinkleMap','Rest wrinkle normal'),tex('wrinkleMap','Fold normal'))
   const maps=group('Texture maps',num('mapScale','Repeats per meter',4,80,.1,.1),
     tex('colorMap','Base color'),tex('normalMap','Surface normal'),
-    tex('roughnessMap','Roughness'),tex('opacityMap','Opacity'))
+    tex('roughnessMap','Roughness'),tex('opacityMap','Opacity'),tex('occlusionMap','Ambient occlusion'))
   const result=[body,weave,strain]
+  if(textile)result.splice(2,0,group('Textile finish',
+    num('dyeVariation',id==='washedTwill'?'Wash variation':'Dye variation',textile.variation),
+    num('specularStrength','Fiber sheen',textile.sheen,2),
+    num('fiberNap','Surface fuzz',textile.nap)))
   if(id==='wool')result.push(
     group('Wool yarn',
       num('woolRepeat','Rib spacing',64,180,1,10,'mm'),

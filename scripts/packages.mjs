@@ -2,7 +2,9 @@
 // download a restricted package, or replace an existing user's files.
 import {lstat,mkdir,realpath,rename,rm,writeFile,mkdtemp} from 'node:fs/promises'
 import {dirname,join,resolve} from 'node:path'
-import {companionPaths} from '../services/companion-install.mjs'
+import {localFeet} from '../services/content-catalog.mjs'
+import {importContent} from '../services/content-store.mjs'
+import {companionPaths} from '../services/humanoit-home.mjs'
 import {epicRoot} from '../services/epic-paths.mjs'
 import {availableFiles,availableMountedFiles,readPackFile,readMountedFile,readModel,readVerified} from '../services/package-store.mjs'
 import files from '../services/pack-files.json' with {type:'json'}
@@ -34,8 +36,7 @@ export async function checkPack(root,report=console.log,mounted=false,models,sou
       (id==='character'?' · required':' · optional'))
     if(id==='character'||missing.length<count){
       for(const key of missing){
-        const optional=id==='grooms'&&key.endsWith('.jpg')
-        report('  '+(optional?'Optional preview':generatedKeys.has(key)?'Set up '+generatedKeys.get(key):'Missing or incompatible')+' · '+key)
+        report('  '+(generatedKeys.has(key)?'Set up '+generatedKeys.get(key):'Missing or incompatible')+' · '+key)
       }
     }
   }
@@ -73,23 +74,30 @@ export async function importPack(source,target,{partial=false}={}){
 
 // Add only this group to a populated private pack. Resolve each source
 // against its pin, never copy the whole folder or overwrite an existing set.
-export async function importTextiles(source,root=epicRoot){
-  const prefix='Addons/textiles/'
+export function importTextiles(source,root=epicRoot){
+  return importAddon(source,root,'textiles',textileKeys)
+}
+export function importFootsie(source,root=epicRoot,profile=false){
+  const group=profile?'footsie2-profile':'footsie2'
+  return importAddon(source,root,group,localFeet.find(item=>item.id===group).keys)
+}
+async function importAddon(source,root,group,keys){
+  const prefix='Addons/'+group+'/'
   const records=[]
-  for(const key of textileKeys){
+  for(const key of keys){
     const name=key.slice(prefix.length)
-    if(!key.startsWith(prefix)||!/^[a-z]+\.png$/.test(name))throw Error('Unexpected textile path.')
+    if(!key.startsWith(prefix)||!/^[a-z0-9-]+\.(png|json|bin)$/.test(name))throw Error('Unexpected add-on path.')
     records.push([name,await readVerified(source,name,files[key])])
   }
-  if(!records.length)throw Error('Missing textile catalog.')
+  if(!records.length)throw Error('Missing add-on catalog.')
   await mkdir(root,{recursive:true,mode:0o700})
   const parent=join(await realpath(root),'Addons')
   await mkdir(parent,{recursive:true,mode:0o700})
   if(await realpath(parent)!==parent)throw Error('Unexpected package link.')
-  const target=join(parent,'textiles')
+  const target=join(parent,group)
   if(await lstat(target).catch(e=>{if(e.code!=='ENOENT')throw e}))
-    throw Error('Textile folder already exists. No files were replaced.')
-  const temp=await mkdtemp(join(parent,'.textiles-'))
+    throw Error('Add-on folder already exists. No files were replaced.')
+  const temp=await mkdtemp(join(parent,'.'+group+'-'))
   try{
     for(const [name,data] of records)await writeFile(join(temp,name),data,{mode:0o600,flag:'wx'})
     await rename(temp,target)
@@ -99,7 +107,12 @@ export async function importTextiles(source,root=epicRoot){
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [action,dir,target]=process.argv.slice(2)
-  if(action==='import-textiles'&&dir){
+  if(['import-footsie2','import-footsie2-profile'].includes(action)&&dir){
+    const item=localFeet.find(item=>item.id===action.slice('import-'.length))
+    await importFootsie(dir,epicRoot,item.id==='footsie2-profile')
+    await importContent(item,companionPaths().root,key=>readPackFile(key,epicRoot))
+    console.log('Installed verified local library package',item.title)
+  }else if(action==='import-textiles'&&dir){
     console.log('Verified local textile maps at',await importTextiles(dir))
   }else if(['import','import-parts'].includes(action)&&dir){
     await importPack(dir,target??epicRoot,{partial:action==='import-parts'})
@@ -113,5 +126,5 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
       console.log(item.title+' · '+status+' · optional')
     }
     if(!valid)process.exitCode=1
-  }else throw Error('Use check [pack], import <prepared-pack> [new-destination] or import-textiles <folder>.')
+  }else throw Error('Use check [pack], import <prepared-pack> [new-destination], import-textiles <folder>, import-footsie2 <runtime> or import-footsie2-profile <folder>.')
 }

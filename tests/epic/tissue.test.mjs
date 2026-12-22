@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {rig,read} from '../../scripts/qa/shape.mjs'
+import {rig} from '../../scripts/qa/shape.mjs'
 import {calculate,project} from '../../src/app/models.js'
 import {normalizeProject} from '../../src/app/storage.js'
 import {breastMotion} from '../../src/epic/breast-physics.js'
 import {physicsSettings} from '../../src/epic/breasts.js'
-import {readClip} from '../../src/motion/clip.js'
+import {loadClip} from '../../src/motion/clip.js'
 import {animateIdentity} from '../../src/motion/frame.js'
 import {exportBodyDNA,importBodyDNA} from '../../src/dna/index.js'
 
@@ -53,13 +53,13 @@ test('A 12 mm step produces lag, rebound and decay, consistent at 30 and 60 Hz',
 
 test('Full Idle stays finite and volume preserving, seeking resets history',async t=>{
   const s=setup(),m=calculate(b,s),original=m.positions.slice()
-  const idle=await readClip('Idle',await read('public/motion/Idle.fmo'))
+  const idle=await loadClip('Idle')
   // Exercise the tissue solver on a repeated vertical bounce over the idle track.
   const clip={...idle,sampler(){
-    const sample=idle.sampler()
+    const sample=idle.sampler({rig:b})
     return time=>{
       const frame=sample(time)
-      frame.translations[4]+=.068*Math.sin(4*Math.PI*time)
+      frame.translations[3*b.jointNames.indexOf('pelvis')+2]+=.068*Math.sin(4*Math.PI*time)
       return frame
     }
   }}

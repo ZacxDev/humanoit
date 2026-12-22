@@ -5,7 +5,16 @@
 // them with download.mjs first.
 //
 //   HUMANOIT_URL=http://127.0.0.1:5875/ CHROME=$(which chromium) \
-//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only]
+//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only] [--software]
+//
+// Renders on the host GPU by default (renderer.mjs GPU_ARGS, ANGLE/OpenGL);
+//   the run exits 3 without a report if the page reports a software,
+//   unreadable or changing renderer, or the renderer probe times out.
+//   --software renders with SwiftShader instead. Every run records the page's
+//   UNMASKED_RENDERER_WEBGL in meta.json (and each row's in <key>.json), plus
+//   the Chromium and NVIDIA driver versions (informational): fitted sliders
+//   differ by renderer, and gate.mjs refuses a run on another renderer than
+//   its bars.
 //
 // --overrides: JSON [{file:'/src/app/x.js', from:'NAME=1', to:'NAME=2'}].
 //   Each replacement must match EXACTLY ONCE in the served module, or the
@@ -22,10 +31,14 @@ import {join,resolve} from 'node:path'
 import {parseArgs} from 'node:util'
 import {rowOf} from './measures.js'
 import {writeReport} from './report.mjs'
+import {renderMode,chromiumArgs,rendererProblem,withTimeout,NO_GPU_HINT} from './renderer.mjs'
 
-const {values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
-  only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},
-  manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}})
+// An unknown option (e.g. the removed --gpu) is a usage error: exit 2.
+let arg
+try{({values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
+  only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},software:{type:'boolean',default:false},
+  manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}}))}catch(e){console.error(`usage: ${e.message}`);process.exit(2)}
+const mode=renderMode({software:arg.software})
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').replace(/\/?$/,'/')
 const sha=execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8'}).trim()
 const label=arg.label||sha
@@ -36,12 +49,38 @@ const extra=arg.extra?JSON.parse(await readFile(arg.extra,'utf8')).images.map(i=
 const only=arg.only?.split(',')
 const images=[...manifest.images,...extra].filter(i=>!only||only.includes(i.key))
 const overrides=arg.overrides?JSON.parse(await readFile(arg.overrides,'utf8')):[]
+// What made this run, for gate.mjs: a sweep or a dirty tree is not the committed code.
+const dirty=execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).split('\n').filter(Boolean).map(l=>l.slice(3))
 // Selfie multiclass model for the back/profile measures (HUMANOIT_PACKAGES_ROOT/segment.tflite).
 const segmenterBytes=process.env.HUMANOIT_PACKAGES_ROOT?await readFile(join(process.env.HUMANOIT_PACKAGES_ROOT,'segment.tflite')).catch(()=>null):null
 if(!segmenterBytes)console.error('segment.tflite not found under HUMANOIT_PACKAGES_ROOT: back/profile hair measures are skipped')
 
 const browser=await chromium.launch({...process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'},headless:true,
-  args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+  args:chromiumArgs(mode)})
+
+// The renderer this browser gives a page (WebGL2, as the editor's three.js
+// uses), recorded before any row runs and checked again in every row's editor.
+const UNMASKED=`(g=>{if(!g)return null;const e=g.getExtension('WEBGL_debug_renderer_info');return e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):null})`
+const PROBE_MS=30000
+let probeError=null
+const renderer=await withTimeout((async()=>{
+  const probe=await browser.newPage()
+  try{return await probe.evaluate(UNMASKED+`(document.createElement('canvas').getContext('webgl2'))`)}finally{probe.close().catch(()=>{})}
+})(),PROBE_MS,'the WebGL renderer probe').catch(e=>{probeError=e.message;return null})
+// Informational, not gated: which Chromium and which NVIDIA driver made the run.
+const chromiumVersion=browser.version()
+let gpuDriver=null
+try{gpuDriver=execFileSync('nvidia-smi',['--query-gpu=driver_version','--format=csv,noheader'],{encoding:'utf8',timeout:5000}).trim().split('\n')[0]||null}catch{}
+const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides,mode,renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
+const problem=rendererProblem(mode,renderer)&&[probeError,rendererProblem(mode,renderer)].filter(Boolean).join(': ')
+await writeMeta(problem)
+console.error('renderer',mode,renderer,'chromium',chromiumVersion,'driver',gpuDriver)
+if(problem){
+  console.error(problem+'. '+NO_GPU_HINT)
+  await withTimeout(browser.close(),5000,'browser close').catch(()=>{})
+  process.exit(3)
+}
+let fatal=null
 
 const rows=[]
 async function one(image){
@@ -65,12 +104,18 @@ async function one(image){
       }
       await route.fulfill({response,body})
     })
-  let result
+  let result,own=null
   try{
     await page.goto(url+'editor.html')
     await page.waitForFunction(()=>window.humanoit&&!window.humanoit.loading&&document.querySelector('.viewport'),null,{timeout:900000})
     await page.waitForTimeout(2000)
     if(process.env.V)console.error(image.key,'editor ready')
+    // The editor's own context: the renderer the match actually draws with.
+    own=await page.evaluate(UNMASKED+`(window.humanoit?.stage?.renderer?.getContext?.())`).catch(()=>null)
+    if(mode==='gpu'){
+      const why=own!==renderer?`renderer changed: meta '${renderer}', row ${image.key} '${own}'`:rendererProblem(mode,own)
+      if(why){fatal??=why;throw new Error(why)}
+    }
     const bytes=[...await readFile(join(arg.images,image.file??image.key+'.jpg'))]
     result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region,poseOnly:arg['pose-only']})
   }catch(e){result={error:String(e?.message||e)}}
@@ -79,7 +124,7 @@ async function one(image){
   if(result.viewPng){await writeFile(join(out,image.key+'.view.png'),Buffer.from(result.viewPng.split(',')[1],'base64'));delete result.viewPng}
   if(result.posePng){await writeFile(join(out,image.key+'.pose.png'),Buffer.from(result.posePng.split(',')[1],'base64'));delete result.posePng}
   if(result.renderPng){await writeFile(join(out,image.key+'.render.png'),Buffer.from(result.renderPng.split(',')[1],'base64'));delete result.renderPng}
-  await writeFile(join(out,image.key+'.json'),JSON.stringify({image,errors,...result}))
+  await writeFile(join(out,image.key+'.json'),JSON.stringify({image,errors,renderer:own,...result}))
   const row=rowOf({image,errors,...result})
   rows.push(row)
   console.error(image.key,result.seconds+'s',row.score.region.got,row.notes)
@@ -87,8 +132,14 @@ async function one(image){
 // --jobs N: N pages at once (separate renderer processes). Rows keep the
 // manifest order.
 const queue=[...images]
-await Promise.all(Array.from({length:Math.max(1,+arg.jobs||1)},async()=>{while(queue.length)await one(queue.shift())}))
+await Promise.all(Array.from({length:Math.max(1,+arg.jobs||1)},async()=>{while(queue.length&&!fatal)await one(queue.shift())}))
 rows.sort((a,b)=>images.findIndex(i=>i.key===a.key)-images.findIndex(i=>i.key===b.key))
 await browser.close()
+if(fatal){
+  // A GPU run that fell back is not a GPU run: no report, non-zero exit.
+  await writeMeta(fatal)
+  console.error(fatal+'. '+NO_GPU_HINT)
+  process.exit(3)
+}
 await writeReport(out,rows,label)
 console.log(join(out,'report.md'))

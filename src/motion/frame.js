@@ -3,6 +3,8 @@
 import {airToes,keepAirToes} from '../dynamics/air-toes.js'
 import {configure} from '../posing/poses.js'
 import {digitAngles} from '../extremities/angles.js'
+import {footsieSolver} from './footsie-solver.js'
+import {footTestSolver} from './foot-tests.js'
 import {seatedSolver,seatedExpression} from './sitting.js'
 import {softBodyMotion} from '../epic/soft-body.js'
 import {createPoser} from '../posing/index.js'
@@ -13,16 +15,18 @@ import {createRetargeter} from './retarget.js'
 
 export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true,captureLocal=false,ground=!clip.external,retargeter=createRetargeter}={}){
   const bodyMoves=!!clip.body&&bodyTrack
-  const face=(!clip.external||clip.face)&&faceTrack&&facePlayer(body,model,s.head,bodyMoves)
-  const sample=clip.sampler()
+  const face=!clip.footTest&&(!clip.external||clip.face)&&faceTrack&&facePlayer(body,model,s.head,bodyMoves)
+  const sample=clip.sampler({rig:body})
   const expression=clip.seated&&face&&seatedExpression(body.head.rawControls)
   const rig=bodyMoves?createPoser({...body,...model.skin,poseSkin:null}):null
-  const convert=bodyMoves?(clip.external?clip.bind(body,model.rest):retargeter(body,model.rest)):null
+  const convert=bodyMoves&&!clip.footTest?(clip.external?clip.bind(body,model.rest):retargeter(body,model.rest)):null
   const seated=bodyMoves&&clip.seated&&seatedSolver(body,model,s,rig,convert,sample)
+  const capture=seated||(bodyMoves&&clip.footsie&&footsieSolver(body,model,s,rig,convert,sample))||
+    (bodyMoves&&clip.footTest&&footTestSolver(body,model,s,rig,clip))
   const d=new Float64Array(body.jointNames.length*9)
   const shades=new Float32Array(model.positions.length)
   let frame,at
-  const relax=bodyMoves&&!seated&&!captureLocal&&airToes(body,model,s.digits)
+  const relax=bodyMoves&&!capture&&!captureLocal&&airToes(body,model,s.digits)
   const physics=bodyMoves?softBodyMotion(body,model.rest):null
   function pose(time,seek=false){
     const keys=sample(time)
@@ -32,10 +36,10 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
     if(bodyMoves){
       d.fill(0)
       if(clip.external)convert(time,d)
-      else if(!seated)convert(keys.rotations,keys.translations,d)
+      else if(!capture)convert(keys.rotations,keys.translations,d)
       const rest=surface?{...model.rest,...surface}:model.rest
       const options={channels:d,clearance:false,ground,captureLocal,correctives:s.correctives,detail:s.custom?s.detail:null}
-      const result=seated?seated(keys,rest,d,options):rig(rest,'a',options)
+      const result=capture?capture(keys,rest,d,options):rig(rest,'a',options)
       physics?.apply(result,time,seek)
       current={...model,...result,seated:!!seated,planted:clip.planted,rightToe:clip.rightToe,rest,restPositions:rest.positions,head:rest.head}
       if(keys.stance!=null)current.stance=keys.stance
@@ -52,18 +56,28 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
     if(!frame)throw Error('Choose a preview frame first')
     if(bodyMoves){
       delete project.poseGround
+      delete project.footContact
+      delete project.fittedArms
       project.angles={};project.translations={};project.poseOffsets={}
       // External sequences include root height. Grounding a retained jump
       // a second time would move the entire skeleton down to the floor.
-      if(!ground||seated)project.keepRootHeight=true
+      if(!ground||capture)project.keepRootHeight=true
       else delete project.keepRootHeight
-      // Retain the editable toe sliders and the seat. Subtract their
+      // Retain the editable toe sliders and base pose. Subtract their
       // contribution once so a retained pose never bends the toes twice.
       const channels=d.slice()
-      if(seated){
+      if(capture){
         project.digits=structuredClone(frame.digits)
+        if(clip.footsie&&frame.footContact){
+          // Keep the heel sink already baked into the leg channels. Retain
+          // the small recovery state, with editable per-side load sliders.
+          project.footContact=structuredClone(frame.footContact)
+          project.digits.left.padCompression=50*frame.footLoads[0]
+          project.digits.right.padCompression=50*frame.footLoads[1]
+        }
         const base=new Float64Array(d.length)
-        configure(body)(base,'sitting',{angles:digitAngles(project.digits,undefined,'sitting')},model.rest)
+        const basePose=seated?'sitting':'a'
+        configure(body)(base,basePose,{angles:digitAngles(project.digits,undefined,basePose)},model.rest)
         for(let i=0;i<channels.length;i++)channels[i]-=base[i]
       }
       for(const [i,name] of body.jointNames.entries()){
@@ -72,7 +86,7 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
         if(angles.some(n=>Math.abs(n)>1e-8))project.angles[name]=angles
         if(offset.some(n=>Math.abs(n)>1e-10))project.poseOffsets[name]=offset
       }
-      if(!seated)for(const c of digitControls)if(c.kind==='pose')for(const digits of [project.digits,project.digits.left,project.digits.right])delete digits[c.id]
+      if(!capture)for(const c of digitControls)if(c.kind==='pose')for(const digits of [project.digits,project.digits.left,project.digits.right])delete digits[c.id]
       if(frame.airToePose)keepAirToes(project,frame.airToePose)
       project.pose=seated?'sitting':'a';project.amount=100
     }

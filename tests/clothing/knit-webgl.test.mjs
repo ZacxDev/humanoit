@@ -1,8 +1,7 @@
-import {addonPath} from '../../services/addon-path.mjs'
+import {fabricPage} from './fabric-page.mjs'
 // CLOTH_WEBGL=1 node --test tests/clothing/knit-webgl.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fileURLToPath} from 'node:url'
 import {chromium} from 'playwright-core'
 import {knitCoverage} from '../../src/clothing/shader-settings.js'
 
@@ -12,21 +11,9 @@ if(process.env.CLOTH_WEBGL==='1')test('revised sheerness, reverse face and cast 
     const page=await browser.newPage(),errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-    await page.route('**/*',route=>{
-      const path=new URL(route.request().url()).pathname
-      if(path==='/stocking-pack.js')return route.fulfill({contentType:'text/javascript',body:'export const stockingDetail=true'})
-      if(path==='/stockings/stocking-folds.png'||path==='/stockings/stocking-weave.png')return route.fulfill({contentType:'image/png',
-        path:addonPath(path.slice(1))})
-      if(path==='/')return route.fulfill({contentType:'text/html',body:
-        '<link rel="icon" href="data:,"><script type="importmap">{"imports":{"three":"/three.module.js"}}</script>'})
-      if(!/^\/(three\.(module|core)|pull-contour|shader(-glsl|-tears|-folds|-settings|-twill|-wool)?)\.js$/.test(path))return route.abort()
-      const root=path.startsWith('/three.')?'node_modules/three/build':'src/clothing'
-      return route.fulfill({contentType:'text/javascript',path:fileURLToPath(new URL('../../'+root+path,import.meta.url))})
-    })
-    await page.goto('http://fabric.test/')
+    await fabricPage(page)
     const result=await page.evaluate(async()=>{
-      const T=await import('three')
-      const {createGarmentMaterial,updateGarmentMaterial,garmentUniforms,syncKnitShadow,disposeKnitShadow}=await import('/shader.js')
+      const {T,createGarmentMaterial,updateGarmentMaterial,garmentUniforms,syncKnitShadow,disposeKnitShadow}=await import('/shader.js')
       const renderer=new T.WebGLRenderer({alpha:true}),gl=renderer.getContext()
       renderer.setSize(64,64)
       renderer.shadowMap.enabled=true

@@ -37,8 +37,8 @@ try {
   const errors=[]
   page.on('console',m=>{if(m.type()==='error'||m.text().includes('GL_INVALID'))errors.push(m.text());console.log(m.text().slice(0,1000))})
   page.on('pageerror',e=>{errors.push(e.stack);console.error(e.stack.slice(0,750))})
-  const resources=new Set(['studio/micro-normal.bin','portrait/lip-scan/height.r8',
-    ...runtime.filter(key=>/^(studio|head|epic\/(eyes|head-material|makeup))\//.test(key))])
+  const resources=new Set(['studio/micro-normal.bin',
+    ...runtime.filter(key=>/^(studio|head|epic\/eyes)\//.test(key))])
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url())
     if(url.origin!=='http://127.0.0.1'||route.request().method()!=='GET')return route.abort()

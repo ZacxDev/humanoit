@@ -78,11 +78,17 @@ export function detailGeometry({out,ids,widths,times,shade,inner},dye,wispStart,
   if(shape)u.fiberShape.value=map(shape,rowSize*N,T.RGFormat)
   // Same length-weighted optical depth as Hybrid. Sample the rest field
   // along the studio light, so changing lights doesn't require a new bake.
-  const field=densityGrid(out)
+  // Reserve the motion guard cells here. Adding them only after motion
+  // starts shifts the sampling grid at every coarse mip level.
+  const field=densityGrid(out,{padding:2,minSize:32})
   const {w,h,l,ox,oy,oz,scale}=field
   const grid=new T.Data3DTexture(bakeStrandLight(field),w,h,l)
   grid.format=T.RGBAFormat
-  grid.magFilter=grid.minFilter=T.LinearFilter
+  // Strands still read level zero. Skin can sample a wider cone through
+  // distant hair, using the same volume and texture unit.
+  grid.magFilter=T.LinearFilter
+  grid.minFilter=T.LinearMipmapLinearFilter
+  grid.generateMipmaps=true
   grid.needsUpdate=true
   u.extinction.value=grid
   u.gridOrigin.value.set(ox,oy,oz)

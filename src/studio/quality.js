@@ -1,8 +1,22 @@
-// Embed profiles in the project so the same shot travels between computers.
-import epicTables from '../epic/tables.js'
-const source=epicTables['studio/quality-presets.json']
-export const profileNames=Object.keys(source.presets)
-export const qualitySource=source
+// Built-in order is part of the project format. Start new profiles from the
+// lightest preview and serialize all flags so edits travel with the project.
+const resolution={Epic:100,High:70,Medium:50}
+export const profileNames=Object.keys(resolution)
+function viewport(name){
+  const full=name==='Epic',lit=name!=='Medium'
+  return {
+    bPreviewingScreenPercentage:true,PreviewScreenPercentage:resolution[name],
+    bDynamicShadows:lit,bTransmissionForAllLights:lit,bSubsurfaceScattering:lit,
+    bGlobalIllumination:full,bLumenGlobalIllumination:full,bLumenReflections:full,
+    bTemporalAA:true,bDepthOfField:true,bTonemapper:true
+  }
+}
+const neutralPost={
+  AutoExposureMethod:'Manual',AutoExposureBias:0,AutoExposureApplyPhysicalCameraExposure:false,
+  BloomIntensity:0,LensFlareIntensity:0,VignetteIntensity:0,
+  BlueCorrection:0,ExpandGamut:0,ToneCurveAmount:1,
+  MotionBlurAmount:0,MotionBlurMax:0,PathTracingMaxBounces:4
+}
 export const postLimits={
   AutoExposureBias:[-15,15],BloomIntensity:[0,8],LensFlareIntensity:[0,16],
   VignetteIntensity:[0,1],BlueCorrection:[0,1],ExpandGamut:[0,1],
@@ -13,7 +27,7 @@ export const opticalLimits={fstop:[0,32],focus:[0,10000]}
 const clamp=(v,[a,b])=>Math.max(a,Math.min(v,b))
 function factory(id){
   const name=profileNames[id]
-  return {name:name??'NewProfile',flags:{...source.presets[name??'Medium']},post:{...source.post},optics:{...defaultOptics}}
+  return {name:name??'NewProfile',flags:viewport(name??'Medium'),post:{...neutralPost},optics:{...defaultOptics}}
 }
 export function qualitySet(name='Epic'){
   return {selected:Math.max(0,profileNames.indexOf(name)),profiles:profileNames.map((_,i)=>factory(i))}

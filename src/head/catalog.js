@@ -1,8 +1,9 @@
 import {starter} from '../content/starter.js'
 import {browMuscles} from './brow-muscles.js'
-// Licensed editor states are listed
-// separately in head.nativePresets by library.js.
-export const presets=Object.fromEntries(starter.faces.map(({id,...recipe})=>[id,recipe]))
+// A presentation rig can be applied from the Face library but is not an
+// independent Creator shape for precision editing or blending.
+export const faceCards=Object.fromEntries(starter.faces.map(({id,...card})=>[id,card]))
+export const presets=Object.fromEntries(Object.entries(faceCards).filter(([,card])=>!card.base))
 
 // Retired identities still supply the original shape for saves and blend layers.
 export const allPresets={
@@ -22,6 +23,7 @@ export function selectedPreset(head){
 }
 
 function presetShape(id){
+  id=faceCards[id]?.base??id
   const settings=allPresets[id]?.settings
   return settings?{...structuredClone(settings),recipe:id}:{preset:id}
 }

@@ -15,7 +15,7 @@ export function settings(value,depth=0){
   return value===null||typeof value==='boolean'||finite(value,1e5)||nativeKey(value)||linkedFace(value)||(safeText(value)&&/^[a-zA-Z0-9 #._-]*$/.test(value))
 }
 const fields=['version','engine','preset','name','targets','prior','detail','pose','amount','correctives','angles','translations','reference','blend','look','head','digits',
-  'ranges','custom','clean','parametric','bodyDelta','solved','sourceRaw','poseAngles','poseOffsets','poseGround','scale','measurements','camera','material']
+  'ranges','custom','clean','parametric','bodyDelta','solved','sourceRaw','poseAngles','poseOffsets','poseGround','fittedArms','scale','measurements','camera','material']
 export function displayName(value){
   return String(value??'').replace(/[<>\x00-\x1f\x7f]/g,'').trim().slice(0,96)||'MetaHuman Body'
 }
@@ -36,7 +36,7 @@ function projectState(b,s){
   const embedded=nativeKey(s.blend.key)&&vector(s.blend.raw,429,100)
   if(s.blend.amount&&!design&&!embedded)return null
   if(!record(s.look)||!settings(s.look))return null
-  for(const key of ['custom','clean','parametric','measurements'])if(s[key]!==undefined&&typeof s[key]!=='boolean')return null
+  for(const key of ['custom','clean','parametric','measurements','fittedArms'])if(s[key]!==undefined&&typeof s[key]!=='boolean')return null
   for(const key of ['solved','sourceRaw'])if(s[key]!=null&&!vector(s[key],429,100))return null
   for(const key of ['ranges','poseAngles','camera','material'])if(!settings(s[key]??null))return null
   if(s.scale!==undefined&&!finite(s.scale,1000))return null

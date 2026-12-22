@@ -21,6 +21,24 @@ export function faceDocument(head={},look={},name='Untitled face'){
   if(look.creatorLashes)vars.creatorLashes=lashSettings(look.creatorLashes)
   return {version:1,name,eyeMaterial:materialPreset(look,name),head:{preset:'neutral',values:{},expression:{},precision:{version:1,strength:1,points:{}},...copy},look:vars}
 }
+// Keep ordinary documents readable. Thousands of individual brush edits
+// can otherwise use more space for indentation than for their coordinates.
+export function faceJSON(doc){
+  return JSON.stringify(doc,null,doc.head.localSmoothing?0:2)
+}
+
+export async function readFaceFile(file){
+  const limit=1.2e6 // Includes the optional lip chart.
+  if(file.size>limit+1024*1024)throw Error('Face file too large')
+  const doc=JSON.parse(await file.text())
+  if(file.size>limit){
+    const {localSmoothing,...head}=doc?.head??{}
+    checkSmoothing(head.smoothing,localSmoothing)
+    if(!localSmoothing||new Blob([JSON.stringify({...doc,head})]).size>limit)throw Error('Face file too large')
+  }
+  return doc
+}
+
 export function parseFace(obj,head){
   if(obj?.version!==1||!head.hasIdentity(obj.head?.preset)||typeof obj.name!=='string'||obj.name.length>120)throw Error('Choose a compatible Humanoit face file')
   if(obj.look)validateLipLook(obj.look)
@@ -29,7 +47,7 @@ export function parseFace(obj,head){
   else delete doc.eyeMaterial
   if(obj.previewBody==='asian')doc.previewBody='asian'
   checkDentalIdentity(doc.head)
-  checkSmoothing(doc.head.smoothing)
+  checkSmoothing(doc.head.smoothing,doc.head.localSmoothing)
   checkNeckFit(doc.head.neckFit)
   const compression=doc.head.smileCompression
   if(compression!==undefined&&(!Number.isFinite(compression)||compression<0||compression>100))throw Error('Invalid smile compression')

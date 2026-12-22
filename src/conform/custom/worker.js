@@ -1,3 +1,5 @@
+// Receive the first pack message before instantiateCustom loads the solver.
+import '../../platform/pack-reader.js'
 import {instantiateCustom} from './runtime.js'
 let app
 self.onmessage=async({data:{id,init,run,estimate,align}})=>{

@@ -3,31 +3,37 @@ import * as T from 'three'
 import {cascade} from './cascade.js'
 import {random,smooth} from '../portrait/surface.js'
 import {hairline} from '../portrait/scalp.js'
-import {epicGroom,epicSettings,isEpicGroom} from './epic-grooms.js'
 import {refinementRows,validRefinement,refineFollowers} from './lock-refine.js'
 
 export const N=24, stride=N*3, guides=480
 // Scalp solves store the surface first and the residual fill last.
 export const surfaceCount=count=>Math.floor(count*.65)
 export const cuts={silk:'Silk',bob:'Bob',waves:'Waves',coils:'Curls',tail:'Ponytail',braid:'Braid',cascade:'Cascade'}
-export const knownCut=cut=>Object.hasOwn(cuts,cut)||isEpicGroom(cut)||cut==='custom'
+export const knownCut=cut=>Object.hasOwn(cuts,cut)||cut==='custom'
 export const regions=['All','Fringe','Sides','Back']
 const {sin,cos,PI,abs,max,min}=Math
 export function settings(cut='waves'){
   return {cut,coverage:100,renderMode:'hybrid',density:cut==='cascade'?8000:12000,width:cut==='cascade'?132:100,length:100,volume:0,part:0,curl:0,clump:35,frizz:cut==='cascade'?7:14,
-    gloss:cut==='cascade'?36:45,roots:32,tips:15,stiffness:53,damping:16,friction:100,wind:0,hold:cut==='cascade'?41:cut==='braid'?60:cut==='tail'?55:20,edits:[],zones:{},
-    ...epicSettings(cut)}
+    gloss:cut==='cascade'?36:45,roots:32,tips:15,stiffness:53,damping:16,friction:100,wind:0,hold:cut==='cascade'?41:cut==='braid'?60:cut==='tail'?55:20,edits:[],zones:{}}
 }
 export const validLockGroupName=name=>typeof name==='string'&&name.length>0&&name.length<=64&&
   name.trim()===name&&!/[\x00-\x1f\x7f]/.test(name)
 
 // Check archives and saved projects before allocating buffers or replacing a working style.
-export function validateGroom(g,hasWig){
+// These retired recipes only contain edits. Keep them in old projects
+// without trying to fit those strand IDs to another hairstyle.
+export const retiredCut=cut=>cut==='Hair_M_BobStraight'||cut==='Hair_S_Casual'
+export function validateGroom(g,hasWig,{project=false}={}){
+  if(!project&&retiredCut(g?.cut))throw Error('This hairstyle is no longer available. Choose a different hairstyle.')
   const check=ok=>{if(!ok)throw Error('Invalid hairstyle data. Open a complete .hair style or bundled project.')}
   const num=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b
   const limits={length:[35,160],curl:[0,100],part:[-100,100],volume:[-30,100],hold:[0,98]}
-  check(g&&typeof g.cut==='string'&&knownCut(g.cut))
+  check(g&&typeof g.cut==='string'&&(knownCut(g.cut)||project&&retiredCut(g.cut)))
   check(g.strandOnly===undefined||typeof g.strandOnly==='boolean')
+  // The photo match's provenance marker (export-terms.js photoDraft): only on a
+  // strand-only cut, naming a content-addressed (sha256) asset.
+  check(g.source===undefined||g.strandOnly===true&&g.source&&typeof g.source==='object'&&
+    g.source.kind==='photo-draft'&&/^[0-9a-f]{64}$/.test(g.source.asset)&&Object.keys(g.source).length===2)
   if(g.strandOnly)check(g.cut==='custom'&&g.pending===false)
   for(const key of ['endHeight','edgeHeight','tipVariation'])if(g[key]!==undefined)
     check(g.strandOnly&&Number.isInteger(g[key])&&(key==='tipVariation'?num(g[key],0,15):num(g[key],500,1750)))
@@ -44,6 +50,7 @@ export function validateGroom(g,hasWig){
   check(g.renderMode===undefined||g.renderMode==='hybrid'||g.renderMode==='strands')
   check(g.accent===undefined||typeof g.accent==='string'&&/^#[a-f0-9]{6}$/i.test(g.accent))
   check(g.strandDetail===undefined||typeof g.strandDetail==='boolean')
+  check(g.shellTint===undefined||g.shellTint===true&&g.strandOnly===true)
   check(g.adaptiveStrands===undefined||typeof g.adaptiveStrands==='boolean')
   check(g.rootColor===undefined||typeof g.rootColor==='string'&&/^#[a-f0-9]{6}$/i.test(g.rootColor))
   check(g.rootLength===undefined||num(g.rootLength,0,120))
@@ -60,6 +67,10 @@ export function validateGroom(g,hasWig){
   check(g.strandChroma===undefined||num(g.strandChroma,0,100))
   check(g.tipFullness===undefined||num(g.tipFullness,0,100))
   check(g.rootFade===undefined||num(g.rootFade,0,24))
+  if(g.curlGuides!==undefined){
+    check(Array.isArray(g.curlGuides)&&g.curlGuides.length<=guides&&new Set(g.curlGuides).size===g.curlGuides.length)
+    for(const id of g.curlGuides)check(Number.isInteger(id)&&num(id,0,guides-1))
+  }
   if(g.lockGroups!==undefined){
     check(Array.isArray(g.lockGroups)&&g.lockGroups.length<=128)
     const names=new Set()
@@ -115,6 +126,7 @@ export function validateGroom(g,hasWig){
   }
   if(g.cut==='custom'){
     check(hasWig&&g.fit&&typeof g.pending==='boolean')
+    check(g.fit.up===undefined||g.fit.up==='y'||g.fit.up==='z')
     for(const k of ['scale','height','depth'])check(num(g.fit[k],40,220))
     for(const k of ['pitch','yaw','x','y','z'])check(num(g.fit[k],-180,180))
     for(const k of ['hairline','drape','sweep'])if(g.fit[k]!=null)check(num(g.fit[k],-150,150))
@@ -157,7 +169,7 @@ function gatherOverCrown(src,start,curve,depth,azimuth){
 // Sweep from an off-center sagittal part over the crown, then fall toward the shoulders.
 // A guide is a bundle. Children have deterministic individual offsets along its length.
 export function preset(cut){
-  if(isEpicGroom(cut))return epicGroom(cut)
+  if(!Object.hasOwn(cuts,cut))throw Error('Unknown hair preset.')
   if(cut==='cascade')return cascade(guides,N)
   const src=new Float32Array(guides*stride),rng=random(20261213)
   for(let i=0;i<guides;i++){
@@ -496,7 +508,7 @@ export function style(base,s,roots){
       for(let d=0;d<3;d++){
         const a=p+3*l+d
         const point=base.strandOnly&&length===1?src[k+d]:src[a]+(src[a+3]-src[a])*mix
-        out[k+d]=point+(roots[3*i+d]-src[p+d])*(base.closeCrop?1:1-smooth(0,.29,t))
+        out[k+d]=point+(roots[3*i+d]-src[p+d])*(1-smooth(0,.29,t))
       }
       const r=opts.curl*.00022*smooth(0,.44,t),b=opts.volume*.00039*smooth(0,.2,t)
       out[k]+=b*side+sin(phase+u*16)*r+opts.part*.00045*sin(PI*t)**2*(1-u)
@@ -520,7 +532,7 @@ export function style(base,s,roots){
 // The same generator feeds the viewport, card bake and Alembic.
 export function children(base,styled,s,count=s.density){
   const {src,fibers,links}=base,n=src.length/stride
-  const authored=base.strandOnly||isEpicGroom(base.cut)
+  const authored=base.strandOnly
   const follow=!authored&&fibers&&s.fit?.follow,combed=!authored&&fibers&&s.fit?.comb
   const layer=follow?fillLayer(fibers,!!base.widths):null
   const paths=layer?.out??fibers
@@ -539,7 +551,7 @@ export function children(base,styled,s,count=s.density){
       // all followers of the selected guide.
       if(widths)widths.set(base.widths.subarray(id*N,id*N+N),i*N)
       // Keep phase and shade attached to the same strand at lower density.
-      if(base.strandOnly)for(;nextId<id;nextId++){rng();rng()}
+      for(;nextId<id;nextId++){rng();rng()}
       nextId=id+1
       phase=rng()*6.28;fly=1
       shade[i]=.72+rng()*.56
@@ -559,7 +571,7 @@ export function children(base,styled,s,count=s.density){
       const lock=base.cut==='cascade'?smooth(0,.15,t)*(1-.55*smooth(.77,1,t)):1
       const r=(1-s.clump*.009*t)*(.48+.52*smooth(0,.3,t))*lock
       const f=(narrow?.000055:.00012)*s.frizz*(t+.24)*fly
-      const rootBlend=base.closeCrop?1:1-smooth(0,.29,t)
+      const rootBlend=1-smooth(0,.29,t)
       for(let d=0;d<3;d++){
         let v=styled.out[l+d]
         if(fibers){

@@ -459,41 +459,6 @@ def face_archive(rig, inputs):
     return result.encode(b"FFA1", meshes=meshes)
 
 
-def handle_layout(inputs, decode):
-    # A handle's first compressed mesh contains the position stream. Only
-    # its dimensions are needed by the editor. No mesh is retained.
-    def measure(kind):
-        buffer = bytes(decode(inputs[f"Gizmo{kind}Handle.uasset"]))
-        start = buffer.index(b"Position") + 10
-        one, two, count, three, four, stride, repeated = struct.unpack_from("<7I", buffer, start)
-        require(one == two == three == four == 1 and stride == 12 and count == repeated)
-        points = np.frombuffer(buffer, "<f4", count * 3, start + 28).reshape((-1, 3))
-        require(np.isfinite(points).all())
-        return points, np.linalg.norm(points[:, 1:], axis=1)
-
-    def extent(value):
-        return round(float(value), 2)
-
-    arrow, radii = measure("Arrow")
-    plane, _ = measure("Plane")
-    box, _ = measure("Box")
-    ring, circles = measure("FullCircle")
-    _, arc = measure("QuarterCircle")
-    require(abs(arc.max() - circles.max()) < 0.1 and abs(arc.min() - circles.min()) < 0.1)
-    axial = np.unique(arrow[:, 0].round(2))
-    require(len(axial) == 3)
-    record = {
-        "arrow": dict(shaft=extent(axial[1]), length=extent(axial[-1]),
-                      stemRadius=extent(radii[arrow[:, 0] < 1].max()), tipRadius=extent(radii.max())),
-        "plane": dict(half=extent(plane.max()), thickness=extent(np.ptp(plane[:, 0])), offset=40),
-        "boxHalf": extent(box.max()),
-        "ring": dict(inner=extent(circles.min()), outer=extent(circles.max()),
-                     thickness=extent(np.ptp(ring[:, 0]))),
-        "axisDegrees": 3, "planeDegrees": 87
-    }
-    return (json.dumps(record, indent=2) + "\n").encode()
-
-
 def verified(entry):
     # Hash exactly the bytes that will be parsed, even if the source cache
     # changes between the host's verification and launching this process.
@@ -505,27 +470,15 @@ def verified(entry):
 
 def main():
     require(sys.version_info >= (3, 10))
-    mode = sys.argv[1]
-    require(mode in ("dna", "handles"))
-    if mode == "handles":
-        import runpy
-        module = Path(__file__).resolve().parents[1] / "character-surfaces" / "blocks.py"
-        functions = runpy.run_path(str(module))
-        library = functions["decoder"]()
-
-        def decode(raw):
-            return functions["pixels_from_blocks"](raw, library)
-    if "--check" in sys.argv:
+    require(sys.argv[1:] in ([], ["--check"]))
+    if sys.argv[1:]:
         return
     inputs = {name: verified(record) for name, record in json.load(sys.stdin.buffer).items()}
-    if mode == "handles":
-        Path("0").write_bytes(handle_layout(inputs, decode))
-    else:
-        combined = Rig(inputs["body_head_combined.dna"])
-        Path("0").write_bytes(body_archive(combined, inputs))
-        Path("1").write_bytes(face_archive(Rig(inputs["SKM_Face.dna"]), inputs))
-        Path("2").write_bytes(state_archive(combined))
-        Path("3").write_bytes(solver(combined, inputs))
+    combined = Rig(inputs["body_head_combined.dna"])
+    Path("0").write_bytes(body_archive(combined, inputs))
+    Path("1").write_bytes(face_archive(Rig(inputs["SKM_Face.dna"]), inputs))
+    Path("2").write_bytes(state_archive(combined))
+    Path("3").write_bytes(solver(combined, inputs))
 
 
 if __name__ == "__main__":

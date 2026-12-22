@@ -1,4 +1,8 @@
+import {createReferenceArmPoser,referenceArmPose,sideArmPoseAvailable} from './reference-arm-pose.js'
+import {contourControls} from '../epic/contour.js'
+import {proportions} from '../epic/proportions.js'
 import {button,pressed,span,div,clamp,attr,h} from './ui.js'
+import {drawingQuality} from './auto-align/drawing-quality.js'
 import {edgeSamples,outlineRows} from './auto-align/outline.js'
 import {fitProfile,profileControls,survey} from './auto-align/fit-profile.js'
 import {supportFeet} from './auto-align/contact.js'
@@ -8,10 +12,44 @@ import {breastControls} from '../epic/breasts.js'
 import {isRigged} from '../rig/schema.js'
 
 const color=e=>e.gap==null?'#adafb5':Math.abs(e.gap)<=4?'#51dfac':e.gap>0?'#ff695c':'#50bbff'
-const percent=x=>x==null?'—':(100*x).toFixed(1)+'%'
-const signature=s=>JSON.stringify([s.detail,s.angles,s.targets,s.pose,s.translations,s.amount,s.custom,s.digits,s.sourceRaw,s.correctives,s.blend])
+const percent=x=>Number.isFinite(x)?(100*x).toFixed(1)+'%':'—'
+const signature=s=>JSON.stringify([s.detail,s.angles,s.targets,s.pose,s.fittedArms,s.translations,s.amount,s.custom,s.look.renderStyle,s.look.animeFace,s.look.shade,s.look.sideArmPose,s.head?.expression,s.digits,s.sourceRaw,s.correctives,s.blend])
+
+function overlapTable(columns){
+  const head=attr(h('th','','Overlap'),{scope:'col'})
+  const headers=columns.map(c=>{
+    const th=attr(h('th','',c.angle,c.pose&&span('',c.pose)),{scope:'col'})
+    if(c.active)th.setAttribute('aria-current','true')
+    return th
+  })
+  const rows=h('tbody')
+  function add(label,value,cls='',part){
+    const cells=columns.map(c=>{
+      const cell=h('td','',percent(value(c)))
+      if(part&&c.angle!=='Side')cell.title='Left '+percent(c['left'+part])+' · Right '+percent(c['right'+part])
+      return cell
+    })
+    rows.append(h('tr',cls,attr(h('th','',label),{scope:'row'}),cells))
+  }
+  if(columns.some(c=>Number.isFinite(c.before)))add('Before fit',c=>c.before)
+  add('Full body',c=>c.full,'outline-total')
+  const bands=['Head','Neck','Chest','Pelvis','Legs','Feet']
+  bands.forEach((name,i)=>add(name,c=>c.bands[i]))
+  add('Hand',c=>c.hand,'outline-crop','Hand')
+  add('Fingers',c=>{
+    if(c.angle==='Side')return c.fingers
+    const sides=[c.leftFingers,c.rightFingers].filter(Number.isFinite)
+    return sides.length?sides.reduce((a,b)=>a+b)/sides.length:null
+  },'','Fingers')
+  if(columns.some(c=>Number.isFinite(c.wrist)))add('Wrist',c=>c.wrist)
+  return attr(h('table','outline-quality',h('thead','',h('tr','',head,headers)),rows),
+    {'aria-label':'Silhouette overlap by view and region'})
+}
+
 function limits(detail){
-  const list=[]
+  const list=proportions.filter(p=>[p.min,p.max].includes(detail.proportions?.[p.id])).map(p=>p.label)
+  for(const c of contourControls)if(c.id!=='backBlend'&&[c.min,c.max].includes(detail.localContours?.[c.id]))
+    list.push(c.group+' · '+c.label)
   for(const [id,[label,min,max]] of Object.entries(survey)){
     if([min,max].includes(detail.survey?.[id]))list.push(label)
   }
@@ -23,7 +61,7 @@ function limits(detail){
 }
 
 export function referenceOutline(ctx,pairs,inspect){
-  let views,rows,edges,preview,drag,project,refs,bodyKey,skipped,first
+  let views,rows,edges,preview,drag,project,refs,bodyKey,skipped,first,release,alternate,style,pose
   const toggle=button('Outline',()=>views?clear():inspect(),'Activity','secondary small ref-auto','Measure the aligned photos without changing the body')
   const status=span('outline-message'),summary=span('outline-summary')
   const accept=button('Apply',apply,'Check','primary small')
@@ -31,8 +69,15 @@ export function referenceOutline(ctx,pairs,inspect){
   const details=document.createElement('details')
   const title=document.createElement('summary')
   title.textContent='Fit details'
-  const info=div('outline-info')
+  const info=attr(div('outline-info'),{tabindex:0,'aria-label':'Fit measurements',role:'region'})
   details.append(title,info)
+  let renderInfo
+  function fillDetails(){
+    if(!details.open||!renderInfo)return
+    renderInfo()
+    renderInfo=null
+  }
+  details.ontoggle=fillDetails
   const line=div('outline-toolbar',summary,details)
   const legend=div('outline-legend',...['Match','Outside','Inside','Uncertain'].map((name,i)=>{
     const el=span('',name)
@@ -43,7 +88,12 @@ export function referenceOutline(ctx,pairs,inspect){
   const panel=div('outline-panel',line,div('outline-toolbar',legend,status,accept,reject),tuning)
   const referenceKey=()=>JSON.stringify(pairs.map(p=>p.item()))
   function clear(){
+    release?.()
+    release=pose=null
     views=rows=edges=drag=preview=project=first=null
+    renderInfo=null
+    details.open=false
+    info.replaceChildren()
     tuning.replaceChildren()
     panel.hidden=true
     pressed(toggle,false)
@@ -53,45 +103,87 @@ export function referenceOutline(ctx,pairs,inspect){
     }
   }
   clear()
-  function show(next,results=[],skip=[]){
-    if(toggle.hidden)return
+  function show(next,results=[],skip=[],dispose){
+    if(toggle.hidden){dispose?.();return}
+    release?.()
+    release=dispose
+    style=styleKey()
     views=next;project=ctx.s;refs=referenceKey();skipped=skip
     first=results.find(r=>r.before)?.before
+    info.scrollTop=0
     panel.hidden=false;pressed(toggle,true)
     update()
   }
+  const styleKey=()=>[ctx.s.look.renderStyle,ctx.s.look.animeFace,ctx.s.look.shade,ctx.s.look.drawingFit].join('/')
+  // A disabled but available pose can still be compared in Fit details.
+  const sidePose=()=>sideArmPoseAvailable(ctx)?!!referenceArmPose(ctx.s):null
   function update(){
+    alternate=sidePose()
+    const side=views.find(v=>v.side&&v.usePose)
+    if(side){
+      if(alternate)pose??=createReferenceArmPoser(ctx.body)
+      side.usePose(alternate?m=>pose(ctx.s,m):null)
+    }
     rows=outlineRows(ctx.body,ctx.model,views)
     edges=edgeSamples(rows)
     bodyKey=signature(ctx.s)
     const scores=views.map(v=>v.score(ctx.model))
-    const labels=views.map((v,i)=>v.angle+' '+(first?.[i]!=null?percent(first[i])+' → ':'')+percent(scores[i]))
+    const labels=views.map((v,i)=>v.angle+(v===side&&alternate?' (posed)':'')+' '+(first?.[i]!=null?percent(first[i])+' → ':'')+percent(scores[i]))
     summary.textContent=labels.join('  ·  ')
     const blocked=ctx.body.controls.filter(c=>pinned(ctx.s,c.id)).map(c=>c.label)
     const bounds=limits(ctx.s.detail)
     const warnings=[...skipped]
+    const drawings=views.some(v=>v.cuts)
+    if(drawings){
+      warnings.push('One body is fitted across all drawings. Overlapping limbs can hide an edge.')
+      if(side&&alternate!=null)warnings.push(alternate?'Side shows the fitted arm and finger pose.':'Side shows the shared pose.')
+      if(views.some(v=>v.camera?.animeFit))warnings.push('Estimated camera angles affect the silhouette scores. Use the reference camera controls to inspect or reset them.')
+    }
     if(!views.some(v=>v.angle==='Side'))warnings.push('Add Side to measure depth.')
     const rejected=views.reduce((sum,v)=>sum+v.rejected.length,0)
     if(rejected)warnings.push('Excluded '+rejected+' arm sections that crossed other body regions.')
-    if(!ctx.s.custom)warnings.push('Enable Humanoit sculpt to adjust the body profile.')
+    if(!ctx.s.custom&&!drawings)warnings.push('Enable Humanoit sculpt to adjust the body profile.')
     if(views.length<2)warnings.push('Only one view is checked.')
     const pitch=views.map(v=>v.lens?.pitch??0)
     if(Math.max(...pitch)-Math.min(...pitch)>8)warnings.push('Camera pitch differs by over 8°. Check alignment before shaping.')
     if(bounds.length)warnings.push('At limit · '+bounds.join(', '))
     if(blocked.length)warnings.push('Pinned · '+blocked.join(', '))
     title.textContent='Fit details'+(warnings.length?' ('+warnings.length+')':'')
-    info.replaceChildren(...views.map((v,i)=>{
-      const sample=edges.filter(e=>e.view===v&&e.gap!=null)
-      const gap=sample.length?(sample.reduce((a,e)=>a+Math.abs(e.gap),0)/sample.length).toFixed(1)+' mm':'Unknown'
-      return div('',v.angle+' · '+gap+' mean gap · '+sample.length+' edges · '+(v.lens?.ortho===false?v.lens.focal+' mm':'Ortho')+' · pitch '+pitch[i]+'°')
-    }),...warnings.map(s=>div('',s)),div('','Hand thickness is not estimated. Check Palm thickness under Body → Sculpt → Landmark offsets.'),div('','Gaps compare silhouettes. Fabric and hidden edges can mislead the fit.'))
+    // Regional rasterization and hand tracing are intentionally lazy. A
+    // closed panel can skip many updates and only measures the latest one.
+    renderInfo=()=>{
+      const notes=div('outline-notes',...views.map((v,i)=>{
+        const sample=edges.filter(e=>e.view===v&&e.gap!=null)
+        const gap=sample.length?(sample.reduce((a,e)=>a+Math.abs(e.gap),0)/sample.length).toFixed(1)+' mm':'Unknown'
+        const camera=!drawings?'':v.camera?.animeFit?'Calibrated camera · ':v.camera?'Manual camera · ':'Original camera · '
+        return div('',v.angle+' · '+gap+' mean gap · '+sample.length+' edges · '+camera+(v.lens?.ortho===false?v.lens.focal+' mm':'Ortho')+' · pitch '+pitch[i]+'°')
+      }))
+      if(drawings){
+        const columns=drawingQuality(ctx.body,views,ctx.model)
+        columns.forEach((c,i)=>{c.before=first?.[i]})
+        if(side&&alternate!=null){
+          const i=views.indexOf(side)
+          Object.assign(columns[i],{pose:'Shared',active:!alternate})
+          pose??=createReferenceArmPoser(ctx.body)
+          const state=alternate?ctx.s:{...ctx.s,look:{...ctx.s.look,sideArmPose:true}}
+          const [fitted]=drawingQuality(ctx.body,[side],pose(state,ctx.model))
+          columns.splice(i+1,0,{...fitted,pose:'Fitted',active:alternate})
+        }
+        notes.append(div('','Overlap is the intersection divided by the union of both silhouettes. Head through feet use horizontal bands.'),
+          div('','Hand and finger scores use local crops. Front and back average the measured sides. A dash means no measurement.'))
+        if(first)notes.append(div('','Before fit shows the original full-body overlap with the shared pose.'))
+        info.replaceChildren(overlapTable(columns),notes)
+      }else info.replaceChildren(notes)
+      notes.append(...warnings.map(s=>div('',s)),div('',drawings?'Check finger spacing and palm depth in Hands.':'Check Palm thickness under Body → Sculpt → Landmark offsets.'),div('','Gaps compare silhouettes. Fabric and hidden edges can mislead the fit.'))
+    }
+    fillDetails()
     discard()
   }
   function sync(enabled){
     toggle.hidden=!enabled||ctx.body.engine!=='epic'||ctx.fixed||isRigged(ctx.s)
     if(!views)return
-    if(toggle.hidden||project!==ctx.s||referenceKey()!==refs||ctx.motion.active)return clear()
-    if(!ctx.pending&&!ctx.loading&&signature(ctx.s)!==bodyKey)update()
+    if(toggle.hidden||project!==ctx.s||referenceKey()!==refs||ctx.motion.active||style!==styleKey())return clear()
+    if(!ctx.pending&&!ctx.loading&&(signature(ctx.s)!==bodyKey||alternate!==sidePose()))update()
   }
   function discard(){
     drag=preview=null

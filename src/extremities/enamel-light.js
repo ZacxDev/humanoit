@@ -89,7 +89,10 @@ export function enamelLight({fingers=false}={}){
       .replace(end,end+'\n'+lighting)
   }
   return function update(look,plates){
-    const power=valid(look.polishPower,0,200,0)*.01*2**valid(look.exposure,-8,8,0)
+    // A tall window catches the steeper forward-facing nails on a heel
+    // lift. Share the existing reflection cards, with no extra samples.
+    const portrait=look.realisticShading?.nailWindow??0
+    const power=(valid(look.polishPower,0,200,0)+.4*portrait)*.01*2**valid(look.exposure,-8,8,0)
     // A finger already uses the film program. Keep its uniform set stable
     // at zero power, or a cached variant can restore a stale lamp array.
     const needed=fingers||power>0
@@ -118,8 +121,8 @@ export function enamelLight({fingers=false}={}){
     // The key can move independently of the reflection controls.
     if(fingers)placeStrip(plane.value,look,strip&&power>0)
     if(previous&&previous[0]===power&&previous[1]===angle&&previous[2]===elevation&&
-       previous[3]===size&&previous[4]===strip)return
-    previous=[power,angle,elevation,size,strip]
+       previous[3]===size&&previous[4]===strip&&previous[5]===portrait)return
+    previous=[power,angle,elevation,size,strip,portrait]
     if(strip)pitch.set(Math.cos(rad(angle)),0,-Math.sin(rad(angle)))
     function panel(i,az,el,w,h,radiance,roll=0){
       axis.setFromSphericalCoords(1,rad(90-el),rad(az+angle))
@@ -161,6 +164,7 @@ export function enamelLight({fingers=false}={}){
     panel(0,0,elevation,7*size,11*size,26/(size*size),-30)
     panel(3,-60,9,16,14,1.2)
     panel(6,-107,-51,19,18,.63)
-    panel(9,5,-22,19,7.5,1.8,-14)
+    if(portrait>0)panel(9,165,46,5,19,portrait*.15,11)
+    else panel(9,5,-22,19,7.5,1.8,-14)
   }
 }

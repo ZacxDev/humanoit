@@ -17,6 +17,7 @@ export function startPrecision(ctx,requested){
   const ui=precisionState(ctx)
   if(regions.includes(requested))ui.region=requested
   if(['Reference','Points','Smooth'].includes(requested))ui.mode=requested
+  ui.armSmooth=requested==='Smooth'
 }
 export function selectPrecision(ctx,region){
   const ui=precisionState(ctx)
@@ -93,6 +94,7 @@ export function precisionPanel(ctx,balance,shapeEdit,shapeRow){
   const ui=precisionState(ctx)
   const tabs=choose('Precision tools',['Regions','Points','Smooth','Reference'],ui.mode,mode=>{
     ui.mode=mode;ctx.adding=false
+    ui.armSmooth=mode==='Smooth'
     if(mode==='Points'){
       ctx.eyes.set('off')
       if(['Eyes','Nose','Lips'].includes(ui.region)&&!ui.visitedPoints){

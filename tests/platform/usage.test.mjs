@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {once} from 'node:events'
@@ -13,12 +13,20 @@ const password=randomBytes(32).toString('hex')
 const day=86400000
 const start=Date.parse('2026-12-15T23:59:59.000Z')
 
+// Windows keeps a SQLite file locked until the last server closes.
+// Test hooks run in registration order. Retire the folders after all of them.
+const folders=[]
+after(async()=>{
+  for(const folder of folders)await rm(folder,{recursive:true,force:true})
+})
+
 test('distinct browsers per stage, UTC rollover, quiet days, rolling windows and restart',async t=>{
   const folder=await mkdtemp(join(tmpdir(),'humanoit-counts-'))
-  t.after(()=>rm(folder,{recursive:true,force:true}))
+  folders.push(folder)
   const file=join(folder,'test.sqlite')
   let time=start
   let db=usageStore(file,()=>time)
+  t.after(()=>db?.close())
   const [a,b,c]=[randomUUID(),randomUUID(),randomUUID()]
   db.record(a,'visit')
   db.record(a,'visit')
@@ -29,9 +37,9 @@ test('distinct browsers per stage, UTC rollover, quiet days, rolling windows and
   assert.deepEqual(db.report().daily,[{day:'2026-12-15',visitors:3,newVisitors:3,
     returningVisitors:0,ready:2,active:1,newActive:1,returningActive:0}])
   db.close()
+  db=null
   time+=1000
   db=usageStore(file,()=>time)
-  t.after(()=>db.close())
   db.record(a,'ready')
   db.record(a,'active')
   db.record(b,'active')
@@ -56,7 +64,7 @@ async function serve(t,config){
   const server=webServer(undefined,undefined,config)
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
-  t.after(()=>server.close())
+  t.after(()=>new Promise(resolve=>server.close(resolve)))
   return (path,init)=>fetch('http://127.0.0.1:'+server.address().port+path,init)
 }
 
@@ -76,7 +84,7 @@ async function signedIn(request){
 
 test('sessions persist across restart, expire after 30 days and can be revoked',async t=>{
   const folder=await mkdtemp(join(tmpdir(),'humanoit-session-'))
-  t.after(()=>rm(folder,{recursive:true,force:true}))
+  folders.push(folder)
   let time=start
   const config={file:join(folder,'counts.sqlite'),password,now:()=>time}
   const request=await serve(t,config)

@@ -143,3 +143,20 @@ test('interpolating weight-bearing poses maintains support without stretching',(
     }
   }
 })
+
+test('a fitted relaxed arm keeps its reach during a finger edit while free arms still clear the body',()=>{
+  const arm={upperarm_l:[0,-12,0],lowerarm_l:[0,1,0],hand_l:[0,-2,0]}
+  function bend(degrees,angles=arm,fittedArms=true){
+    const m=pose(neutral,'relaxed',{reference:true,fittedArms,angles:{
+      ...angles,ring_01_l:[0,0,degrees],ring_01_r:[0,0,degrees]
+    }})
+    return {left:axis(m,'hand_l',0),right:axis(m,'hand_r',0),finger:axis(m,'ring_03_l',2)}
+  }
+  const flat=bend(0),curled=bend(70)
+  near(curled.left,flat.left,1e-7)
+  assert.ok(Math.abs(curled.finger-flat.finger)>.005)
+  assert.ok(curled.right<flat.right-.001)
+  assert.ok(bend(70,arm,false).left>flat.left+.001)
+  assert.ok(bend(70,{}).left>bend(0,{}).left+.001)
+  assert.deepEqual(bend(0),flat)
+})

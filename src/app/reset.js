@@ -5,6 +5,7 @@ import {accents} from '../portrait/accents.js'
 import {ocularControls} from '../head/ocular.js'
 import {materialFiles} from '../studio/material-slots.js'
 import {textureSlots} from '../studio/overrides.js'
+import {responseDefaults} from '../extremities/foot-response.js'
 import {digitControls} from '../extremities/index.js'
 
 // Undo entries share this object within a project. Saving advances the reset
@@ -27,7 +28,7 @@ export function restoreKeys(target,source,keys){
 export function copyDigitValue(digits,to,source,from,id){
   const value=source[from][id]??source[id]
   if(value==null&&digits[id]==null)delete digits[to][id]
-  else digits[to][id]=value??0
+  else digits[to][id]=value??responseDefaults[id]??0
 }
 
 export function restoreNailPolish(s,base,nail='Toenail'){
@@ -48,7 +49,9 @@ const sizes={Hands:['hands'],Feet:['length','feet','instep','ankles']}
 // attachments should change when resetting an inspector.
 export function restoreTab(s,base,tab,sub,head){
   if(tab==='Body'){
-    restoreKeys(s,base,['preset','scale','detail','targets','custom','clean','ranges','blend','layers','solved','parametric','bodyDelta','prior','sourceRaw'])
+    // An automatic target can have the same numeric value as an artist pin.
+    // Restore its provenance too, including the absence of estimates in older saves.
+    restoreKeys(s,base,['preset','scale','detail','targets','fitTargets','custom','clean','ranges','blend','layers','solved','parametric','bodyDelta','prior','sourceRaw'])
     restoreKeys(s.attachments,base.attachments,['body'])
     restoreKeys(s.look,base.look,fabric)
   }
@@ -79,11 +82,11 @@ export function restoreTab(s,base,tab,sub,head){
   }
   if(tab==='Face'){
     restoreKeys(s,base,['head'])
-    restoreKeys(s.look,base.look,['creatorDental',...lashes,...lips])
+    restoreKeys(s.look,base.look,['animeFace','creatorDental',...lashes,...lips])
     restoreKeys(s.attachments,base.attachments,['face','faceReferenceFront','faceReferenceLeft','faceReferenceRight'])
   }
   if(tab==='Dynamics')restoreKeys(s,base,['dynamics'])
-  if(tab==='Pose')restoreKeys(s,base,['pose','angles','translations','poseOffsets','poseGround','keepRootHeight','amount','correctives'])
+  if(tab==='Pose')restoreKeys(s,base,['pose','angles','translations','poseOffsets','poseGround','fittedArms','keepRootHeight','footContact','amount','correctives'])
   if(tab==='Hair'){
     if(sub==='Brows & lashes'){
       restoreKeys(s.look,base.look,[...brows,...lashes])
@@ -100,7 +103,10 @@ export function restoreTab(s,base,tab,sub,head){
     return s
   }
   if(tab==='Style'){
-    const keep=new Set([...eyeKeys,...hair,...lashes,'creatorDental',...fabric,...clothing])
+    // Viewport and reference preferences have their own controls. Resetting
+    // materials or scene lights must not reapply a starter's renderer.
+    const keep=new Set([...eyeKeys,...hair,...lashes,'animeFace','creatorDental',...fabric,...clothing,
+      'shade','renderStyle','pipelineSettings','drawingFit','calibrateDrawings','sideArmPose'])
     const keys=new Set([...Object.keys(s.look),...Object.keys(base.look)])
     restoreKeys(s.look,base.look,[...keys].filter(k=>!keep.has(k)))
     restoreKeys(s.attachments,base.attachments,[...textureSlots,...materialFiles])

@@ -113,8 +113,8 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false}){
     }}
   const toasts=[],notify=ctx.notify
   ctx.notify=(...a)=>{toasts.push(String(a[0]));return notify.apply(ctx,a)}
-  // Primitive look values the appearance fit writes (skin, eyes, brows, hair).
-  const lookOf=l=>Object.fromEntries(Object.entries(l??{}).filter(([k,v])=>v!==Object(v)&&/skin|eye|iris|brow|hair|shade|sun|freckle/i.test(k)))
+  // Primitive look values the appearance fit writes (skin, lips, eyes, brows, hair).
+  const lookOf=l=>Object.fromEntries(Object.entries(l??{}).filter(([k,v])=>v!==Object(v)&&/skin|lip|eye|iris|brow|hair|shade|sun|freckle/i.test(k)))
   const lookBefore=lookOf(ctx.s.look),hairBefore=ctx.s.look.hairColor
   const t0=performance.now()
   const run=await matchImage(ctx,file,deps)
@@ -122,12 +122,14 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false}){
   ctx.notify=notify
   const classified=run?.classified??(found?classify(found):null)
   const plan=run?.plan??(classified?.person?planMatch(classified,{engine:ctx.s.engine}):null)
-  const steps=(run?.steps??[]).map(({step,applied,skipped})=>({region:step.region,skipped:skipped??null,
-    info:step.region==='appearance'&&applied?Object.fromEntries(Object.entries(applied.info).map(([k,v])=>[k,{changed:v.changed,reason:v.reason}])):undefined,
+  const steps=(run?.steps??[]).map(({step,applied,skipped,report})=>({region:step.region,skipped:skipped??null,
+    info:step.region==='appearance'&&applied?Object.fromEntries(Object.entries(applied.info).map(([k,v])=>[k,{changed:v.changed,reason:v.reason,...(v.scale?{scale:v.scale}:{})}])):undefined,
     freckles:applied?.freckles?{count:applied.freckles.count??0,reason:applied.freckles.reason}:undefined,
-    hair:step.region==='hair'&&applied?{color:applied.color,measure:applied.measure,style:applied.style&&{name:applied.style.name,length:applied.style.length,fringe:applied.style.fringe,exact:applied.style.exact},why:applied.why}:undefined,
+    hair:step.region==='hair'&&applied?{color:applied.color,measure:applied.measure,style:applied.style&&{name:applied.style.name,length:applied.style.length,fringe:applied.style.fringe,exact:applied.style.exact,family:applied.style.family},why:applied.why,path:applied.path??null,draftError:applied.draftError??null}:undefined,
     expression:step.region==='expression'?applied:undefined,head:step.region==='head'?applied:undefined,
     mouth:step.region==='mouth'&&applied?{value:applied.value,start:applied.start,before:applied.before,after:applied.after,target:applied.target}:undefined,
+    // The nose fit's report (applied, or the silent skip's): sliders, readings in P2 steps, stop and stage times.
+    nose:step.region==='nose'?(({dx,start,x,target,final,evaluations,stop,iterations,ms})=>({dx,start,x,target,final,evaluations,stop,iterations,ms}))(applied??report??{}):undefined,
     face:step.region==='face'&&applied?{mouth:run.steps.find(s=>s.step===step)?.results?.[0]?.mouth?.value,smile:run.steps.find(s=>s.step===step)?.results?.[0]?.smile?.scale}:undefined}))
   const face=found?.face
   const slimFace=f=>f&&{matrix:f.matrix,retry:!!f.retry,crop:f.crop,photo:f.photo?.height?{height:f.photo.height}:undefined,blendshapes:f.blendshapes&&Object.fromEntries(Object.entries(f.blendshapes).map(([k,v])=>[k,+v.toFixed(4)])),

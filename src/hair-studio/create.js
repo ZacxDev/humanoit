@@ -1,3 +1,4 @@
+import {preference} from '../app/preferences.js'
 import {web} from '../platform/host.js'
 import {companionEnabled,ensureCompanion} from '../platform/companion.js'
 import {hairRequest as api} from './service.js'
@@ -83,6 +84,8 @@ async function restoreGallery(book,key){
 
 export function createPanel(ctx,ui,load,signal,onGroom){
   const panel=div('hair-create stack'),state=ctx.s
+  const hidden=preference('hideResearchHair')
+  const terms=info(hidden?'Portrait fitting is hidden in Settings → Export → Asset use.':'Portrait fitting uses SAFE-Hair for internal noncommercial research only.')
   const progress=div(''),design=div('stack'),review=div('stack')
   const prompt=attr(h('textarea','groom-prompt'),{'aria-label':'Describe hairstyle',maxlength:1000,placeholder:'Collarbone length, loose chestnut waves, curtain bangs…'})
   const defaultHint=prompt.placeholder
@@ -238,6 +241,7 @@ export function createPanel(ctx,ui,load,signal,onGroom){
   const setup=div('stack',info('Connect Humanoit Companion to generate portraits or fit hair locally.'),connect)
   const installed=attr(info(''),{role:'status'})
   const hair=hairSetup(signal,status=>{
+    terms.hidden=!hidden&&!hair.card.hidden
     if(!companionEnabled('hair'))return
     const previous=ui.services
     ui.services=status||{...ui.services,safeHair:false}
@@ -266,7 +270,9 @@ export function createPanel(ctx,ui,load,signal,onGroom){
   design.append(titleRow('Start with a photo or description'),input,single,gen,
     info('Nano Banana uses one paid request per portrait. Four options use four requests.'),choices)
   review.append(previous,galleryTitle,gallery,zoom,description,commit,fitHint,refine,varyHint,reuse,savedViews)
-  panel.append(progress,setup,hair.card,installed,msg,stop,pending,warning,design,review,servicesNote,legacy,uncertain,reopen)
+  panel.append(progress,terms,setup)
+  if(!hidden)panel.append(hair.card)
+  panel.append(installed,msg,stop,pending,warning,design,review,servicesNote,legacy,uncertain,reopen)
 
   let checking=false,operation,activity
   book.ready.then(()=>{
@@ -291,8 +297,8 @@ export function createPanel(ctx,ui,load,signal,onGroom){
     promptTitle.querySelector('h3').textContent=ui.reference?'Changes to the reference (optional)':'Describe the hairstyle'
     prompt.placeholder=ui.reference?'Leave blank to match the hairstyle, or describe changes…':defaultHint
     attached.hidden=!ui.reference
-    direct.hidden=!ui.reference||!!ui.referenceOnly
-    photoHint.textContent=ui.referenceOnly?'Nano Banana can turn this reference into a portrait.':
+    direct.hidden=hidden||!ui.reference||!!ui.referenceOnly
+    photoHint.textContent=hidden||ui.referenceOnly?'Nano Banana can turn this reference into a portrait.':
       tooLargeForFit(ui.reference)?'For a direct fit, choose a photo up to 12 MiB. You can still use this reference with Nano Banana.':
       'To skip Nano Banana, use a front photo with one clear face and the full hairstyle in frame.'
     if(!ui.reference){thumb.remove();thumb.removeAttribute('src')}
@@ -320,14 +326,14 @@ export function createPanel(ctx,ui,load,signal,onGroom){
     }
     const fitting=ui.busy&&activity==='fit'
     const device=hairDevice(ui.services)
-    commit.hidden=!portrait||fitting
+    commit.hidden=hidden||!portrait||fitting
     commit.disabled=busy||!!book.starting||!!task()||!portrait||!ui.services?.safeHair||!onGroom||tooLargeForFit(active())
-    fitHint.hidden=fitting||!ui.services?.safeHair&&portrait&&!tooLargeForFit(active())
+    fitHint.hidden=hidden||fitting||!ui.services?.safeHair&&portrait&&!tooLargeForFit(active())
     fitHint.textContent=portrait&&tooLargeForFit(active())?'Choose a portrait up to 12 MiB to generate 3D hair.':
       portrait&&device==='CPU'?'SAFE-Hair runs on your CPU. Allow several minutes.':
       portrait?'SAFE-Hair runs locally'+(device?' with '+device:'')+'. Allow 1–2 minutes, or longer on the first run.':
       'This earlier design is a reference. Use it to make a portrait with a visible face.'
-    pending.hidden=busy||!task()
+    pending.hidden=hidden||busy||!task()
     resume.disabled=!ui.services?.safeHair||!onGroom
     reopen.disabled=busy
     reopen.hidden=!localStorage.getItem(rawKey)
@@ -371,6 +377,7 @@ export function createPanel(ctx,ui,load,signal,onGroom){
     })
   }
   function fit(taskId){
+    if(preference('hideResearchHair'))return
     if(!taskId&&commit.disabled)return
     const startedAt=taskId&&Number(localStorage.getItem(startKey))||Date.now()
     return run('fit',async(valid,abort)=>{

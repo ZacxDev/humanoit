@@ -4,6 +4,7 @@ import * as T from 'three'
 import {N,stride,settings} from '../../src/hair-studio/curves.js'
 import {strands} from '../../src/hair-studio/render.js'
 import {hairThumbnail} from '../../src/hair-studio/mannequin.js'
+import {shellTint} from '../../src/hair-studio/shell-tint.js'
 
 function fixture(){
   const groom={...settings('custom'),density:4,edits:[{op:'Tint',hits:[[1,1]]}]}
@@ -170,6 +171,25 @@ test('thumbnail readback failure releases borrowed ribbons and never suspends a 
         assert.equal(view.mesh.geometry,original)
         assert.deepEqual(original.index.array,back)
       }
+    }
+  }finally{view.dispose()}
+})
+
+test('the strand view and its thumbnail draw a designed shell\'s tint corrected and any other groom\'s raw',()=>{
+  const {view,look}=fixture()
+  const shell={...look.groom,strandOnly:true,shellTint:true}
+  let drawn
+  const renderer={getRenderTarget:()=>null,setRenderTarget(){},
+    render(scene){drawn=scene.children.find(o=>o.isMesh).material.uniforms.tint.value.clone()},
+    readRenderTargetPixels(){throw Error('stop')}}
+  const corrected=new T.Color(shellTint(look.hairColor)),raw=new T.Color(look.hairColor)
+  assert.notDeepEqual(corrected,raw)
+  try{
+    for(const [groom,want] of [[shell,corrected],[look.groom,raw],[shell,corrected]]){
+      view.update({...look,groom})
+      assert.deepEqual(view.mesh.material.uniforms.tint.value,want)
+      assert.throws(()=>hairThumbnail(renderer,{view},look.hairColor),/stop/)
+      assert.deepEqual(drawn,want)
     }
   }finally{view.dispose()}
 })

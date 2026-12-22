@@ -1,8 +1,7 @@
 import {catalog,levels,slotKeys,slotFile,slotTitle,materialFiles,newSlotSet,localMaterial,resolveInstance,materialDocument,readMaterialDocument,allowRough,allowMetal,allowSpec} from '../studio/material-slots.js'
 import {readInstance,materialFileLimit} from '../studio/material-instance.js'
 import {graphFields} from '../portrait/eye-graph.js'
-import epicTables from '../epic/tables.js'
-const surfaces=epicTables['portrait/eye-instances.json']
+import {surfaces} from '../portrait/eye-materials.js'
 import {getAsset,saveAsset} from './storage.js'
 import {attr,h,button,choose,component,div,download,info,readFile,row,section,select,slug,span,toggle,tool} from './ui.js'
 import './material-panel.css'
@@ -62,7 +61,8 @@ function sourcePanel(ctx,key,item){
   if(file)summary.append(button('Save original .uasset',()=>ctx.task('Reading original file…',async()=>{
     download(await getAsset(file.id),file.name)
   }),'Download','link'))
-  return section(ctx,'Unreal source',[summary],true)
+  const local=source.parent===surfaces[key]?.parent
+  return section(ctx,local?'Humanoit source':'Unreal source',[summary],true)
 }
 function editInstance(ctx,key,item){
   const get=s=>current(s,key)

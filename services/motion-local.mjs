@@ -1,12 +1,12 @@
 import {constants,lstatSync} from 'node:fs'
 import {open} from 'node:fs/promises'
-import {homedir} from 'node:os'
 import {join} from 'node:path'
+import {humanoitPaths} from './humanoit-home.mjs'
 
 // Optional playback assets for existing projects. Only the two fixed URLs
 // are handled here. Static builds and preview never load these files.
 const clips=['Dance.glb','Sitting.bin']
-const pathFor=name=>join(homedir(),'Humanoit','PrivateAssets','Motion',name)
+const pathFor=name=>join(humanoitPaths().motion,name)
 
 export async function motionRequest(req,res,next){
   const name=clips.find(file=>req.url==='/motion/'+file)

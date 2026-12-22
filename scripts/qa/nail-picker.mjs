@@ -10,7 +10,7 @@ page.setDefaultTimeout(60000)
 const ready=()=>page.waitForFunction(()=>window.ultrahuman&&!ultrahuman.loading&&document.documentElement.dataset.ready==='true',null,{timeout:120000})
 const mode=async name=>{await page.locator('.mode[aria-label="'+name+'"]').click();await ready()}
 const nails=page.locator('details').filter({has:page.locator('.section-title',{hasText:/^Nails$/})}).last()
-const color=nails.locator('.pg-swatch').last()
+const color=nails.getByRole('button',{name:/^(Nail|Toenail) color$/})
 const picker=page.locator('.pg-floating-panel')
 const hex=picker.locator('input[type=text]')
 const close=()=>picker.locator('[title=Close]').click()

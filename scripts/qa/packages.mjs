@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {cp,mkdir,mkdtemp,rm} from 'node:fs/promises'
-import {homedir,tmpdir} from 'node:os'
+import {tmpdir} from 'node:os'
+import {humanoitPaths} from '../../services/humanoit-home.mjs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
 import {webServer} from '../../deploy/web.mjs'
@@ -19,7 +20,7 @@ const cache=process.env.HUMANOIT_QA_CHARACTER_CACHE
 if(cache)await cp(join(cache,'character-5.9'),join(models,'character-5.9'),{
   recursive:true,filter:path=>!path.endsWith('/sources')
 })
-process.env.HUMANOIT_EPIC_ROOT??=join(homedir(),'Humanoit','PrivateAssets','Epic')
+process.env.HUMANOIT_EPIC_ROOT??=humanoitPaths().epic
 process.env.HUMANOIT_PACKAGES_ROOT=models
 const {companionServer}=await import('../../companion/main.mjs')
 const companion=companionServer({origins:[origin]})

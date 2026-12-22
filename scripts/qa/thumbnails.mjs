@@ -2,7 +2,7 @@ import {resolveAsset} from '../../services/epic-paths.mjs'
 import {dirname} from 'node:path'
 import {chromium} from 'playwright-core'
 import {mkdir} from 'node:fs/promises'
-import {presetsFor} from '../../src/app/models.js'
+import {presetsFor,bodyPreset} from '../../src/app/studio-presets.js'
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
 const page=await browser.newPage({viewport:{width:360,height:378},deviceScaleFactor:1})
@@ -15,6 +15,7 @@ for(const engine of process.argv.slice(2).length?process.argv.slice(2):['epic','
   await page.goto('http://127.0.0.1:5848/lab.html?engine='+engine)
   await page.waitForFunction(()=>!!window.review,null,{timeout:20000})
   for(const k of presetsFor(engine)){
+    if(bodyPreset(k)?.thumb)continue
     if(process.env.FORMA_THUMB&&k!==process.env.FORMA_THUMB)continue
     const file=resolveAsset('public/thumbs/'+engine+'-'+k+'.jpg')
     await mkdir(dirname(file),{recursive:true})

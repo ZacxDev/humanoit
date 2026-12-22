@@ -32,10 +32,10 @@ function editor(t){
     },
     focus:area=>assert.equal(area,'head')
   }
-  const document={querySelector:()=>null,createElement:tag=>{
+  const document=Object.assign(new EventTarget(),{querySelector:()=>null,createElement:tag=>{
     assert.equal(tag,'input')
     return {append(){},setAttribute(key,value){this[key]=value},click(){inputs.push(this)}}
-  }}
+  }})
   for(const [key,value] of Object.entries({window:new EventTarget(),document})){
     const old=Object.getOwnPropertyDescriptor(globalThis,key)
     Object.defineProperty(globalThis,key,{value,configurable:true})
@@ -72,6 +72,10 @@ test('a dropped .hair uses the same loader while a modal keeps control of its fi
   drop()
   assert.equal(tasks.length,0)
   document.querySelector=()=>null
+  ctx.closeWizard=()=>{}
+  drop()
+  assert.equal(tasks.length,0)
+  delete ctx.closeWizard
   drop()
   await Promise.all(tasks)
   assert.equal(tasks.length,1)

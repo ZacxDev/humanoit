@@ -179,6 +179,9 @@ if(process.env.HAIR_BROWSER==='1')test('hair creation panel',async t=>{
       window.startResponse=null
       window.pollResponse=()=>new Promise(resolve=>window.finish=()=>resolve(ready(.5)))
       services.safeHair=false
+      // Simulate the legacy runtime without setup metadata. A preceding
+      // pigment test advertised a ready installer on the same mock host.
+      delete services.safeHairSetup
       mount();attach('paste')
     })
     await click('Use photo directly')

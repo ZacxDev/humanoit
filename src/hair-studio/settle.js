@@ -111,8 +111,8 @@ function route(p,start,field,margin,drape){
 
 // The extra guides exist only during the rest fit. Keep the authored IDs
 // for painting, editing and the much smaller animation texture.
-export function settle(styled,fibers,field,follow=null){
-  const drape=follow?{arc:new Float64Array(N),depth:new Float64Array(N),
+export function settle(styled,fibers,field,follow=null,curlGuides){
+  const plan=follow||curlGuides?.length?{arc:new Float64Array(N),depth:new Float64Array(N),
     offset:new Float64Array(N),source:new Float32Array(stride)}:null
   const n=styled.holds.length,count=fibers.ids.length
   // Always choose the same temporary guides from the original solve.
@@ -128,14 +128,16 @@ export function settle(styled,fibers,field,follow=null){
     source.set(probes.out.subarray(id*stride,id*stride+stride),(n+i)*stride)
     groups[probes.ids[id]].push(n+i)
   }
+  const curled=new Set(curlGuides)
   const p=source.slice(),active=[],len=new Float32Array(p.length/3)
   for(let id=0;id<total;id++){
     const start=id*stride,margin=.007+.004*((id*.618034)%1)
-    const first=route(p,start,field,margin,drape)
+    const preserve=curled.has(id<n?id:probes.ids[id-n])
+    const first=route(p,start,field,margin,follow||preserve?plan:null)
     if(first<0)continue
     for(let i=first;i<start+stride;i+=3){
       const l=len[i/3]=distance(source,i)
-      if(l>1e-7)active.push({i,margin,free:i>first,tip:i===start+stride-3})
+      if(l>1e-7)active.push({i,margin,preserve,free:i>first,tip:i===start+stride-3})
     }
   }
   const lifted=p.slice(),prev=p.slice()
@@ -146,10 +148,13 @@ export function settle(styled,fibers,field,follow=null){
   for(;steps<28&&active.length;steps++){
     grid.fill(0)
     let movement=0
-    for(const {i,tip} of active){
+    for(const {i,tip,preserve} of active){
       for(let d=0;d<3;d++){
         const k=i+d,x=p[k]
-        const bend=tip?0:(p[k-3]+p[k+3]-2*x)*.19
+        // A straightening spring undoes curls at the collar. Relax towards
+        // the authored curvature on curled guides and their contact probes.
+        const rest=preserve&&!tip? .88*(source[k-3]+source[k+3]-2*source[k]):0
+        const bend=tip?0:(p[k-3]+p[k+3]-2*x-rest)*.19
         p[k]+=.57*(x-prev[k])+bend+(lifted[k]-x)*.028-(d===1?.00042:0)
         prev[k]=x
       }
@@ -183,6 +188,7 @@ export function settle(styled,fibers,field,follow=null){
     const start=id*stride,end=start+stride,group=groups[fibers.ids[id]]
     const key=Math.floor(id*original/count)
     const margin=.006+.004*((key*.618034)%1)
+    const drape=follow||curled.has(fibers.ids[id])?plan:null
     if(drape)drape.source.set(f.subarray(start,end))
     const first=route(f,start,field,margin,drape)
     if(first<0)continue

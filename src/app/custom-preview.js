@@ -1,3 +1,4 @@
+import {viewportCursor} from './viewport-cursor.js'
 import {cameraGuides} from './custom-guides.js'
 import {captureView} from '../conform/viewpoints.js'
 import {pointLabel,selectSection} from '../conform/head-target.js'
@@ -65,6 +66,7 @@ export function customPreview(b,box,store,hooks){
     tool('FlipHorizontal2','View from behind',()=>frame('back')),
     tool('ZoomIn','Zoom in',()=>zoom(1.32)),tool('ZoomOut','Zoom out',()=>zoom(1/1.32)))
   box.append(canvas,annotation,title,sub,shortcuts,legend)
+  const clearCursor=viewportCursor(controls)
   const pins2d=cameraGuides(b,store,box,annotation,{...hooks,invalidate})
   let data,body,wire,sources=[],live=null,bounds,worldHeight=195,w=1,vh=1,dirty=0,disposed=false
   let guide=null,error=null,colors=null,currentMode=''
@@ -173,6 +175,8 @@ export function customPreview(b,box,store,hooks){
     const {fit,mode,opacity,guideOpacity,style}=store
     const neutral=mode==='neutral'&&fit
     const residual=mode==='error'&&fit&&store.distances
+    const checking=residual||mode==='coverage'
+    const delta=checking?1:store.delta
     const onlyFit=!!neutral||!!residual||mode==='result',onlyScan=mode==='scan'
     currentMode=mode
     legend.hidden=!residual
@@ -180,13 +184,14 @@ export function customPreview(b,box,store,hooks){
     shortcuts.hidden=!data
     if(body){
       title.textContent=live?'Fitting':residual?'Surface distance':neutral?'Neutral pose':onlyScan?'Input surface':mode==='aligned'||!fit?'Initial alignment':onlyFit?'Reconstructed surface':'Fit overlay'
+      if(checking&&store.delta!==1)title.textContent+=' · Checking 100% · Apply '+Math.round(store.delta*100)+'%'
       if(!fit&&!live&&data.alignment.estimate&&mode!=='scan')title.textContent='Bounds preview'
       sub.textContent=fmt(data.cm,1)+' cm'
       const source=live||(fit&&mode!=='aligned'?fit:data.alignment)
-      const key=(neutral?'n':residual?'e':'f')+(residual?1:store.delta)
+      const key=(neutral?'n':residual?'e':'f')+delta
       if(lastSource!==source||lastWeight!==key){
         lastSource=source;lastWeight=key
-        guide=live||(source===fit?deltaPreview(fit,residual?1:store.delta,neutral):data.alignment.positionsCm)
+        guide=live||(source===fit?deltaPreview(fit,delta,neutral):data.alignment.positionsCm)
         const g=body.geometry
         g.attributes.position.array.set(guide)
         g.attributes.position.needsUpdate=true
@@ -271,8 +276,9 @@ export function customPreview(b,box,store,hooks){
   return {setTarget,frame,invalidate,live(p){live=p;invalidate()},
     capture(){return data&&w>0&&vh>0?captureView(camera,w,vh):null},
     focusIndex(i,zoomLevel){if(guide)focus(point(guide,i),zoomLevel)},
+    focusGap(positionsCm,i){focus(point(positionsCm,i))},
     dispose(){
-      disposed=true;cancelAnimationFrame(dirty);observer.disconnect();controls.dispose();release()
+      disposed=true;cancelAnimationFrame(dirty);observer.disconnect();clearCursor();controls.dispose();release()
       renderer.dispose();renderer.forceContextLoss()
       lastSource=null;data=null
     }}

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {strandTint} from './shell-tint.js'
 
 // Shared with the mannequin cameras used by the generation service.
 export function mannequin(mat){
@@ -54,7 +55,9 @@ function portrait(renderer,view,color){
   bust.position.set(0,1.19,.01)
   const hair=new T.Mesh(mesh.geometry,mesh.material.clone())
   const u=hair.material.uniforms
-  u.tint.value.set(color);u.power.value=1
+  // The cloned accent and root dye already carry a designed shell's colour
+  // correction (render.js); the tint gets the same, as the viewport draws it.
+  u.tint.value.set(strandTint(view.groom,color));u.power.value=1
   if(u.chromaResponse)u.chromaResponse.value.y=1
   u.sun.value.set(-2.45,3.2,3.25)
   // Material.clone shares texture Sources. Never replace the active

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {obj} from '../../src/studio/rig-export.js'
-import {garmentBinder,refineExportSurface,compactGarment,garmentMaterials,garmentCoverage} from '../../src/clothing/export.js'
+import {garmentBinder,importBinder,refineExportSurface,compactGarment,garmentMaterials,garmentCoverage} from '../../src/clothing/export.js'
 import {createGarmentMaterial,garmentUniforms} from '../../src/clothing/shader.js'
 import {createPatch} from '../../src/dynamics/refine.js'
 
@@ -155,4 +155,39 @@ test('OBJ emits only visible garment triangles in character space and excludes c
   assert.doesNotMatch(text,/Hidden/)
   assert.equal(text.match(/^f /gm).length,2)
   assert.equal(group.children[1].children[0].geometry.index.count,6)
+})
+
+
+test('imported panels use their fitted supports and final body weights, even near other surfaces',()=>{
+  const binder=importBinder({anchor:new Float32Array(9),baseIndex:[2,1,0]},skin(mesh()))
+  const g=mesh()
+  const samples=[
+    {ids:[0,1,2],coeff:[.5,0,.5]},
+    {ids:[0,1,2],coeff:[0,.25,.75]},
+    {ids:[0,1,2],coeff:[1,0,0]}
+  ]
+  binder(g,samples)
+  assert.deepEqual([...g.attributes.skinIndex.array],[9,7,0,0,7,8,0,0,9,0,0,0])
+  assert.deepEqual([...g.attributes.skinWeight.array],[.5,.5,0,0,.75,.25,0,0,1,0,0,0])
+  assert.throws(()=>binder(g,[]),/does not match/)
+  samples[0].ids[1]=9
+  assert.throws(()=>binder(g,samples),/Missing body vertex/)
+})
+
+test('portable materials carry tiled weave and normal textures without changing live materials',()=>{
+  const materials=garmentMaterials()
+  for(const [shader,type] of [['wool','sweater'],['jersey','sandTop'],['satin','dress']]){
+    const live=createGarmentMaterial({shader,weaveTiling:11,rotation:30},{type})
+    const m=materials.portable(live,mesh())
+    assert.equal(m.map.colorSpace,T.SRGBColorSpace)
+    assert.equal(m.normalMap.colorSpace,T.NoColorSpace)
+    assert.equal(m.map.wrapS,T.RepeatWrapping)
+    assert.ok(m.map.image.data.some(x=>x!==255))
+    assert.ok(Math.abs(m.map.rotation+Math.PI/6)<1e-6)
+    assert.equal(m.normalMap.repeat.x,m.map.repeat.x)
+    assert.equal(live.map,null)
+    assert.equal(live.normalMap,null)
+    live.dispose()
+  }
+  materials.dispose()
 })

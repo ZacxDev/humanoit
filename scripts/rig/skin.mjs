@@ -1,7 +1,7 @@
 import {resolveAsset} from '../../services/epic-paths.mjs'
 import * as T from 'three'
 import {reduceWeights} from '../../src/rig/reduce.js'
-import {readClip} from '../../src/motion/clip.js'
+import {loadClip} from '../../src/motion/clip.js'
 import {readFileSync as read,writeFileSync} from 'node:fs'
 import {loadEpic} from '../../src/epic/index.js'
 import {loadEpicPresets} from '../../src/presets/epic.js'
@@ -24,7 +24,7 @@ const h=await b.enableHead({bytes:read(resolveAsset('public/head/model-v1.bin'))
 const library=await loadEpicPresets(b)
 const v=new T.Vector3(),u=v.clone(),q=new T.Vector3(),a=new T.Vector4()
 const results={}
-const sample=(await readClip('FaceROM',read(resolveAsset('public/motion/FaceROM.fmo')))).sampler()
+const sample=(await loadClip('Idle')).sampler({rig:b})
 for(const id of process.argv.slice(2).length?process.argv.slice(2):['asian']){
  const native=library.get(id)
  const obj=native?await library.load(id):b

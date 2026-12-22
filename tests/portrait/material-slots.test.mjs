@@ -7,8 +7,7 @@ import {restoreTab} from '../../src/app/reset.js'
 import {catalog,levels,materialSlot,slotKeys,lashSlot,inheritSource,newSlotSet,resolveInstance,checkedMaterialSet,
   checkedInstance,readMaterialDocument,materialDocument} from '../../src/studio/material-slots.js'
 import {graph,parameters,graphFields,ramps} from '../../src/portrait/eye-graph.js'
-import epicTables from '../../src/epic/tables.js'
-const surfaces=epicTables['portrait/eye-instances.json']
+import {surfaces} from '../../src/portrait/eye-materials.js'
 const look=()=>{
   const m=newSlotSet()
   for(const k of slotKeys)m.items[k]={name:k,strength:1}
@@ -77,7 +76,7 @@ test('typed instance edits preserve raw graph defaults and the source colors',()
   const s=look()
   for(const key of ['EyeShell','LacrimalFluid']){
     const raw=surfaces[key],{item,used}=resolveInstance(key,raw)
-    assert.equal(used.length,key==='EyeShell'?29:4)
+    assert.equal(used.length,key==='EyeShell'?36:4)
     assert.ok(!used.includes('RefractionDepthBias'))
     assert.deepEqual(item.source,raw)
     const fields=graphFields(key,item.source)

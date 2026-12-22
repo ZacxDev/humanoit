@@ -152,6 +152,35 @@ function treeFor(surface){
     }
     return tree.face!==-1
   }
+  // A negative distance to the closest face is ambiguous near an open
+  // edge or between limbs. A buried sample must see an outward-facing
+  // exit in both directions. Use the nearest intersection on each side
+  // and the existing BVH, independent of triangle order or shared edges.
+  function encloses(x,y,z){
+    if(z<=bounds[2]||z>=bounds[5])return false
+    let lo=-Infinity,hi=Infinity,back=false,front=false,top=1
+    stack[0]=0
+    while(top){
+      const node=stack[--top],off=6*node
+      if(x<bounds[off]||y<bounds[off+1]||x>bounds[off+3]||y>bounds[off+4]||
+        bounds[off+2]>hi||bounds[off+5]<lo)continue
+      const a=left[node],b=right[node]
+      if(a>0){stack[top++]=a;stack[top++]=b;continue}
+      for(let i=-a;i<b;i++){
+        const f=order[i],j=3*t[f],k=3*t[f+1],l=3*t[f+2]
+        const bx=p[k]-p[j],by=p[k+1]-p[j+1],cx=p[l]-p[j],cy=p[l+1]-p[j+1]
+        const nz=bx*cy-by*cx
+        if(Math.abs(nz)<1e-15)continue
+        const u=((x-p[j])*cy-(y-p[j+1])*cx)/nz
+        const v=(bx*(y-p[j+1])-by*(x-p[j]))/nz
+        if(u<0||v<0||u+v>1)continue
+        const hit=p[j+2]+u*(p[k+2]-p[j+2])+v*(p[l+2]-p[j+2])
+        if(hit<z&&hit>lo){lo=hit;back=nz<0}
+        if(hit>z&&hit<hi){hi=hit;front=nz>0}
+      }
+    }
+    return back&&front
+  }
   // Sweep a stitch from its fitted position through (dx,dy,dz). An entry
   // face stops the motion even if the endpoint has already passed right
   // through a thin limb. Ignore exits through the stitch's own support.
@@ -197,7 +226,7 @@ function treeFor(surface){
     }
     return travel
   }
-  tree={refit,closest,sweep,positions:p,triangles:t,count:t.length}
+  tree={refit,closest,encloses,sweep,positions:p,triangles:t,count:t.length}
   trees.set(surface,tree)
   return tree
 }

@@ -72,7 +72,8 @@ export function manualFields(store,changed,redraw){
     button('Reset manual settings',()=>{store.settings={...customDefaults};changed();redraw()},'RotateCcw','link'))
 }
 export function refinementFields(store,changed,redraw){
-  return fold('Vertex refinement',
+  return fold(store.auto?'Refine vertices settings':'Vertex refinement',
+    store.auto&&info('These settings control Refine vertices only. Run fit uses the automatic schedule.'),
     Object.keys(refineLabels).map(k=>iteration(refineLabels[k],store.refinement,k,changed,k==='iterations'?int:{})),
     info('Refine keeps the current shape and pose controls. It recomputes surface offsets from the scan.'),
     button('Reset refinement',()=>{store.refinement={...refinementDefaults};changed();redraw()},'RotateCcw','link'))

@@ -1,5 +1,4 @@
-import {moods} from '../studio/rig-light.js'
-import {solidBackdrop} from '../studio/stage.js'
+import {moods,solidBackdrop} from '../studio/rig-light.js'
 import {preference} from './preferences.js'
 import {Vector2} from 'three'
 
@@ -29,7 +28,17 @@ function drawPhoto(ctx,max,square,transparent){
   out.width=square?max:Math.round(w*scale)
   out.height=square?max:Math.round(h*scale)
   const g=out.getContext('2d')
-  if(!transparent)paintBackground(ctx,g,out)
+  if(!transparent){
+    const view=stage.camera?.view
+    if(view?.enabled){
+      // Keep the original backdrop registration on a cropped frustum.
+      g.save()
+      g.scale(out.width/view.width,out.height/view.height)
+      g.translate(-view.offsetX,-view.offsetY)
+      paintBackground(ctx,g,{width:view.fullWidth,height:view.fullHeight})
+      g.restore()
+    }else paintBackground(ctx,g,out)
+  }
   if(square&&(stage.cropGate||ctx.isolatedHands&&w<h)){
     const fit=max/Math.max(w,h),width=w*fit,height=h*fit
     g.drawImage(image,(max-width)*.5,(max-height)*.5,width,height)

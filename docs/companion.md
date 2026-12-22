@@ -1,6 +1,6 @@
 # Humanoit Companion
 
-The website and [local editor](http://localhost:5848/editor) both require Companion to prepare character files on your computer. Companion also runs cloth simulation and 3D hair generation on your GPU when supported. Projects stay in a browser-selected folder. The static server serves the browser app and installer downloads.
+The [local browser preview](packages.md#browser-preview) opens Petite without Companion. Companion runs native tools such as cloth simulation and 3D hair generation on supported hardware. Projects stay in a browser-selected folder.
 
 ## First use
 
@@ -11,7 +11,7 @@ If you missed the prompt or blocked access in Chrome, click the sliders icon bes
 1. In Chrome or Edge, choose **Copy AI instructions** and paste them into an assistant that can run commands on this computer. Or choose **Copy Terminal command** on Mac or **Copy PowerShell command** on Windows, paste it into that app and press Enter. If the browser blocks copying, copy the selected text manually.
 2. Leave the installer running. It checks the ZIP against the editor’s SHA-256 digest, sets up Node.js and local tools if needed, and starts Companion. Only run commands from an editor you trust. Use **Show command** to inspect the command first. The editor checks for Companion automatically.
 3. Return to the editor. Click **Connect**, allow pop-ups for the trusted site if prompted, verify the exact editor address in the companion window, then select **Allow connection**. The editor resumes the pending operation when its dependencies are ready. The editor needs Companion to display even the default character. The startup dialog stays open until you connect. You can dismiss later prompts without leaving an open workspace.
-4. Review the editor file list and click **Download**. The dialog shows the installer size and the maximum editor file download separately. Node.js and Python tools download separately if needed. Companion downloads and verifies the publisher inputs. See [prerequisites](packages.md#what-a-new-computer-still-needs). Choose a Projects folder in **Open** or **Save As**.
+4. In editions that use a Companion character pack, review the editor file list and click **Download**. The dialog shows the installer size and the maximum editor file download separately. Node.js and Python tools download separately if needed. Companion downloads and verifies the publisher inputs. See [prerequisites](packages.md#what-a-new-computer-still-needs). Choose a Projects folder in **Open** or **Save As**.
 5. Use **Check this computer** in Companion settings to test each native service with small samples. Ordinary editing does not run those tests. The first test may compile kernels. The companion remembers successful tests for one minute and failed ones for two seconds. If setup is incomplete, follow the dialog and use **Check again**.
 6. With **Remember this connection** enabled, this browser reconnects after refreshes and restarts until you choose **Disconnect** in **Settings → Integrations → Companion**. Disconnect revokes this approval and ends the bundled MCP session. Clearing site data, changing browser profiles or using another editor address requires a new approval. Submitted provider jobs can still finish and incur charges. Press **Ctrl+C** in the terminal to stop Companion for every tab.
 
@@ -19,7 +19,50 @@ If you missed the prompt or blocked access in Chrome, click the sliders icon bes
 
 If Companion stops, the editor shows **Start Companion again**. Use either copy button or the restart command printed in the terminal. The command verifies the installed release and starts it without downloading it again. It resumes unfinished tool setup when needed. Leave that terminal open. The editor reconnects automatically with a valid saved approval and never resubmits an interrupted job.
 
-If the requested release is missing, the same command downloads and installs it under `~/Humanoit/Companion/<release>`. It adds no login item. To update a running older version, choose **Show install options**, stop the old process with **Ctrl+C** and run the new command. Approve the connection once if prompted. You can remove unused release folders independently of projects and `~/Humanoit/PrivateAssets`.
+When a feature connects to Companion, the editor checks package compatibility and the minimum security revision. Optional features check their own API when you use them. A different ZIP checksum, a new guide or an editor change alone never requires an update. If a newer capability is required, the editor requests the verified release. The CLI verifies and installs an update in a separate release directory, reloads its services and reconnects the tab using its existing approval. Active jobs defer the update until the next request for that capability. An interrupted or invalid update leaves the running release available.
+
+The official CLI checks the manifest directly at `https://humanoit.dev/companion/manifest.json` and verifies the archive and installed files. Local development uses a separate channel. Both `npm run dev` and `npm run build:web` stage the local build under `~/Humanoit/Companion/.local`. A page on localhost can request only the staged digest. The CLI never takes a URL or command from a tab.
+
+If you see **Update Humanoit Companion**, finish active jobs and choose **Copy update command**. Press **Ctrl+C** in the terminal running Companion, run the copied command, leave it open and choose **Check again**. Reconnect if prompted. Older CLIs need this one-time upgrade. **Continue for now** keeps compatible features available. Source checkouts and standalone native launchers have a separate release lifecycle. The installer adds no login item. Previous releases, projects and private packages stay on disk.
+
+## Where Companion keeps files
+
+Everything Companion installs or downloads lives in one folder: `HUMANOIT_HOME` if set, otherwise `~/Humanoit` on every platform. `HUMANOIT_HOME` must be an absolute path. Companion and its installers stop with a message before writing anything if it is relative. [One module](../services/humanoit-home.mjs) resolves every location. Nothing is installed globally.
+
+| Folder | Contents |
+| --- | --- |
+| `Companion/<release>` | Installed releases |
+| `Tools` | Node.js downloaded by the install command when no compatible one is present |
+| `PrivateAssets/Companion` | Character packages (`Packages`, `Imported`), saved connections (`connections.json`) and Nano Banana and Tripo job records (`hair-jobs`) |
+| `PrivateAssets/Epic`, `Speech`, `Motion`, `Models` | Local source packs and licensed models |
+| `Runtimes/safe-hair`, `Runtimes/cloth-bake`, `Runtimes/python` | Portrait hair runtime, cloth solvers and the Python that uv downloads for them |
+| `Caches/uv`, `Caches/warp`, `Caches/cloth-native` | uv downloads, Warp kernels and the compiled contact library |
+| `Logs` | `Companion.log` from the Mac launcher |
+
+Your own files stay where they are, whatever `HUMANOIT_HOME` is set to, so moving or removing Companion leaves them untouched:
+
+| Location | Contents |
+| --- | --- |
+| `~/Humanoit/Projects` | Projects saved by the local dev server |
+| `~/Library/Application Support/Humanoit/api-keys.json` (Mac), `%LOCALAPPDATA%\Humanoit\api-keys.json` (Windows), `~/.config/humanoit/api-keys.json` (Linux) | Provider keys |
+
+Earlier versions used `~/Library/Application Support/Humanoit/safe-hair` (Mac) or `%LOCALAPPDATA%\Humanoit\safe-hair` (Windows) for the hair runtime, `~/.local/share/ultrahuman/cloth-bake` (Mac) or `%LOCALAPPDATA%\Humanoit\cloth-bake` (Windows) for the cloth solver, `~/.cache/forma/cloth`, `~/.forma/hair-jobs` and `~/Library/Logs/Humanoit`. Without `HUMANOIT_HOME`, Companion keeps using such a folder while the new one is missing, so nothing has to move.
+
+`HUMANOIT_PACKAGES_ROOT`, `HUMANOIT_EPIC_ROOT`, `HUMANOIT_IMPORT_ROOT`, `HUMANOIT_SAFE_HAIR_HOME` and `FORMA_NEDO_HOME` still override their single location.
+
+Outside the folder, the system keeps its own temporary files and the GPU driver's shader cache. Job and setup work folders are temporary and removed afterwards.
+
+### Uninstalling
+
+Stop Companion, then remove only these folders inside the data root. Companion or its setup recreates each one.
+
+- `Companion` and `Tools`: the installed releases and Node.js.
+- `Runtimes` and `Caches`: the optional solvers, their Python and their caches.
+- `Logs`.
+
+From an earlier version, the `safe-hair`, `cloth-bake`, `~/.cache/forma/cloth` and `~/Library/Logs/Humanoit` folders listed above are safe to remove in the same way.
+
+Do not delete the data root itself. `PrivateAssets` holds your character packages, licensed source packs and saved connections, and the default root also holds `Projects`. A custom `HUMANOIT_HOME` may contain files that are not Humanoit's. Remove `PrivateAssets`, your projects or the keys file only if you no longer want them.
 
 ### What runs where
 
@@ -29,7 +72,7 @@ If the requested release is missing, the same command downloads and installs it 
 | Tailored cloth | On Apple silicon, Slouch knit and Washed hoodie can run the learned NeDO update on Metal with CPU contacts. The other tailored cuts run on CPU. A CPU self-test covers installations without working Metal support. |
 | Pattern garments on Apple silicon | Test Metal first. A failed Metal probe triggers a test of the portable CPU solver. |
 | Pattern garments on Intel Mac | Unavailable with the pinned [Warp distribution](https://pypi.org/project/warp-lang/1.18.0/#files). Other companion services work independently. |
-| Pattern garments on Windows x64 | Try Warp CUDA if a CUDA device is present. Otherwise use Warp CPU if its test succeeds. CUDA accelerates physics while the learned update runs on CPU. AMD and Intel GPUs currently use the CPU path. |
+| Pattern garments on Windows x64 | Try Warp CUDA if a CUDA device is present. Otherwise use Warp CPU if its test succeeds. By default CUDA accelerates physics while the learned update runs on CPU. AMD and Intel GPUs currently use the CPU path. |
 | Voice | Local CPU inference using separately installed speech models and Python dependencies. |
 | 3D hair from a portrait | Optional SAFE-Hair setup on macOS 14+ or Windows 10+ x64. Internal noncommercial research only. Inference runs locally with Metal on supported Macs, CUDA on compatible NVIDIA PCs, or CPU. The Mac fitting pass uses the CPU. |
 | Nano Banana and Tripo | The companion manages credentials and jobs locally. Generation sends prompts and images to Google or Tripo using the user's account and may cost money. |
@@ -43,19 +86,23 @@ If the requested release is missing, the same command downloads and installs it 
 
 Use **Attach reference → Use photo directly** for a fully local solve. **Generate with Nano Banana** is a separate online action. Existing hairstyles and editing brushes work without installing the solver. An older Companion may still connect but lack the setup action. Update it and reconnect.
 
-The optional runtime stays in `~/Library/Application Support/Humanoit/safe-hair` on macOS or `%LOCALAPPDATA%\Humanoit\safe-hair` on Windows. Close Companion before removing that folder to uninstall the optional solver. Project files and saved hairstyles live separately. Developers can set `HUMANOIT_SAFE_HAIR_HOME` to an existing complete runtime root containing `env/.venv`, `assets`, `features` and `model/source`. This override bypasses managed installation.
+The optional runtime stays in `~/Humanoit/Runtimes/safe-hair`. Close Companion before removing that folder to uninstall the optional solver. Project files and saved hairstyles live separately. Developers can set `HUMANOIT_SAFE_HAIR_HOME` to an existing complete runtime root containing `env/.venv`, `assets`, `features` and `model/source`. This override bypasses managed installation.
 
 Review the [SAFE-Hair notices](../public/licenses/SAFE-Hair.txt). The reference head and scalp roots come from Liwen Hu, Chongyang Ma, Linjie Luo and Hao Li, *Single-View Hair Modeling Using a Hairstyle Database* (2015). [USC-HairSalon](https://huliwenkidkid.github.io/liwenhu.github.io/) prohibits redistribution and requires citation and forwarding of public reports or papers to the principal investigator on release. The [SAFE-Hair weights](https://huggingface.co/WANGAndyYucheng/SAFE-Hair) and [face parser](https://huggingface.co/jonathandinu/face-parsing#license-and-citation) have additional terms.
 
 **Cloth** requires a separate setup. Open the installed release directory printed by Companion. On Mac install uv and Xcode Command Line Tools, then run `sh scripts/cloth-bake/setup.sh`. On Windows install Git, uv and Visual Studio Build Tools with Desktop development with C++ and the Windows SDK. Run `node companion/windows/setup.mjs` in an x64 Visual Studio Developer PowerShell. These are developer preview prerequisites. Setup fetches pinned NeDO sources and Python packages and builds a local accelerator. Wait for running cloth jobs to finish before setup.
 
-From source use `npm run setup:cloth` on macOS or `scripts/cloth-bake/setup-windows.ps1` from an x64 Visual Studio Developer PowerShell on Windows. The default solver directory is `~/.local/share/ultrahuman/cloth-bake` on macOS and `%LOCALAPPDATA%\Humanoit\cloth-bake` on Windows. Set `FORMA_NEDO_HOME` consistently for setup and launch to override it. Mac launcher logs are in `~/Library/Logs/Humanoit/Companion.log`.
+From source use `npm run setup:cloth` on macOS or `scripts/cloth-bake/setup-windows.ps1` from an x64 Visual Studio Developer PowerShell on Windows. The solver directory is `~/Humanoit/Runtimes/cloth-bake`. Setup keeps uv's cache and the Python it downloads in the same folder. Set `HUMANOIT_HOME` or `FORMA_NEDO_HOME` consistently for setup and launch to change it.
+
+**Experimental CUDA graph update (pattern garments only).** To also run the learned update on NVIDIA GPUs, install a [CUDA build of PyTorch](https://pytorch.org/get-started/locally/) in the cloth solver's core `venv` (not the Metal environment). Set `HUMANOIT_CUDA_GRAPH=1` before starting Companion. Check the garment probe or job's `device` field for `CUDA graph network`. Unset the variable and restart to revert. Normal setup does not install or import PyTorch.
+
+This uses the existing checkpoint, FP32 math, contact rules and iteration count. Floating-point reduction order can change individual folds. Expect extra startup time and GPU memory use; short jobs may not benefit. If CUDA PyTorch is missing, the CUDA physics backend still uses the CPU network. Test with `python tests/companion/garment_cuda_test.py` in that venv, with `PYTHONPATH` pointing to the solver's `source` and `metal/src` directories.
 
 The probe runs a small solve including collision, fold and stitch constraints. The two cloth services test their devices independently. On Apple silicon the tailored probe also counts learned updates on Metal through MLX. A failed Metal probe triggers a separate CPU test. Missing runtimes leave the authored cut available in the Library. Install the solver to settle loose garments over their lower layers.
 
 In the Clothing inspector, check the fit and device on the garment itself. **Metal + CPU** means the neural update runs on the GPU while integration and contact checks use the CPU. Browser caches distinguish backend results. A saved, authored drape stays portable. Different solvers can yield different folds, and a successful probe does not guarantee that every mesh will settle or be free of clipping.
 
-**Voice** requires `Humanoit/PrivateAssets/Speech` under the user's home directory. Provide `face.bin`, the licensed `epic/Source/MetaHumanSpeech2Face/Private/DataDefs.h` and the audio encoder and animation decoder assets under `epic/data`. Install [the requirements](../scripts/speech/requirements.txt) in `Speech/.venv`. A short silence sample verifies the actual mapping and output. The bundle excludes private models and licensed packs.
+**Voice** requires `~/Humanoit/PrivateAssets/Speech`. The public installer neither includes the required `face.bin` face-control mapping nor provides a tool to generate it from MetaHuman DNA. Without the mapping, Voice is unavailable even when the editor is fully installed. If you already have the mapping, also provide the licensed `epic/Source/MetaHumanSpeech2Face/Private/DataDefs.h` and the audio encoder and animation decoder assets under `epic/data`. Install [the requirements](../scripts/speech/requirements.txt) in `Speech/.venv`. A short silence sample verifies the actual mapping and output. The bundle excludes private models and licensed packs.
 
 **AI services** use **Settings → Integrations → Nano Banana** or **Tripo**. The local settings file is `~/Library/Application Support/Humanoit/api-keys.json` on Mac and `%LOCALAPPDATA%\Humanoit\api-keys.json` on Windows. The file stores credentials as plain JSON under the local account. The settings API returns presence flags and permissions. A new key passes from its input field to the companion. It is never included in a project or the MCP instructions. If a paid request loses its response, check the provider before resubmitting.
 
@@ -97,13 +144,22 @@ For the official site, see [usage reporting](usage.md) for the persistent volume
 
 ## Build and verify
 
-Run `npm ci`. For a source preview, start `npm run companion` alongside `npm run preview:web` after building the web editor. The default allowed origins are HTTP on localhost or 127.0.0.1 at ports 5848, 5850 and 5872. An extra origin can be specified explicitly with `HUMANOIT_EDITOR_ORIGIN`.
+Run `npm ci` and prepare the [private preview directory](packages.md#browser-preview). For a local preview, run `npm run build:web` followed by `npm run preview:web`. For features that need Companion, start `npm run companion` on the computer running the browser. Companion accepts HTTP on localhost or 127.0.0.1 at ports 5848, 5850 and 5872 by default. Keep port 5868 on loopback.
 
-The static site build creates the command-line package automatically. For a hosted build, replace the example origin with the dedicated site's exact HTTPS origin, excluding the path and trailing slash.
+For a static container preview, run these commands from the repository root.
+
+```sh
+npm run build:web
+docker build -f deploy/Dockerfile.web -t humanoit-web .
+docker run --rm -p 127.0.0.1:5850:8080 humanoit-web
+```
+
+Open [the editor](http://127.0.0.1:5850/editor) on the host. The [Dockerfile](../deploy/Dockerfile.web) runs `node deploy/web.mjs` with `HUMANOIT_WEB_HOST=0.0.0.0` and `PORT=8080` inside the container. Use that same entry point and environment for a custom image. Both `npm run dev` and `npm run preview:web` serve private preview files and always bind to loopback.
+
+The static container serves the interface only. Loading a character requires [separately configured data sources](packages.md#release-configuration). Keep private preview files out of the image. For a hosted build, specify the dedicated site's exact HTTPS origin without a path or trailing slash.
 
 ```sh
 HUMANOIT_EDITOR_ORIGIN=https://editor.example npm run build:web
-npm run preview:web
 ```
 
 The web build stages only approved service files, dependencies and notices. It emits a versioned archive and a manifest under `output/web/companion/`. Serve these with the editor from the same origin. The browser constructs the command locally from its own origin and validated package metadata. The local `npm run dev` build clears any deployment-specific origin.

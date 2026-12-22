@@ -1,8 +1,9 @@
+import {preference} from '../app/preferences.js'
+import {researchHair} from './export-terms.js'
 import {listHairstyles,saveHairstyle,removeHairstyle,saveAsset,listRecentHairstyles,removeRecentHairstyle,saveRecentHairstyle} from '../app/storage.js'
 import {attr,h,div,span,info,button,tool,titleRow,pressed,icon} from '../app/ui.js'
 import {validHairstyle,hairstyleLimit} from '../platform/hairstyles.js'
-import {settings,validateGroom} from './curves.js'
-import {installedGrooms} from './epic-grooms.js'
+import {retiredCut,validateGroom} from './curves.js'
 import {hairThumbnail} from './mannequin.js'
 import {hairPackages,installed,readLibraryFile} from '../content/character-library.js'
 
@@ -20,13 +21,21 @@ export async function readHairFile(file){
   return readHairBytes(file.name,await file.arrayBuffer())
 }
 
-// An installed library hair pack, read exactly as its Library card applies
-// it: the editable groom, its colour and the saved wig asset (the project
-// attachment). Shared with the photo match.
-export async function libraryHairstyle(item,signal){
+// A package supplies the initial recipe. Project edits and exports use a
+// local copy of the solved curves, just like a manually opened .hair file.
+export async function readPackageHair(item,signal){
   const bytes=await readLibraryFile(item.keys[1],signal)
   if(signal?.aborted)return
-  return {...await readHairBytes(item.title+'.hair',bytes),id:'library:'+item.id}
+  const style=await readHairBytes(item.title+'.hair',bytes)
+  if(!signal?.aborted)return {...style,id:'library:'+item.id}
+}
+
+export function setHairStyle(state,{groom,color,item,name,id,recentId}){
+  validateGroom(groom,!!item)
+  Object.assign(state.look,{hair:'studio',groom:{...structuredClone(groom),title:name,libraryId:id||'',recentId:id?'':recentId||''},
+    hairColor:color,showHair:true,head:'none',shade:'studio'})
+  if(item)state.attachments.groom=item
+  else delete state.attachments.groom
 }
 
 // Capture the finished preview while its strand mesh is still mounted.
@@ -46,13 +55,8 @@ export function applyStyle(ctx,entry){
     const state=ctx.s
     const style=entry.load?await entry.load():entry
     if(!style||state!==ctx.s)return
-    const {groom,color,item,name,id,recentId}=style
-    validateGroom(groom,!!item)
     const next=ctx.snapshot()
-    Object.assign(next.look,{hair:'studio',groom:{...structuredClone(groom),title:name,libraryId:id||'',recentId:id?'':recentId||''},
-      hairColor:color,showHair:true,head:'none',shade:'studio'})
-    if(item)next.attachments.groom=item
-    else delete next.attachments.groom
+    setHairStyle(next,style)
     await ctx.replace(next,{fit:false,id:ctx.saveId})
     ctx.focus('head')
   })
@@ -84,13 +88,19 @@ export function saveRow(ctx,entry,done){
 export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
   const state=ctx.s,{look,attachments}=state,groom=look.groom
   const area=div('stack'),grid=div('hair-library')
+  const hideResearch=preference('hideResearchHair')
   const active=look.hair==='studio'&&groom&&!groom.pending
+  if(look.hair==='none'&&retiredCut(groom?.cut))
+    area.append(info('The saved hairstyle is no longer available. This project keeps its edits until you choose another style.'))
   if(look.hair!=='none'){
     const current=active?(groom.title||attachments.groom?.name||'Current hairstyle'):'Current hairstyle'
     const actions=div('groom-row')
     if(active)actions.append(button('Edit hairstyle',edit,'Scissors','secondary'))
     actions.append(button('Remove hair',remove,'X','secondary'))
     area.append(titleRow(current),actions)
+    const studio=ctx.stage?.figure?.studio
+    if(active&&researchHair(groom,studio?.asset,studio?.assetId??attachments.groom?.id))
+      area.append(info('SAFE-Hair · Internal noncommercial research only.'))
     if(active){
       const save=button('Save to library',()=>{
         const editor=saveRow(ctx,{groom,item:attachments.groom,get color(){return look.hairColor}},row=>{
@@ -137,7 +147,6 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
   function card(entry){
     const {id,name,thumb}=entry
     const image=attr(h('img'),{alt:''})
-    // Locally compiled grooms can ship without a machine-specific preview.
     const placeholder=()=>div('hair-preview',icon('Scissors',22))
     if(entry.builtIn)image.onerror=()=>image.replaceWith(placeholder())
     if(thumb)image.src=thumb
@@ -147,7 +156,7 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
     const local=source?.folderId&&ctx.origin?.file&&source.folderId===ctx.origin.folderId&&
       groom?.libraryId==='folder:local:'+source.file
     const selected=active&&(entry.recentId?!groom.libraryId&&groom.recentId===entry.recentId:groom.libraryId===id||local)
-    const pick=pressed(attr(h('button','hair-card',thumb?image:placeholder(),span('',name)),{'aria-label':'Apply '+name,title:'Apply '+name}),selected)
+    const pick=pressed(attr(h('button','hair-card',thumb?image:placeholder(),span('',researchHair(entry.groom,undefined,entry.item?.id)?'Research only · '+name:name)),{'aria-label':'Apply '+name,title:'Apply '+name}),selected)
     pick.onclick=()=>applyStyle(ctx,entry)
     const box=div('hair-tile',pick)
     if(entry.recentId)recentOptions(box,entry)
@@ -169,27 +178,24 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
       if(!signal.aborted)offers.append(button(item.title+' · Packages',()=>ctx.preferences('packages'),'Download','secondary fill'))
       return
     }
-    const bytes=await readLibraryFile(item.keys[0],signal)
     if(signal.aborted)return
-    const thumb=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}))
-    signal.addEventListener('abort',()=>URL.revokeObjectURL(thumb),{once:true})
-    grid.prepend(card({name:item.title,id:'library:'+item.id,thumb,builtIn:true,async load(){
-      const style=await libraryHairstyle(item,signal)
-      if(!signal.aborted)return style
-    }}))
+    const id='library:'+item.id
+    const box=card({name:item.title,id,builtIn:true,load:()=>readPackageHair(item,signal)})
+    grid.prepend(box)
+    const bytes=await readLibraryFile(item.keys[0],signal).catch(()=>null)
+    if(!bytes||signal.aborted)return
+    const url=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}))
+    signal.addEventListener('abort',()=>URL.revokeObjectURL(url),{once:true})
+    box.querySelector('.hair-preview')?.replaceWith(attr(h('img'),{alt:'',src:url}))
   })().catch(e=>{if(!signal.aborted)ctx.error(e)})
-  installedGrooms().then(rows=>{
-    if(!grid.isConnected)return
-    for(const {cut,name,color,id,thumb} of rows)
-      grid.insertBefore(card({id,name,color,thumb,groom:settings(cut),builtIn:true}),add)
-  }).catch(e=>ctx.error(e))
+  const available=row=>!retiredCut(row.groom?.cut)&&(!hideResearch||!researchHair(row.groom,undefined,row.item?.id))
   listHairstyles().then(rows=>{
-    if(grid.isConnected)grid.prepend(...rows.map(card))
+    if(grid.isConnected)grid.prepend(...rows.filter(available).map(card))
   }).catch(e=>ctx.error(e))
   listRecentHairstyles(state.hairHistoryId).then(rows=>{
-    if(!recent.isConnected||!rows.length)return
-    recentGrid.append(...rows.map(card))
-    recent.hidden=false
+    if(!recent.isConnected)return
+    recentGrid.append(...rows.filter(available).map(card))
+    recent.hidden=!recentGrid.childElementCount
   }).catch(e=>ctx.error(e))
   const workspace=div('stack hair-workspace')
   workspace.hidden=true

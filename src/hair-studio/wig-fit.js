@@ -1,3 +1,4 @@
+import {extent,inferUp} from '../conform/import-axis.js'
 import {hairline} from '../portrait/scalp.js'
 
 const {min,max,round,abs,sqrt}=Math
@@ -167,4 +168,23 @@ export function wigFit(data){
   if(!b||a.yaw!==b.yaw||abs(a.scale-b.scale)>.15*min(a.scale,b.scale))return
   if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)>25)return
   return a
+}
+
+// Keep the original file coordinates for refitting. Probe a Z-up OBJ in
+// the same frame the preview uses, under the usual distance-field limits.
+export function wigPlacement(data,obj){
+  const {positions,indices}=data
+  const guess=obj?inferUp(extent(positions),'hair'):'y'
+  const fits={}
+  if(guess!=='z')fits.y=wigFit(data)
+  if(guess!=='y'&&!fits.y&&indices.length<=600000&&positions.length<=1800000){
+    const upright=positions.slice()
+    for(let i=1;i<positions.length;i+=3){
+      upright[i]=positions[i+1]
+      upright[i+1]=-positions[i]
+    }
+    fits.z=wigFit({positions:upright,indices})
+  }
+  const up=guess||(fits.z?'z':'y')
+  return {up,fit:fits[up]}
 }

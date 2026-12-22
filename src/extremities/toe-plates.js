@@ -143,12 +143,15 @@ function plateShape(map,rest,c,visibility){
   const plateRows=[],foldRows=[]
   const samples=[]
   const sideShift=-sign*q('Lateral')*.001,tipShift=q('Axial')*.001
-  const shifted=sideShift||tipShift
+  // Adjust only the plate footprint. Bed width and length affect the
+  // underlying tissue and are authored separately on the rest cage.
+  const horizontal=1+q('PlateWidth')*.01,vertical=1+q('PlateLength')*.01
+  const shifted=sideShift||tipShift||horizontal>1||vertical>1
   const height=bedHeight(shifted?map.padFaces:map.faces,rest,fit[0],x,y,z,samples)
   // At a strong side bend the fitted crown can sit asymmetrically
   // on the pad. Recover the available width on each side of the bed
   // before fitting height, keeping the full plate on supported skin.
-  const target=width*.85,margin=.0004
+  const target=width*.85*horizontal,margin=.0004
   function sideSpan(direction){
     if(!height)return target
     let span=target
@@ -169,7 +172,7 @@ function plateShape(map,rest,c,visibility){
   // Trim both sides in the plate frame before tilt. Leave the measured
   // pad, crown and longitudinal profile intact, even on very small toes.
   const inset=Math.min(.25,2*Math.max(0,q('Inset'))*.001/(left+right))
-  const plateWidth=width*(1-inset)
+  const plateWidth=width*horizontal*(1-inset)
   // The visible end of the nail bed need not be parallel to the trimmed
   // edge. Express its width and tilt in the plate's own coordinate system.
   const bandShift=q('Band')*.001
@@ -218,7 +221,7 @@ function plateShape(map,rest,c,visibility){
     const radius=part==='fold'?1+(r-1)*fade*Math.min(.64,.0027/width):r
     const u=radius*sx*.85,t=radius*sy
     const a=scale*u*plateWidth
-    const b=scale*(half*(t*.79-.005-taper*distal*u*u)+edge*sat(t))+extra*sat(t)
+    const b=scale*(half*vertical*(t*.79-.005-taper*distal*u*u)+edge*sat(t))+extra*sat(t)
     const X=center+widthScale*(a*Math.cos(tilt)-b*Math.sin(tilt))
     const Y=along+a*Math.sin(tilt)+b*Math.cos(tilt)
     const U=X/width,W=Y/half
@@ -403,7 +406,8 @@ function plateShape(map,rest,c,visibility){
     const detail=look.footDetail?.[map.side]
     const skin=new T.Color(look.skin??'#e7bbaa')
     const lip=footTone(skin.clone().multiply(new T.Color(1.02,.90,.86)),detail,id,1)
-    const blush=(detail?.cuticleWarmth??0)*.01
+    const perfusion=sat(.01*(detail?.studySkin??0))*(1-.42*sat(load??0))
+    const blush=(detail?.cuticleWarmth??0)*.01+.82*perfusion
     lip.multiply(new T.Color(1+.07*blush,1-.20*blush,1-.16*blush))
     const shadeFold=foldRows.length&&sat((detail?.nailOcclusion??0)*.01)
     if(shadeFold)occlusion??=foldOcclusion()
@@ -450,6 +454,9 @@ function plateShape(map,rest,c,visibility){
     const nail=footTone(skin.lerp(new T.Color('#efbbac'),.36),detail,id,.38)
     const scatter=nail.clone().multiply(new T.Color(1.16,1.26,1.29))
     const bed=bedResponse(nail.clone().multiply(new T.Color(.92,.69,.75)),scatter,thick*1000,load)
+    // The living bed follows the tip blush. The free edge, lunula and
+    // opaque polish retain their own lighter pigment.
+    if(perfusion)bed.multiply(new T.Color(1+.10*perfusion,1-.11*perfusion,1-.16*perfusion))
     const moon=nail.clone().multiply(new T.Color(1.38,1.58,1.65))
     const matte=sat(-2*gloss)
     const free=nail.clone().lerp(new T.Color('#fff3df'),.76*(1-.31*matte))
@@ -565,7 +572,7 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
     const polish=skin?[skin.ToenailTintColor,skin.ToenailTintIntensity,skin.ToenailMetallic,skin.ToenailRoughness]:[look.nailColor,look.nailTint]
     const {left,right}=look.footDetail??{}
     const key=JSON.stringify([polish,look.skin,...[left,right].map(d=>d&&[
-      d.lightness,d.saturation,d.cuticleWarmth,d.nailOcclusion,
+      d.lightness,d.saturation,d.cuticleWarmth,d.nailOcclusion,d.studySkin,
       ...toes.map(id=>[d[id+'Lightness'],d[id+'Warmth']])
     ])])
     for(const plate of plates){

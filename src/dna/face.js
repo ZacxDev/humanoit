@@ -7,6 +7,7 @@ import {Reader,Writer,assemble,descriptor,directory,equalBytes,fileBytes,require
 import {polygonNormals,transfer} from './geometry.js'
 import {displayName,settings,hash} from './state.js'
 import {fitEyes} from './face-eyes.js'
+import {checkSmoothing} from '../head/smoothing.js'
 
 const key='forma.face.v1',bones=870
 const active=['head','teeth',null,'eyeLeft','eyeRight',null,'eyelashes']
@@ -34,7 +35,7 @@ function remember(rig,id,snapshot,layers,t){
   let validated=null
   if(layers){
     validated=Object.fromEntries(['geom','defn','jbmd'].map(k=>[k,Uint8Array.from(layers.get(k).payload)]))
-    if(equalBytes(layers.get('desc').payload,t.desc))validated.desc=t.desc
+    if(t.desc&&equalBytes(layers.get('desc').payload,t.desc))validated.desc=t.desc
   }
   items.set(id,{snapshot:copy,layers:validated})
 }
@@ -86,8 +87,10 @@ async function resolveState(rig,head,desc,snapshot,layers,t){
   return head
 }
 let loaded
-async function readArchive(){
-  const bytes=await readRuntime('dna/face-v1.bin')
+export async function readArchive(){
+  return unpackFaceArchive(await readRuntime('dna/face-v1.bin'))
+}
+export function unpackFaceArchive(bytes){
   const raw=gunzipSync(bytes)
   const view=new DataView(raw.buffer,raw.byteOffset,raw.byteLength)
   const size=view.getUint32(4,true),start=8+((size+3)&~3)
@@ -223,7 +226,28 @@ function readSkeleton(t,data){
   return {joints:Float32Array.from(joints),translations,rotation}
 }
 function valid(value){
-  return !!value&&typeof value==='object'&&!Array.isArray(value)&&settings(value)
+  if(!value||typeof value!=='object'||Array.isArray(value)||!settings(value))return false
+  try{checkSmoothing(value.smoothing,value.localSmoothing)}catch{return false}
+  return true
+}
+// The ordinary editor record keeps its original limit. Only validated
+// per-vertex offsets can use the remaining space in a DNA descriptor field.
+// The writer's settings and digests contain only ASCII.
+const editorLimit=65536,fieldLimit=1024*1024
+function withinBudget(record,text){
+  if(text.length<=editorLimit)return true
+  const {localSmoothing,...head}=record.head
+  return !!localSmoothing&&text.length<=fieldLimit&&JSON.stringify({...record,head}).length<=editorLimit
+}
+export async function faceMetadata(rig,state,source,layers){
+  const metadata=new Map()
+  if(!valid(state))return metadata
+  const hashes=await Promise.all(['geom','defn'].map(k=>hash(layers[k])))
+  const head=await portableState(rig,state,source,metadata)
+  const record={head,hashes},text=JSON.stringify(record)
+  if(withinBudget(record,text))metadata.set(key,text)
+  else metadata.clear()
+  return metadata
 }
 function fits(fit,snapshot){
   for(const key of snapshotFields){
@@ -233,12 +257,12 @@ function fits(fit,snapshot){
   }
   return true
 }
-async function restore(desc,layers,rig,snapshot,t){
+export async function restoreFaceMetadata(desc,layers,rig,snapshot,t){
   const text=desc.meta.get(key)
-  if(!text||text.length>65536)return null
+  if(!text||text.length>fieldLimit)return null
   try{
-    const {head,hashes}=JSON.parse(text)
-    if(!valid(head))return null
+    const record=JSON.parse(text),{head,hashes}=record
+    if(!valid(head)||!withinBudget(record,text))return null
     const actual=await Promise.all(['geom','defn'].map(k=>hash(layers.get(k).payload)))
     if(!actual.every((h,i)=>h===hashes?.[i]))return null
     const resolved=await resolveState(rig,head,desc,snapshot,layers,t)
@@ -259,14 +283,7 @@ export async function exportFaceDNA(b,{head={},name='MetaHuman Face',includeMeta
     const fit=rig.neutral(state)
     const source=originalLayers(rig,state.preset,fit)
     const layers={...t,...(source??{defn:definition(t,fit),geom:geometry(t,fit)})}
-    const metadata=new Map()
-    if(includeMetadata&&valid(state)){
-      const hashes=await Promise.all(['geom','defn'].map(k=>hash(layers[k])))
-      const portable=await portableState(rig,state,source,metadata)
-      const text=JSON.stringify({head:portable,hashes})
-      if(text.length<=65536)metadata.set(key,text)
-      else metadata.clear()
-    }
+    const metadata=includeMetadata?await faceMetadata(rig,state,source,layers):new Map()
     const display=displayName(name)
     layers.desc=source?.desc&&!metadata.size&&display===descriptor(source.desc,8).name?
       source.desc:writeDescriptor(t.desc,display,metadata,8)
@@ -277,7 +294,9 @@ export async function importFaceDNA(b,file,{headOptions,inspect=false}={}){
   return faceTask(async()=>{
     const bytes=await fileBytes(file)
     const {version,layers}=directory(bytes)
-    const desc=descriptor(layers.get('desc').payload,8),t=await assembly()
+    const desc=descriptor(layers.get('desc').payload,8)
+    const t=import.meta.env?.HUMANOIT_PROFILE_ONLY
+      ?await (await import('./import-layout.js')).faceImportLayout(layers):await assembly()
     for(const k of ['bhvr','mlbh','rbfb','rbfe','jbmd','twsw']){
       const layer=layers.get(k)
       requireDNA(layer?.revision===t.parts[k]&&(equalBytes(layer.payload,t[k])||k==='jbmd'&&equalBytes(layer.payload,t.shortJbmd)),
@@ -291,7 +310,7 @@ export async function importFaceDNA(b,file,{headOptions,inspect=false}={}){
     let head=null,identity=null,hasState=false
     if(!inspect){
       const rig=await model(b,headOptions)
-      head=await restore(desc,layers,rig,snapshot,t)
+      head=await restoreFaceMetadata(desc,layers,rig,snapshot,t)
       hasState=!!head
       if(head?.preset?.startsWith('dna:'))identity=head.preset
       if(!head&&rig.registerNeutral){
@@ -320,6 +339,11 @@ export async function faceLayout(key){
 // The two thin eye surfaces share the same lid anchors and tear-duct
 // constraints as the DNA writer. Prepare them lazily for material previews.
 export async function eyeAccessoryFit(){
+  if(import.meta.env?.HUMANOIT_PROFILE_ONLY){
+    const {readScanProfile}=await import('../character/direct.js')
+    const {lidSurface}=await import('../portrait/lid-surface.js')
+    return lidSurface((await readScanProfile()).customFaceCurves)
+  }
   const t=await assembly()
   function part(i){
     const r=new Reader(t['uv'+i]),layout=new Reader(t['topology'+i]),n=r.u32()
@@ -346,6 +370,9 @@ export async function eyeAccessoryFit(){
     }
     return {ids,uv,triangles:Uint16Array.from(triangles)}
   }
+  return eyeFitter(t,part(5),part(7))
+}
+function eyeFitter(t,shell,tear){
   function fit(anchor,left,right){
     const p=[]
     p[0]=anchor;p[3]=left;p[4]=right
@@ -358,5 +385,5 @@ export async function eyeAccessoryFit(){
     }
     return {shell:p[5],tear:p[7]}
   }
-  return {shell:part(5),tear:part(7),fit}
+  return {shell,tear,fit}
 }

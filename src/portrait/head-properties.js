@@ -1,11 +1,9 @@
-import {runtimeURL} from '../epic/package-reader.js'
 import characters from './creator-character-data.json' with {type:'json'}
 import {nativeTeeth} from '../head/teeth.js'
 
 export const lashTypes=['none','ShortSparse','ShortFine','ShortThin','LongSlightCurl','LongCurl','LongThickCurl']
 export const dentalDefaults={TeethColor:[1,1,1,1],GumColor:[1,1,1,1],PlaqueColor:[1,1,1,1],PlaqueAmount:0}
 export const lashDefaults={UpperLength:.5,LowerLength:.5,FibreWidth:.5,Curl:.5,Fan:.5,Clumping:0,DyeColor:[1,1,1,1],Melanin:.3,Redness:.28,Roughness:.25,SaltAndPepper:.2,Lightness:.5,bEnableGrooms:true}
-export const headAsset=name=>runtimeURL('epic/head-material/'+name)
 function validated(source,defaults){
   const out={}
   for(const [k,v] of Object.entries(defaults)){

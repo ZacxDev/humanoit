@@ -59,7 +59,7 @@ test('Athletic is available only to body blending and its offsets survive reopen
   const runtime={root,library,athletic:readFileSync(path)}
   const ctx={s:stateFor('asian','epic'),body:root,runtime,library}
   bindRuntime(ctx)
-  assert.deepEqual(ctx.presetChoices(),[['asian','Petite']])
+  assert.deepEqual(ctx.presetChoices(),[['asian','Petite'],['anime','Anime']])
   assert.deepEqual(ctx.blendChoices(),[[athleticKey,'Athletic'],['asian','Petite']])
   assert.throws(()=>normalizeProject({...ctx.s,preset:athleticKey}))
   ctx.s.layers=[{region:'Torso',type:'Shape',sources:[{key:athleticKey,weight:.4}]}]

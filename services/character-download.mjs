@@ -6,7 +6,7 @@ import {lstat,mkdir,readFile,realpath,rename,rm,writeFile} from 'node:fs/promise
 import {join} from 'node:path'
 import {promisify} from 'node:util'
 import {gunzip} from 'node:zlib'
-import {sourceHost,revision} from './character-catalog.mjs'
+import {sourceHost} from './character-catalog.mjs'
 
 const expand=promisify(gunzip)
 const hash=(bytes,algorithm='sha256')=>createHash(algorithm).update(bytes).digest('hex')
@@ -46,10 +46,6 @@ async function saveBlob(root,item,bytes,signal){
 }
 
 export function characterSourceUrl(item){
-  if(item.direct){
-    if(!/^Engine\/[\w+./ -]+$/.test(item.path)||item.path.includes('..'))throw Error('Invalid source path.')
-    return 'https://raw.githubusercontent.com/UnrealEngine/UnrealEngine/'+revision+'/'+item.path.split('/').map(encodeURIComponent).join('/')
-  }
   if(!/^UnrealEngine-\d+$/.test(item.remote)||!/^\w{40}$/.test(item.pack))throw Error('Invalid dependency pack.')
   return sourceHost+'/'+item.remote+'/'+item.pack
 }
@@ -59,8 +55,8 @@ export function characterSourceUrl(item){
 export async function unpackSources(items,compressed){
   const [spec]=items
   if(compressed.length!==spec.compressed)throw new SetupError('Incomplete source download. Retry the package.')
-  const raw=spec.direct?compressed:await expand(compressed,{maxOutputLength:spec.expanded})
-  if(!spec.direct&&(raw.length!==spec.expanded||hash(raw,'sha1')!==spec.pack))
+  const raw=await expand(compressed,{maxOutputLength:spec.expanded})
+  if(raw.length!==spec.expanded||hash(raw,'sha1')!==spec.pack)
     throw new SetupError('Unexpected Epic dependency archive. Check for a package update.')
   return items.map(item=>checkBlob(raw.subarray(item.offset,item.offset+item.bytes),item))
 }

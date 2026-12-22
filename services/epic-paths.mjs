@@ -1,12 +1,11 @@
-import {homedir} from 'node:os'
 import {dirname,join,relative,resolve,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {humanoitPaths} from './humanoit-home.mjs'
 import {addonPaths} from './package-catalog.mjs'
 import assets from './epic-runtime.json' with {type:'json'}
 import tables from './epic-tables.json' with {type:'json'}
 
-export const modelRoot=process.env.HUMANOIT_PACKAGES_ROOT||join(homedir(),'Humanoit','PrivateAssets','Packages')
-export const epicRoot=process.env.HUMANOIT_EPIC_ROOT||join(homedir(),'Humanoit','PrivateAssets','Epic')
+export const {models:modelRoot,epic:epicRoot}=humanoitPaths()
 const root=dirname(dirname(fileURLToPath(import.meta.url)))
 function resolver(source,folder,entries){
   const base=join(root,source),keys=new Set(entries)

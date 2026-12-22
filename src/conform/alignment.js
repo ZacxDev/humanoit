@@ -44,6 +44,16 @@ export function addRotation(moment,quaternion,weight){
   for(let i=0;i<4;i++)for(let j=0;j<4;j++)moment[i*4+j]+=q[i]*q[j]*weight
 }
 
+// Best proper rotation from the source-to-target cross covariance.
+export function covarianceRotation([xx,xy,xz,yx,yy,yz,zx,zy,zz]){
+  return principalQuaternion([
+    xx-yy-zz,xy+yx,xz+zx,yz-zy,
+    xy+yx,yy-xx-zz,yz+zy,zx-xz,
+    xz+zx,yz+zy,zz-xx-yy,xy-yx,
+    yz-zy,zx-xz,xy-yx,xx+yy+zz
+  ])
+}
+
 // Similarity registration with Horn's absolute orientation method. Keep
 // scale separate from the rigid matrix for saved registration records.
 export function solveAlignment(source,target,{translation=true,rotation=true,scale=true,mask}={}){
@@ -87,13 +97,7 @@ export function solveAlignment(source,target,{translation=true,rotation=true,sca
   }
   if(!Number.isFinite(left+right)||Math.min(left,right)<=0)invalid()
   if(rotation){
-    const [xx,xy,xz,yx,yy,yz,zx,zy,zz]=cov
-    matrix.makeRotationFromQuaternion(principalQuaternion([
-      xx-yy-zz,xy+yx,xz+zx,yz-zy,
-      xy+yx,yy-xx-zz,yz+zy,zx-xz,
-      xz+zx,yz+zy,zz-xx-yy,xy-yx,
-      yz-zy,zx-xz,xy-yx,xx+yy+zz
-    ]))
+    matrix.makeRotationFromQuaternion(covarianceRotation(cov))
   }
   const ratio=scale?Math.sqrt(right/left):1
   matrix.setPosition(b.addScaledVector(a.applyMatrix4(matrix),-ratio))

@@ -3,10 +3,10 @@
 import {execFile} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {promisify} from 'node:util'
-import {homedir} from 'node:os'
 import {isAbsolute,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {lstat,writeFile} from 'node:fs/promises'
+import {humanoitPaths} from '../humanoit-home.mjs'
 import files from '../pack-files.json' with {type:'json'}
 import pins from '../character-pins.json' with {type:'json'}
 import {SetupError} from '../character-download.mjs'
@@ -17,8 +17,8 @@ const run=promisify(execFile)
 const windows=process.platform==='win32'
 const program=fileURLToPath(new URL('./convert.py',import.meta.url))
 const packageKey='Runtime/head/model-v1.bin'
-const payloadSize=36161748
-const payloadHash='304dc32c28cd890aaca1e64beba7acbd1ea9072b4798ce34a0192058eb7d9d4d'
+const payloadSize=34893516
+const payloadHash='90ef72cd732260578abc779c5f3678b02c6944ee3b01bf956458fe279b76c9f5'
 const sha=data=>createHash('sha256').update(data).digest('hex')
 
 export function verifyAndPackHead(payload){
@@ -40,7 +40,7 @@ export async function checkPython({signal,modules=['numpy','scipy']}={}){
   const explicit=process.env.HUMANOIT_CHARACTER_PYTHON
   if(explicit&&!isAbsolute(explicit))
     return {available:false,reason:'HUMANOIT_CHARACTER_PYTHON requires an absolute path.'}
-  const momentum=process.env.MHR_ASSETS_DEST||join(homedir(),'Humanoit','PrivateAssets','Models','Momentum')
+  const momentum=process.env.MHR_ASSETS_DEST||join(humanoitPaths().sourceModels,'Momentum')
   const candidates=explicit?[explicit]:[
     join(momentum,'venv',windows?'Scripts/python.exe':'bin/python'),windows?'python.exe':'python3'
   ]

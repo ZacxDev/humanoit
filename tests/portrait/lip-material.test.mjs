@@ -1,18 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Color,DataTexture,NoColorSpace,RGBAFormat} from 'three'
+import {Color,RedFormat,NoColorSpace,RGBAFormat} from 'three'
 import {packLipMap} from '../../src/lips/map.js'
 import {lipTextures} from '../../src/portrait/vermilion.js'
 import {complexionUniforms} from '../../src/portrait/complexion.js'
 
 test('a personal lip map owns one linear texture, reused until changed and removed on reset',()=>{
-  const scan=new DataTexture(),a=lipTextures(scan),b=lipTextures(new DataTexture())
+  const a=lipTextures(),b=lipTextures(),base=a.uniform.value
+  assert.notEqual(base,b.uniform.value)
+  assert.equal(base.format,RedFormat)
+  assert.equal(base.image.width,512)
+  assert.equal(base.image.height,256)
+  assert.deepEqual(base.image.data,b.uniform.value.image.data)
   const bytes=new Uint8Array(512*256*4)
   bytes.set([8,36,118,252])
   const first=packLipMap(bytes,'photo')
   a.update(first)
   const own=a.uniform.value
-  assert.notEqual(own,scan)
+  assert.notEqual(own,base)
   assert.equal(own.format,RGBAFormat)
   assert.equal(own.colorSpace,NoColorSpace)
   assert.equal(own.flipY,false)
@@ -32,9 +37,9 @@ test('a personal lip map owns one linear texture, reused until changed and remov
   a.uniform.value.addEventListener('dispose',()=>releases++)
   a.update(null)
   assert.equal(releases,2)
-  assert.equal(a.uniform.value,scan)
+  assert.equal(a.uniform.value,base)
   assert.equal(b.uniform.value.image.data[0],8)
-  scan.addEventListener('dispose',()=>releases++)
+  base.addEventListener('dispose',()=>releases++)
   a.dispose()
   b.dispose()
   assert.equal(releases,3)

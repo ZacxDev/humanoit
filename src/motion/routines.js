@@ -2,7 +2,7 @@ import {Quaternion} from 'three'
 import {loadClip} from './clip.js'
 import {eyeMotion,eyeChannels} from '../portrait/eye-motion.js'
 
-// The animation library keeps the full recorded take. Body has a shorter
+// The animation library keeps the full Idle loop. Body has a shorter
 // turn-around, with enough time to settle on both legs before returning.
 export const routineLength=5
 export const routines={
@@ -41,8 +41,10 @@ export async function loadRoutine(id,get=loadClip,names){
   const channels=cues.map(([,kind])=>Object.entries(accents[kind])
     .map(([key,value])=>[names?.indexOf(key)??-1,value]).filter(([i])=>i>=0))
   const eyes=names&&eyeTrack(idle.fps)
-  function sampler(){
-    const body=idle.sampler(),opening=idle.sampler()
+  function sampler({rig}){
+    // Routine eye cues replace the full-length glance timeline.
+    const options={rig,animateEyes:false}
+    const body=idle.sampler(options),opening=idle.sampler(options)
     return time=>{
       const t=(time%routineLength+routineLength)%routineLength
       // Crossfade two moving portions of Idle over the final 800 ms.

@@ -1,4 +1,7 @@
-const WASM_BUILD_TAG = 'v101_20261211_0001';
+// Humanoit modification: use one worker where memory cannot be shared
+// between threads (e.g. the web editor with Companion pairing).
+const WASM_BUILD_TAG = 'v101_20261211_0001-h2';
+const singleThread = !self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined';
 
 let modulePromise = null;
 let useWasm64 = false;
@@ -38,6 +41,7 @@ async function loadWasmScript(id, fileName) {
       message: useWasm64 ? '初始化 64 位多线程线程池与内存 (16GB)...' : '初始化多线程线程池与内存...',
     });
     return m.default({
+      singleThread,
       mainScriptUrlOrBlob: jsUrl,
       locateFile: (file) => new URL(`./${file}?v=${WASM_BUILD_TAG}`, import.meta.url).href,
     });
@@ -46,7 +50,7 @@ async function loadWasmScript(id, fileName) {
     setTimeout(() => {
       reject(
         new Error(
-          'WASM 多线程引擎初始化超时（25s）。请关闭多余的同源标签页后按 Ctrl+Shift+R 强刷重试。',
+          'The hair solver did not start in 25 seconds. Reload the editor and try again.',
         ),
       );
     }, 25000);
@@ -55,15 +59,10 @@ async function loadWasmScript(id, fileName) {
 }
 
 async function getModule(id) {
-  if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
-    throw new Error(
-      `SharedArrayBuffer isolation unavailable (origin=${self.location.origin}, isolated=${String(self.crossOriginIsolated)})`,
-    );
-  }
   if (!modulePromise) {
     self.postMessage({ id, type: 'progress', stage: 'wasm_load', percent: 6, message: '加载 WASM 引擎脚本...' });
     modulePromise = (async () => {
-      if (detectMemory64Shared()) {
+      if (!singleThread && detectMemory64Shared()) {
         useWasm64 = true;
         try {
           return await loadWasmScript(id, 'mesh_to_groom_64.js');
@@ -136,7 +135,7 @@ self.onmessage = async (ev) => {
 
     const hw = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
     let threadCount = 1;
-    if (self.crossOriginIsolated && params.threadMode !== 'single') {
+    if (!singleThread && params.threadMode !== 'single') {
       if (params.threadMode === 'max') {
         threadCount = Math.max(1, Math.min(hw, 32));
       } else if (params.threadMode === 'half') {

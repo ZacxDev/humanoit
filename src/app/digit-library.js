@@ -1,7 +1,8 @@
+import {directLibrary} from '../platform/library-cache.js'
 import {attr,button,div,h,icon,info,pressed,span,title,titleRow,toggle,tool} from './ui.js'
 import './digit-library.css'
 
-export function digitLibrary(ctx,part,{items,capture,same,apply,thumbnail,list,save,rename,remove}){
+export function digitLibrary(ctx,part,{items,optional,current,capture,same,apply,thumbnail,list,save,rename,remove}){
   const side=ctx.side,feet=part==='foot',plural=feet?'feet':'hands',label=title(part)
   const target=side==='both'?'both '+plural:side+' '+part
   const poseKey=part+'PoseIncluded'
@@ -111,7 +112,7 @@ export function digitLibrary(ctx,part,{items,capture,same,apply,thumbnail,list,s
     },'',cls('-pick'),item.description||item.name),{'aria-label':'Apply '+item.name+' to '+target})
     const thumb=attr(span(cls('-thumb'),thumbnail(ctx,item)),{'aria-hidden':true})
     const name=span(cls('-name'),item.name)
-    if(!personal&&items.length===1&&item.description){
+    if(!personal&&!optional&&items.length===1&&item.description){
       pick.classList.add('digit-library-featured')
       name.append(span('digit-library-description',item.description))
     }
@@ -132,7 +133,51 @@ export function digitLibrary(ctx,part,{items,capture,same,apply,thumbnail,list,s
   const include=toggle(feet?'Include toe pose':'Include finger pose',pose().pose,on=>{ctx[poseKey]=on;refresh()})
   include.title=feet?'Turn off to keep the current toe bends and spread when applying a preset.':
     'Turn on to apply finger bends and spread. The wrist keeps its current pose.'
-  grid.append(...items.map(item=>tile(item,false)))
+  for(const entry of items){
+    if(!entry.packages){
+      grid.append(tile(entry,false))
+      continue
+    }
+    if(directLibrary){
+      const ready=current?.()
+      if(ready){grid.append(tile(ready,false));continue}
+      const pick=attr(h('button',cls('-pick'),
+        span(cls('-thumb')+' library-foot-icon',icon('Footprints',32)),
+        span(cls('-name'),entry.name)),{'aria-label':'Apply '+entry.name+' to '+target})
+      const card=div(cls('-card'),pick)
+      pick.onclick=async()=>{
+        const state=ctx.s
+        pick.disabled=true
+        try{
+          const item=await optional()
+          if(!card.isConnected||state!==ctx.s)return
+          card.replaceWith(tile(item,false))
+          if(!same(state,item.identity,side,pose()))ctx.edit(s=>apply(s,item.identity,side,pose()))
+          refresh()
+        }catch(error){ctx.error(error)}
+        finally{pick.disabled=false}
+      }
+      grid.append(card)
+      continue
+    }
+    const note=info('Checking local files…')
+    const retry=button('Retry',()=>load(),'RefreshCw','link')
+    const status=div(cls('-card')+' digit-library-setup',span('',entry.name),note,retry)
+    grid.append(status)
+    async function load(){
+      retry.hidden=true
+      try{
+        const item=await optional()
+        if(!status.isConnected)return
+        status.replaceWith(tile(item,false))
+        refresh()
+      }catch{
+        note.textContent='Download both Footsie 2 packages in Settings → Integrations → Packages.'
+        retry.hidden=false
+      }
+    }
+    load()
+  }
   ctx.watch(refresh)
   reload()
   return attr(div(cls()+' stack',titleRow(label+' identity',add),grid,saved,error,include),
