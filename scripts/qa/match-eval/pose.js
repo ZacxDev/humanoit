@@ -52,6 +52,11 @@ export async function stableRead(draw,read,max=5){
 }
 
 const seen=(p,...ks)=>ks.every(k=>(p?.[k]?.confidence??0)>=POSE_VISIBLE)
+// Shoulder span in image heights when both shoulders are seen, else null.
+const shoulderSpan=p=>seen(p,11,12)?Math.hypot(p[11].x-p[12].x,p[11].y-p[12].y):null
+// The shoulder line is a direction only when it spans MIN_SHOULDER: on a side
+// view its direction is noise, so no shoulder tilt and no relabel decision.
+const shoulderLine=p=>{const w=shoulderSpan(p);return w!=null&&w>=MIN_SHOULDER}
 const deg=(dx,dy)=>Math.atan2(dy,dx)*180/Math.PI
 const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2})
 // Signed smallest difference a-b in (-180, 180].
@@ -62,7 +67,8 @@ export function angleDiff(a,b){
 
 // Image directions in degrees (0 = image right, 90 = up) of every visible
 // limb, plus torso lean (mid-hip to mid-shoulder; 90 = upright) and shoulder
-// tilt (subject's right shoulder to left; 0 = level for a front view).
+// tilt (subject's right shoulder to left; 0 = level for a front view; null
+// under MIN_SHOULDER, see shoulderLine).
 export function poseAngles(points){
   if(!points?.length)return null
   const out={}
@@ -73,7 +79,7 @@ export function poseAngles(points){
     const s=mid(points[11],points[12]),h=mid(points[23],points[24])
     out.torsoLean=deg(s.x-h.x,s.y-h.y)
   }else out.torsoLean=null
-  out.shoulderTilt=seen(points,11,12)?deg(points[11].x-points[12].x,points[11].y-points[12].y):null
+  out.shoulderTilt=shoulderLine(points)?deg(points[11].x-points[12].x,points[11].y-points[12].y):null
   return out
 }
 
@@ -81,10 +87,9 @@ export function poseAngles(points){
 // shoulder line (right shoulder to left), y perpendicular (towards the head
 // for a front view), unit = shoulder width. Null when not visible.
 export function handPositions(points){
-  if(!seen(points,11,12))return null
+  if(!shoulderLine(points))return null
   const r=points[12],l=points[11],o=mid(l,r)
   const ux=l.x-r.x,uy=l.y-r.y,w=Math.hypot(ux,uy)
-  if(!(w>=MIN_SHOULDER))return null
   const ex={x:ux/w,y:uy/w},ey={x:-ex.y,y:ex.x}
   const out={}
   for(const [i,k] of [15,16].entries()){
@@ -105,9 +110,10 @@ export function swapSides(points){
 // The photo and the render share one camera, so their shoulder lines point
 // the same way. Opposite directions mean the detector labelled left and right
 // differently on the two (common on back and side views, where it often reads
-// a front-facing body): relabel the render to the photo's convention.
+// a front-facing body): relabel the render to the photo's convention. Either
+// shoulder line under MIN_SHOULDER decides nothing: the labels stay as read.
 export function alignSides(photo,render){
-  if(!seen(photo,11,12)||!seen(render,11,12))return {points:render,swapped:false}
+  if(!shoulderLine(photo)||!shoulderLine(render))return {points:render,swapped:false}
   const dot=(photo[11].x-photo[12].x)*(render[11].x-render[12].x)+(photo[11].y-photo[12].y)*(render[11].y-render[12].y)
   return dot<0?{points:swapSides(render),swapped:true}:{points:render,swapped:false}
 }
@@ -151,10 +157,11 @@ export function poseRowMeans(p){
     limbs:avg([...POSE_GROUPS.upperArm,...POSE_GROUPS.forearm,...POSE_GROUPS.thigh,...POSE_GROUPS.shin])}
 }
 
-// rows: [{key, private, score:{pose}}]. Median |error| and the worst 3
-// samples per group (private rows excluded by the caller).
-export function poseAggregate(rows){
-  const out={}
+// rows: [{key, private, poseUnstable, score:{pose}}]. Median |error| and the
+// worst 3 samples per group (private rows excluded by the caller). A row whose
+// pose render never settled (poseUnstable) is left out and counted.
+export function poseAggregate(all){
+  const rows=all.filter(r=>!r.poseUnstable),out={unstable:all.length-rows.length}
   for(const [group,keys] of Object.entries(POSE_GROUPS)){
     const samples=[]
     for(const r of rows)for(const k of keys){
@@ -181,13 +188,14 @@ export function poseMarkdown(rows,summary){
     '| group | n | median |error| | worst 3 |','|---|---|---|---|']
   for(const [g,s] of Object.entries(summary))if(s.worst)lines.push(`| ${g} | ${s.n} | ${s.median??'–'} | ${s.worst.map(([k,v])=>k+' '+v).join(', ')} |`)
   for(const k of ['armsMean','limbsMean'])lines.push(`| row ${k} | ${summary[k].n} | ${summary[k].median??'–'} | |`)
+  lines.push('',`Rows whose pose render never settled (unstable, scored but left out of the medians): ${summary.unstable??0}.`)
   const cols=Object.values(POSE_GROUPS).flat()
   lines.push('','| image | '+cols.join(' | ')+' | arms mean | limbs mean |','|'+Array(cols.length+3).fill('---').join('|')+'|')
   for(const r of rows){
     const p=r.score?.pose
     if(!p)continue
     const m=poseRowMeans(p)
-    lines.push(`| ${r.key} | `+cols.map(k=>fmt(p[k])).join(' | ')+` | ${m.arms??'–'} | ${m.limbs??'–'} |`)
+    lines.push(`| ${r.key}${r.poseUnstable?' (unstable)':''} | `+cols.map(k=>fmt(p[k])).join(' | ')+` | ${m.arms??'–'} | ${m.limbs??'–'} |`)
   }
   return lines.join('\n')+'\n'
 }

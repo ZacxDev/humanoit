@@ -44,6 +44,22 @@ tree, and any `--overrides`. `gate.mjs` checks such a run against each face's sk
   Landmark-based measures moved on a few rows, by up to 0.03 (redelf upperLip by 0.25), and no median
   moved. Compare scores, not PNG bytes.
 
+## Pose sweeps (`--pose-only`)
+`run.mjs --pose-only` skips the face-scope fits (face shape, appearance, mouth, nose, hairstyle and
+hair draft), so a body-row sweep takes minutes instead of hours. The report's Pose section is the
+measure (`pose.js`).
+- No later step writes a limb angle, but on close-up rows the render the pose detector reads still
+  differs (face, look, hair), so pose-only and full runs are not comparable.
+- Every run writes `poseOnly` (true or false) to `meta.json`. A run made before the field existed reads
+  as a full run, even if it was made with `--pose-only`.
+- **Compare runs only in the same mode and on the same renderer.** `report.mjs <run> <second run>` and
+  `compare.mjs` refuse (exit 2) a pose-only run beside a full one, as they refuse two renderers. Pass
+  `--allow-mode-mismatch` to compare anyway (e.g. an old pose-only run with a new one); a WARNING line is
+  printed.
+- A row whose pose render never settled (five draws, no two read-backs equal) is marked `(unstable)` in
+  the per-row table and left out of the pose medians and of `compare.mjs`'s pose groups. The report
+  states how many there were.
+
 ## Why
 PRs #9–#21 lowered the median judged skin error (skinRaw.dE) from 11.8 to 3.2, but 7 faces got
 worse past tol, mostly in PR #18 (watkins also in #17). laughboy also drifted (6.48 → 6.94, +0.46).

@@ -1,14 +1,16 @@
 // Re-score saved run.mjs output with the current measures and write the
 // report. With a second run of the same code, the run-to-run spread per
 // measure is the noise floor (written to noise.json and the report).
-//   node scripts/qa/match-eval/report.mjs <runDir> [<secondRunDir>] [--label L] [--allow-renderer-mismatch]
+//   node scripts/qa/match-eval/report.mjs <runDir> [<secondRunDir>] [--label L] [--allow-renderer-mismatch] [--allow-mode-mismatch]
 // The two runs must have the same WebGL renderer (meta.json): a GPU and a
 // SwiftShader run of the same code differ, and that is not render noise.
+// Likewise the same fit mode (full or --pose-only, mode.mjs).
 import {readFile,readdir,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {rowOf,aggregate,spread,markdown} from './measures.js'
 import {runRenderer,rendererMismatch,FORCE_FLAG} from './renderer.mjs'
+import {runPoseOnly,modeMismatch,MODE_FORCE_FLAG} from './mode.mjs'
 
 // Labels come from the current manifest (a corrected label re-scores old
 // runs); rows not in it (--extra) keep the image they were run with.
@@ -39,6 +41,8 @@ export async function writeReport(out,rows,label,noise=null){
 if(import.meta.url===pathToFileURL(process.argv[1]).href){
   const args=process.argv.slice(2),fi=args.indexOf(FORCE_FLAG),force=fi>=0
   if(force)args.splice(fi,1)
+  const mi=args.indexOf(MODE_FORCE_FLAG),forceMode=mi>=0
+  if(forceMode)args.splice(mi,1)
   const li=args.indexOf('--label')
   const label=li>=0?args.splice(li,2)[1]:args[0]
   const [dir,other]=args
@@ -48,6 +52,9 @@ if(import.meta.url===pathToFileURL(process.argv[1]).href){
     const why=rendererMismatch(await runRenderer(dir),await runRenderer(other))
     if(why&&!force){console.error(`refused: ${why}. Pass ${FORCE_FLAG} to measure the spread anyway.`);process.exit(2)}
     if(why)console.error(`WARNING ${why}`)
+    const mode=modeMismatch(await runPoseOnly(dir),await runPoseOnly(other))
+    if(mode&&!forceMode){console.error(`refused: ${mode}. Pass ${MODE_FORCE_FLAG} to measure the spread anyway.`);process.exit(2)}
+    if(mode)console.error(`WARNING ${mode}`)
     noise=spread(rows.filter(r=>!r.private),(await readRows(other)).filter(r=>!r.private))
     await writeFile(join(dir,'noise.json'),JSON.stringify(noise,null,1))
   }

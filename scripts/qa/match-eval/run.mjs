@@ -22,6 +22,7 @@
 // --pose-only: skip the face-scope fits (page.js evaluate poseOnly) for
 //   quick body/head pose sweeps. Same committed limb angles, but on close-up
 //   rows the render differs, so compare pose-only runs only with each other.
+//   Recorded in meta.json as poseOnly; report/compare refuse a mixed pair (mode.mjs).
 // --extra: a manifest-shaped JSON of local-only images (e.g. a private
 //   photo). Its rows are written to the output but marked private.
 import {chromium} from 'playwright-core'
@@ -71,7 +72,7 @@ const renderer=await withTimeout((async()=>{
 const chromiumVersion=browser.version()
 let gpuDriver=null
 try{gpuDriver=execFileSync('nvidia-smi',['--query-gpu=driver_version','--format=csv,noheader'],{encoding:'utf8',timeout:5000}).trim().split('\n')[0]||null}catch{}
-const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides,mode,renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
+const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides,mode,poseOnly:arg['pose-only'],renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
 const problem=rendererProblem(mode,renderer)&&[probeError,rendererProblem(mode,renderer)].filter(Boolean).join(': ')
 await writeMeta(problem)
 console.error('renderer',mode,renderer,'chromium',chromiumVersion,'driver',gpuDriver)

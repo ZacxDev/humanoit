@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {readFileSync,readdirSync} from 'node:fs'
 import {faceRatios,eyeOpen,headAngles,lab,labDelta,skinLab,hairLab,regionClass,regionSet,regionOk,unreliable,isReliable,score,aggregate,spread,markdown,rowOf}
   from '../../scripts/qa/match-eval/measures.js'
 
@@ -163,4 +163,12 @@ test('manifest: licence-clean, attributed, labelled', ()=>{
   }
   assert.equal(new Set(images.map(i=>i.key)).size,images.length)
   assert.ok(images.some(i=>i.expect.region==='skip'))
+})
+
+test('CI runs every match-eval test file (package.json test:public)', ()=>{
+  const {scripts}=JSON.parse(readFileSync(new URL('../../package.json',import.meta.url),'utf8'))
+  const listed=scripts['test:public'].split(/\s+/).filter(w=>/^tests\/app\/match-eval.*\.test\.mjs$/.test(w)).sort()
+  const files=readdirSync(new URL('./',import.meta.url)).filter(f=>/^match-eval.*\.test\.mjs$/.test(f)).map(f=>'tests/app/'+f).sort()
+  assert.deepEqual(listed,files)
+  assert.deepEqual(files,['tests/app/match-eval-gate.test.mjs','tests/app/match-eval-pose.test.mjs','tests/app/match-eval-renderer.test.mjs','tests/app/match-eval.test.mjs'])
 })

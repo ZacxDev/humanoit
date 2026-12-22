@@ -317,7 +317,11 @@ export function rowOf(result){
   const pr=result.poseRender
   const pose=result.found?.pose?.points&&pr?.points?{photo:{points:result.found.pose.points,head:headAngles(result.found.face)},
     render:{points:pr.points,head:headAngles(pr.face)}}:null
+  // The pose render's read-back count, and whether it never settled
+  // (stableRead gave up): such a row is scored but kept out of the pose
+  // medians (pose.js poseAggregate). Runs before page.js saved them: null/false.
   return {key:image.key,private:!!image.private,flags:unreliable(image.labels,result.found?.face),seconds:result.seconds,
+    poseDraws:pr?.draws??null,poseUnstable:pr?.unstable===true,
     notes:[result.error,...errors.slice(0,1),result.render?.error&&'render: '+result.render.error,result.poseRender?.error&&'pose render: '+result.poseRender.error].filter(Boolean).join('; '),
     score:scoreView(score({photo,render:result.render?.points?result.render:null,expected:image.expect,got,pose}),result.viewHair??{})}
 }

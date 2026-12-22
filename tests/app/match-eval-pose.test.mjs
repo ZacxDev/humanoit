@@ -1,7 +1,12 @@
 // Pose accuracy measures of the photo-match evaluation (scripts/qa/match-eval/pose.js).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {POSE_VISIBLE,angleDiff,poseAngles,handPositions,poseScore,poseAggregate,poseRowMeans,photoFrame,stableRead}
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+import {POSE_VISIBLE,angleDiff,poseAngles,handPositions,poseScore,poseAggregate,poseRowMeans,poseMarkdown,alignSides,photoFrame,stableRead}
   from '../../scripts/qa/match-eval/pose.js'
 import {rowOf,aggregate,markdown} from '../../scripts/qa/match-eval/measures.js'
 
@@ -181,3 +186,106 @@ test('a render labelled mirror-wise (shoulder lines opposite) is relabelled to t
   // Agreeing labels are left alone.
   assert.equal(poseScore(photo,{points:skeleton({15:[.12,.12]})}).swapped,undefined)
 })
+
+// Shoulders .01 image heights apart (under MIN_SHOULDER .02): a side view.
+const SIDE={11:[.005,.3],12:[-.005,.3]},SIDE_MIRRORED={11:[-.005,.3],12:[.005,.3]}
+// Wide (.2) shoulders the other way round from skeleton()'s.
+const MIRRORED={11:[-.1,.3],12:[.1,.3]}
+test('a side view (shoulder span under MIN_SHOULDER) gives no shoulder tilt and no relabel decision', ()=>{
+  assert.equal(poseAngles(skeleton(SIDE)).shoulderTilt,null)
+  // Render's left wrist raised; its shoulder line points the other way. A
+  // relabel would score its lowered right forearm as the left one (0).
+  const s=poseScore({points:skeleton(SIDE)},{points:skeleton({...SIDE_MIRRORED,15:[.12,.3]})})
+  assert.equal(s.swapped,undefined)
+  assert.equal('shoulderTilt' in s,false)
+  assert.equal(s.forearmL,180)
+  // Either side under the floor is enough: the labels stay as read.
+  for(const [photo,render] of [[{},{...SIDE_MIRRORED}],[{...SIDE},{...MIRRORED}]]){
+    const r=skeleton(render),a=alignSides(skeleton(photo),r)
+    assert.equal(a.swapped,false);assert.equal(a.points,r)
+  }
+  // Above the floor the same opposite lines are relabelled.
+  assert.equal(alignSides(skeleton(),skeleton(MIRRORED)).swapped,true)
+})
+
+test('alignSides decides nothing when either shoulder is under POSE_VISIBLE', ()=>{
+  // Wide, opposite shoulder lines, so only visibility can keep the labels.
+  for(const [photo,render] of [[{11:[.1,.3,.2]},MIRRORED],[{},{...MIRRORED,12:[.1,.3,.54]}]]){
+    const r=skeleton(render),a=alignSides(skeleton(photo),r)
+    assert.equal(a.swapped,false);assert.equal(a.points,r)
+  }
+})
+
+test('an unstable pose render is carried into the row, flagged, and left out of the pose medians', ()=>{
+  const result={image:{key:'k',expect:{region:'upper'},labels:[]},classified:null,steps:[],found:{pose:{points:skeleton()}}}
+  const unstable=rowOf({...result,poseRender:{points:skeleton({13:[.2,.2]}),draws:5,unstable:true}})
+  assert.equal(unstable.poseUnstable,true);assert.equal(unstable.poseDraws,5)
+  const stable=rowOf({...result,poseRender:{points:skeleton(),draws:2,unstable:false}})
+  assert.equal(stable.poseUnstable,false);assert.equal(stable.poseDraws,2)
+  // A run saved before page.js recorded them.
+  const legacy=rowOf({...result,poseRender:{points:skeleton()}})
+  assert.equal(legacy.poseUnstable,false);assert.equal(legacy.poseDraws,null)
+  // Still scored, so the row shows it.
+  assert.ok(Math.abs(unstable.score.pose.upperArmL)>10)
+  const rows=[
+    {key:'a',score:{pose:{upperArmL:10,upperArmR:-4,forearmL:6}}},
+    {key:'u',poseUnstable:true,score:{pose:{upperArmL:80,upperArmR:60,forearmL:50,shoulderTilt:30}}}]
+  const s=poseAggregate(rows)
+  assert.equal(s.unstable,1)
+  assert.deepEqual(s.upperArm,{n:2,median:7,worst:[['a.l',10],['a.r',4]]})
+  assert.equal(s.shoulderTilt.n,0)
+  assert.deepEqual(s.armsMean,{n:1,median:6.7})
+  const md=poseMarkdown(rows,s)
+  assert.match(md,/\n\| u \(unstable\) \| 80 \| 60 \|/)
+  assert.match(md,/\n\| a \| 10 \| -4 \|/)
+  assert.ok(md.includes('\nRows whose pose render never settled (unstable, scored but left out of the medians): 1.\n'),md)
+})
+
+test('compare leaves out a row whose pose render was unstable in either run', async()=>{
+  const {comparePose}=await import('../../scripts/qa/match-eval/compare.mjs')
+  const base=[{key:'a',score:{pose:{upperArmL:10}}},{key:'b',score:{pose:{upperArmL:4}}},{key:'c',poseUnstable:true,score:{pose:{upperArmL:90}}}]
+  const sweep=[{key:'a',score:{pose:{upperArmL:2}}},{key:'b',poseUnstable:true,score:{pose:{upperArmL:70}}},{key:'c',score:{pose:{upperArmL:3}}}]
+  const c=comparePose(base,sweep)
+  assert.deepEqual(c.groups.upperArm,{n:1,base:10,sweep:2})
+  assert.deepEqual(c.rows,[['a',10,2]])
+})
+
+// ---- fit mode (meta.json poseOnly) ----
+const NVIDIA_GL='ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)'
+const runDir=meta=>{
+  const d=mkdtempSync(join(tmpdir(),'eval-mode-'))
+  if(meta)writeFileSync(join(d,'meta.json'),JSON.stringify(meta))
+  return d
+}
+
+test('runPoseOnly reads meta.json; a run without the field (or without meta.json) is a full run', async()=>{
+  const {runPoseOnly,modeMismatch}=await import('../../scripts/qa/match-eval/mode.mjs')
+  const dirs=[runDir({renderer:NVIDIA_GL,poseOnly:true}),runDir({renderer:NVIDIA_GL,poseOnly:false}),runDir({renderer:NVIDIA_GL}),runDir(null)]
+  try{
+    assert.deepEqual(await Promise.all(dirs.map(runPoseOnly)),[true,false,false,false])
+  }finally{for(const d of dirs)rmSync(d,{recursive:true})}
+  assert.equal(modeMismatch(true,true),null);assert.equal(modeMismatch(false,false),null)
+  assert.equal(modeMismatch(true,false),"runs were made in different fit modes: 'pose-only' vs 'full'")
+  assert.equal(modeMismatch(false,true),"runs were made in different fit modes: 'full' vs 'pose-only'")
+})
+
+const script=name=>fileURLToPath(new URL(`../../scripts/qa/match-eval/${name}`,import.meta.url))
+const cli=(name,...args)=>spawnSync(process.execPath,[script(name),...args],{encoding:'utf8'})
+for(const name of ['compare.mjs','report.mjs']){
+  test(`${name} refuses a pose-only run beside a full one (exit 2) unless --allow-mode-mismatch`, ()=>{
+    // Same renderer, so only the mode differs; the full run predates the field.
+    const pose=runDir({renderer:NVIDIA_GL,poseOnly:true}),full=runDir({renderer:NVIDIA_GL}),pose2=runDir({renderer:NVIDIA_GL,poseOnly:true})
+    try{
+      const refused=cli(name,pose,full)
+      assert.equal(refused.status,2)
+      assert.equal(refused.stderr.trim(),"refused: runs were made in different fit modes: 'pose-only' vs 'full'. "+
+        `Pass --allow-mode-mismatch to ${name==='compare.mjs'?'compare anyway':'measure the spread anyway'}.`)
+      const forced=cli(name,pose,full,'--allow-mode-mismatch')
+      assert.equal(forced.status,0,forced.stderr)
+      assert.equal(forced.stderr.trim(),"WARNING runs were made in different fit modes: 'pose-only' vs 'full'")
+      const same=cli(name,pose,pose2)
+      assert.equal(same.status,0,same.stderr)
+      assert.equal(same.stderr,'')
+    }finally{for(const d of [pose,full,pose2])rmSync(d,{recursive:true})}
+  })
+}
