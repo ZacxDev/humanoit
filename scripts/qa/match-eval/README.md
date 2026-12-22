@@ -4,6 +4,26 @@
 directory (see its header), plus `meta.json`: the label, HEAD sha, the files that were dirty in the
 tree, and any `--overrides`. `gate.mjs` checks such a run against each face's skin bar.
 
+## Renderer: SwiftShader (default) or GPU (`--gpu`)
+`run.mjs` renders with SwiftShader by default (software WebGL, ~5 s a render). `--gpu` or
+`HUMANOIT_EVAL_GPU=1` renders on the host GPU instead (`--enable-gpu --ignore-gpu-blocklist
+--use-angle=gl`, ~60–80 ms a render on an RTX 5080; a full 33-row run is minutes, not hours). Use
+`--use-angle=gl`, not `gl-egl`: on a hybrid host `gl-egl` picked the integrated GPU. Any other value of
+`HUMANOIT_EVAL_GPU` than `1`/`0` is a usage error (exit 2).
+
+- Every run writes `mode` and the page's `UNMASKED_RENDERER_WEBGL` string to `meta.json` as `renderer`,
+  and each row's own editor context string to `<key>.json`.
+- In GPU mode the run **fails with exit 3 and writes no report** if the renderer is a software
+  rasteriser (SwiftShader, llvmpipe, softpipe, lavapipe), is unreadable, or changes between rows.
+  `meta.json` then carries `rendererError`. There is no silent fallback.
+- **Fitted sliders depend on the renderer**, so runs on different renderers are not comparable: the same
+  code fitted obama-face wingFlare −9 on GPU/OpenGL, +30 on GPU/Vulkan and −25 on SwiftShader.
+  `report.mjs <run> <second run>` and `compare.mjs` refuse (exit 2) when the two `meta.json` renderer
+  strings differ, including when one run has none. Pass `--allow-renderer-mismatch` to compare anyway
+  (a WARNING line is printed). Two runs that both predate the field still compare as before.
+- `gate.mjs` does not check the renderer. The bars in `match-eval-skin-best.json` were measured with
+  SwiftShader; gating a GPU run against them measures the renderer as well as the code.
+
 ## Why
 PRs #9–#21 lowered the median judged skin error (skinRaw.dE) from 11.8 to 3.2, but 7 faces got
 worse past tol, mostly in PR #18 (watkins also in #17). laughboy also drifted (6.48 → 6.94, +0.46).
