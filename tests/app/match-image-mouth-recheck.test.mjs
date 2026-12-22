@@ -40,16 +40,16 @@ const recheck=target=>recheckMouthState(stage(),{head:{expression:{}},look:{}},t
 test('recheck: contact survives a worse profile at the new width',async()=>{
   // The photo's profile is the upper-teeth one, but its shape reads as a bite: round 4 kept the bite here for its
   // shape alone.
-  const photo={...mouthAppearance(UPPER.pixels,UPPER.points,parse),teethCols:27,lowerLipRatio:1,opening:.14}
+  const photo={...mouthAppearance(UPPER.pixels,UPPER.points,parse),eye:.2667,teethCols:27,lowerLipRatio:1,opening:.14}
   const r=await recheck(photo)
   // About 4 rows where one has teeth and the other lips (teeth + lips): 8/12.
-  assert.deepEqual(r,{keep:true,chosen:.6655,baseline:0,bite:true,drift:null})
+  assert.deepEqual(r,{keep:true,chosen:.6655,baseline:0,bite:true,drift:null,eyeDelta:0})
 })
 
 test('recheck: a bite still nearer than the baseline at the new width stays',async()=>{
   const photo=mouthAppearance(BITE.pixels,BITE.points,parse)
   const r=await recheck(photo)
-  assert.deepEqual(r,{keep:true,chosen:0,baseline:.6655,bite:true,drift:null})
+  assert.deepEqual(r,{keep:true,chosen:0,baseline:.6655,bite:true,drift:null,eyeDelta:null})
 })
 
 test('recheck: losing the tuck vetoes a bite even when its profile wins',async()=>{
@@ -57,7 +57,7 @@ test('recheck: losing the tuck vetoes a bite even when its profile wins',async()
   const ctx=stage(UPPER,BITE)
   const r=await recheckMouthState(ctx,{head:{expression:{}},look:{}},photo,undefined,
     CHOSEN,BASELINE,async()=>{},parse)
-  assert.deepEqual(r,{keep:false,chosen:0,baseline:.6655,bite:false,drift:null})
+  assert.deepEqual(r,{keep:false,chosen:0,baseline:.6655,bite:false,drift:null,eyeDelta:null})
 })
 
 test('recheck: a score winner may retain contact when width alone barely changes the pose',async()=>{
@@ -84,4 +84,14 @@ test('recheck: a score winner may retain contact when width alone barely changes
   assert.equal((await check(.07,{after:.27})).keep,false)
   assert.equal((await check(.07,{name:'bite-'})).keep,false)
   assert.equal((await check(.07,{tried:[]})).keep,false)
+})
+
+test('width priority rechecks eye agreement against the same-width baseline',async()=>{
+  const photo={...mouthAppearance(UPPER.pixels,UPPER.points,parse),lowerLipRatio:1,eye:.3}
+  const shifted=withEyes(scene([[86,118,TEETH]],{inner:[86,100]}))
+  for(const i of [159,386])shifted.points[i].y-=.002
+  const r=await recheckMouthState(stage(shifted),{head:{expression:{}},look:{}},photo,undefined,
+    CHOSEN,BASELINE,async()=>{},parse)
+  assert.equal(r.keep,false)
+  assert.equal(r.eyeDelta,.044667)
 })

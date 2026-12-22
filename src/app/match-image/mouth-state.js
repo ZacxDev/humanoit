@@ -168,7 +168,16 @@ export const readsAsBite=a=>!!a&&a.teethCols>0&&a.lowerLipRatio!=null&&a.lowerLi
 // .0141 (smallest bite) on 33 derivation photos. The round-5 ceiling
 // excludes wide openings where a laugh can also hide the lower lip.
 export const OPEN_MIN=.01205,OPEN_MAX=.2113
-export const photoReadsAsBite=a=>readsAsBite(a)&&a.opening>=OPEN_MIN&&a.opening<=OPEN_MAX
+// Brightness fill alone can turn a reflection into teeth. Require an
+// independent parser anchor. Support approximates the average vertical
+// fraction covered by teeth in columns where any teeth were seen.
+export function toothSupport(a){
+  return a.teethCols?(a.upperTeeth+a.lowerTeeth)*BITE_GRID.cols/(2*a.teethCols):0
+}
+export function photoReadsAsBite(a,minSupport=0){
+  return readsAsBite(a)&&a.anchors?.teeth!=null&&a.opening>=OPEN_MIN&&a.opening<=OPEN_MAX&&
+    toothSupport(a)>=minSupport
+}
 
 // Scalar readouts: teeth above and below the middle of the lip height, lower
 // lip left showing below the teeth, cavity, all as shares of rows.
@@ -255,10 +264,19 @@ export function stateScore(target,read,base,weights={}){
   return +(d+geometryCost(read,base,weights)).toFixed(4)
 }
 
+// Signed change in absolute eye error relative to the photo. The existing
+// geometry cost measures movement, regardless of whether the eyes improve.
+export function eyeErrorDelta(target,read,base){
+  if(!(target.eye>0))return null
+  return (Math.abs(read.geometry.eye-target.eye)-Math.abs(base.geometry.eye-target.eye))/target.eye
+}
+
 // Only the canonical rig recipe gets priority over profile distance. Require
 // the rendered tuck and limit the geometry cost to the usual change margin.
 export function preferBite(target,read,base,weights={}){
+  const delta=eyeErrorDelta(target,read,base)
   return photoReadsAsBite(target)&&readsAsBite(read.appearance)&&
+    delta!=null&&delta<=0&&
     geometryCost(read,base,weights)<=(weights.margin??KEEP_MARGIN)
 }
 
@@ -311,7 +329,10 @@ export async function chooseMouthState(target,expression,measure,weights={}){
     // Above budget the bite must win on the full score like any other state.
     if(counts(bite)&&bite.score<best.score)best=bite
   }
+  const rendered=base.read.appearance
+  const sealed=rendered.teethCols===0&&rendered.opening<OPEN_MIN
   for(const c of all){
+    if(c.name==='closed'&&sealed)continue
     if(c.name==='bite'||(target.opening<OPEN_MIN&&c.name!=='closed'))continue
     const r=await score(c)
     if(counts(r)&&r.score<best.score)best=r

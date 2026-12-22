@@ -352,6 +352,7 @@ export async function matchImage(ctx,file,deps=defaults){
             const parse=await deps.mouthParser()
             const target=parse?mouthAppearance(found.face.photo,found.face.points,parse):null
             if(!target)continue
+            target.eye=eyeOpening(found.face.points)
             const pick=await deps.mouthState(ctx,state,target,facePlacement.camera,watch.progress,parse)
             if(stopped())return {cancelled:true}
             if(pick?.name){

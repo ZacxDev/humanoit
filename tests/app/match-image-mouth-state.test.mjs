@@ -66,7 +66,7 @@ test('appearance: the opening is the inner-lip gap over the corner span',()=>{
 })
 
 test('photo read: a bite needs the shape and lips apart by .01205 to .2113 corner spans',()=>{
-  const at=(opening,lowerLipRatio=1,teethCols=20)=>photoReadsAsBite({teethCols,lowerLipRatio,opening})
+  const at=(opening,lowerLipRatio=1,teethCols=20)=>photoReadsAsBite({teethCols,lowerLipRatio,opening,anchors:{teeth:100},upperTeeth:.2,lowerTeeth:0})
   assert.deepEqual([.012,.01205,.1,.2113,.2114].map(o=>at(o)),[false,true,true,true,false])
   // The shape still decides: a full lower lip, or no teeth, is no bite at any opening.
   assert.deepEqual([at(.1,1.49),at(.1,1.48),at(.1,1,0),at(.1,null)],[false,true,false,false])
@@ -137,7 +137,7 @@ const prof=(teeth=[],cavity=[])=>({teeth:Array.from({length:12},(_,i)=>teeth.inc
 const geometry={curve:.05,eye:.3,span:.7}
 
 // The bite shape: teeth in `cols` columns, lower lip below them `ratio` upper-lip heights (bite below 1.4835).
-const shaped=(p,ratio,cols=20,opening=.14)=>({...p,teethCols:cols,lowerLipRatio:ratio,opening})
+const shaped=(p,ratio,cols=20,opening=.14)=>({...p,eye:.3,teethCols:cols,lowerLipRatio:ratio,opening,anchors:{teeth:100},upperTeeth:.2,lowerTeeth:0})
 
 // A .12 change in curvature costs .06, so only the profile competition applies.
 const moved=c=>c.name==='bite'?{...geometry,curve:.17}:geometry
@@ -313,4 +313,40 @@ test('width stability requires retained tuck and measures drift from the accepte
   assert.equal(biteWidthCheck(photo,chosen,read(.1001)).stable,false)
   assert.equal(biteWidthCheck(photo,chosen,read(0,1.484)).stable,false)
   assert.equal(biteWidthCheck({...photo,opening:.25},chosen,read(0)).stable,false)
+})
+
+test('priority cannot trade worse photo eye agreement for a small combined cost',async()=>{
+  const photo={...shaped(prof([3]),1),eye:.32,anchors:{teeth:120}}
+  const pick=eye=>chooseMouthState(photo,{},async c=>c.name==='bite'
+    ?{appearance:shaped(prof([3,4]),1),geometry:{...geometry,eye}}
+    :{appearance:photo,geometry})
+  assert.equal((await pick(.29)).kept,'baseline')
+  assert.equal((await pick(.3)).kept,'bite')
+  assert.equal((await pick(.31)).kept,'bite')
+})
+
+test('a brightness-only patch cannot establish photo bite support',()=>{
+  const a={...shaped(prof([3]),1,18),upperTeeth:.2,lowerTeeth:.1,anchors:{teeth:null}}
+  assert.equal(photoReadsAsBite(a),false)
+  const anchored={...a,anchors:{teeth:100}}
+  assert.equal(photoReadsAsBite(anchored,.225),true)
+  assert.equal(photoReadsAsBite(anchored,.226),false)
+})
+
+test('do not replace an already sealed render with another closed pose',async()=>{
+  const check=(opening,teethCols)=>chooseMouthState(prof(),{stretch:.2},async c=>({
+    appearance:c.name==='closed'?prof():{...prof([3,4]),opening,teethCols},geometry
+  }))
+  assert.equal((await check(.012,0)).kept,'baseline')
+  assert.equal((await check(.0121,0)).kept,'closed')
+  assert.equal((await check(.012,1)).kept,'closed')
+})
+
+test('priority abstains without a usable eye target, leaving the ordinary score available',async()=>{
+  const photo={...shaped(prof([3]),1),eye:null}
+  const check=baseline=>chooseMouthState(photo,{},async c=>({
+    appearance:c.name==='bite'?shaped(prof([3]),1):baseline,geometry
+  }))
+  assert.equal((await check(photo)).kept,'baseline')
+  assert.equal((await check(prof())).kept,'bite')
 })
