@@ -66,8 +66,8 @@ async function renderPose(ctx,body,ratio){
     face:face?.matrix?{matrix:face.matrix,retry:!!face.retry}:null}}
 }
 
-// poseOnly: skip the face-scope fits (face shape, appearance, mouth,
-// hairstyle) to measure the body and head steps quickly. The body step runs
+// poseOnly: skip the face-scope fits (face shape, appearance, mouth, nose,
+// hairstyle and hair draft) to measure the body and head steps quickly. The body step runs
 // first and no later step may write a limb angle (plan.js paths), but the
 // render still differs (face shape, look, hair), so the detector's read of it
 // moves. Measured on 4 rows in both modes: identical on the 2 with no face
@@ -96,7 +96,8 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false}){
   const deps={...defaults,
     detect:async image=>(found=await defaults.detect(image)),
     pixels:image=>(pixels=defaults.pixels(image)),
-    ...(poseOnly?{hairStyles:async()=>[],mouth:null}:{}),
+    // The hair draft and nose fit (fork/main since #31/#34) are face-scope steps too.
+    ...(poseOnly?{hairStyles:async()=>[],draftHair:null,nose:null,mouth:null}:{}),
     compute:async(c,pairs,face,scope,o)=>{
       if(poseOnly&&face)return {outcome:{error:'pose-only run'}}
       const r=await defaults.compute(c,pairs,face,scope,o)
