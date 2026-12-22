@@ -82,6 +82,9 @@ export const models=Object.freeze({...mediapipe,...nose})
 // A Companion that knows the nose-fit models says so; older ones reject unknown routes and end the session.
 export const noseModelsProtocol=1
 const noseRoutes=new Set(Object.keys(nose).map(id=>modelRoute(id)))
+// Same for the photo match's mouth-part parser: only a Companion that converts it gets its route.
+export const mouthParserProtocol=1
+const mouthParserRoute=modelRoute('mouthParser')
 export const conversions={
   anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
     url:anatomyArchive.url,
@@ -109,6 +112,7 @@ export const packageRoutes=new Map([
 export function supportsPackageRoute(path,service){
   if(path===libraryRoute||path===libraryStatusRoute)return service?.library===libraryProtocol
   if(noseRoutes.has(path))return service?.noseModels===noseModelsProtocol
+  if(path===mouthParserRoute)return service?.mouthParser===mouthParserProtocol
   return packageRoutes.has(path)
 }
 

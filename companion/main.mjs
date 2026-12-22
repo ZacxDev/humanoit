@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url'
 import {createCompanion} from './server.mjs'
 import {nativeCapabilities} from './native.mjs'
 import {libraryProtocol} from '../services/content-catalog.mjs'
-import {packageRoutes,noseModelsProtocol} from '../services/package-catalog.mjs'
+import {packageRoutes,noseModelsProtocol,mouthParserProtocol} from '../services/package-catalog.mjs'
 import {companionPaths,humanoitPaths} from '../services/humanoit-home.mjs'
 import {packageHandler} from '../services/package-service.mjs'
 import {wizardService} from '../services/wizard.mjs'
@@ -42,7 +42,7 @@ export async function chooseBridgePort(candidates=mcpPorts){
 }
 
 export async function capabilities(key){
-  const services={packages:{available:true,api:1,security:1,tools:true,library:libraryProtocol,noseModels:noseModelsProtocol},connection:{available:true},keys:{available:true},wizard:{available:true,api:1},hair:{available:true},lips:{available:true}}
+  const services={packages:{available:true,api:1,security:1,tools:true,library:libraryProtocol,noseModels:noseModelsProtocol,mouthParser:mouthParserProtocol},connection:{available:true},keys:{available:true},wizard:{available:true,api:1},hair:{available:true},lips:{available:true}}
   if(!key||key==='mcp'){
     const port=await chooseBridgePort()
     services.mcp=port?{available:true,api:1,backend:'stdio',port,command:process.execPath,
