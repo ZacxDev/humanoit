@@ -12,13 +12,23 @@ function open(){
 // lives: its undo stack, parked projects and current look can name assets no
 // stored record does. The drafted-hair sweep (draft-sweep.js) runs only while it
 // holds the lock exclusively, so only when no other page has the library open,
-// and before this page has read anything from it.
+// and before this page has read anything from it. It must run then: once this
+// page has read the library, only an inventory of the page's own memory could
+// say what it still names.
 export const LIBRARY_LOCK='forma.library.open'
+// The app's entry (start.js) asks for the sweep before anything reads the
+// library. Nothing else does, so tests and tools never sweep on import.
+let sweepRequested=false
+export function sweepAtStart(){sweepRequested=true}
+// True once this page holds the shared lock: draft-registry.js marks a draft
+// as recorded under the lock only then.
+let held=false
+export const libraryLocked=()=>held
 async function claim(locks=globalThis.navigator?.locks){
   // Without Web Locks (an insecure context, an old browser) no page of the
   // origin can tell whether another one is open: nothing is swept.
   if(!locks?.request)return
-  try{
+  if(sweepRequested)try{
     await locks.request(LIBRARY_LOCK,{mode:'exclusive',ifAvailable:true},async lock=>{
       if(!lock)return
       const {sweepDrafts}=await import('./draft-sweep.js')
@@ -26,9 +36,10 @@ async function claim(locks=globalThis.navigator?.locks){
     })
   }catch{}
   // Held until the page goes away. Granted once no sweep (here or in another
-  // page) holds the lock exclusively.
+  // page) holds the lock exclusively. If the request fails the page still
+  // opens, unlocked (`held` stays false).
   await new Promise(resolve=>{
-    locks.request(LIBRARY_LOCK,{mode:'shared'},()=>{resolve();return new Promise(()=>{})}).catch(resolve)
+    locks.request(LIBRARY_LOCK,{mode:'shared'},()=>{held=true;resolve();return new Promise(()=>{})}).catch(()=>resolve())
   })
 }
 function database(){
