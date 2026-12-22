@@ -135,6 +135,49 @@ test('at most one full read a day, whatever came of it: a later start reads the 
   assert.equal(empty.store(LIB,'assets').has(ATTEMPT_KEY),false)
 })
 
+test('the deadline also holds at a Blob and just before deleting (both: nothing deleted)',async()=>{
+  // `now` reads: the deadline, before the projects read, before each library record, then each Blob found
+  // ('blob at 4': the Blob in 'hair:h'); with no record and no other database: before the library database,
+  // then just before deleting ('delete at 4').
+  for(const [fault,records,stop,outcome] of [
+    ['blob',{'hair:h':{thumb:new Blob(['x'])}},4,'OutOfTime'],
+    ['delete',{},4,'kept']]){
+    const idb=fakeIndexedDB()
+    library(idb,{drafts:[1],records})
+    let calls=0
+    const out=await sweep(idb,{budget:1,now:()=>++calls<stop?0:10}).catch(e=>e)
+    assert.equal(calls,stop,fault)
+    assert.equal(Array.isArray(out)?'kept':out?.name,outcome,fault)
+    assert.deepEqual(stored(idb),[id(1)],fault)
+  }
+})
+
+test('a clock that went back since the last attempt does not hold off the sweep',async()=>{
+  const idb=fakeIndexedDB()
+  library(idb,{drafts:[1],records:{[ATTEMPT_KEY]:{at:2e12}}})
+  // Control: an attempt an hour ago holds it off.
+  assert.deepEqual(await sweep(idb,{clock:()=>2e12+3600e3}),[])
+  assert.deepEqual(await sweep(idb,{clock:()=>2e12-3600e3}),[id(1)])
+})
+
+test('a full origin: the attempt record cannot be written, and the draft is still swept (deleting frees space)',async()=>{
+  const idb=fakeIndexedDB()
+  library(idb,{drafts:[1]})
+  const quota=Object.assign(Error('The quota has been exceeded.'),{name:'QuotaExceededError'})
+  const data=idb.store(LIB,'assets'),set=data.set.bind(data)
+  data.set=(k,v)=>{if(k===ATTEMPT_KEY)throw quota;return set(k,v)}
+  assert.deepEqual(await sweep(idb),[id(1)])
+  assert.deepEqual(stored(idb),[])
+  assert.equal(data.has(ATTEMPT_KEY),false)
+  // Any other failure of that write still stops the sweep.
+  const other=fakeIndexedDB()
+  library(other,{drafts:[1]})
+  const d2=other.store(LIB,'assets'),set2=d2.set.bind(d2)
+  d2.set=(k,v)=>{if(k===ATTEMPT_KEY)throw Object.assign(Error('broken'),{name:'UnknownError'});return set2(k,v)}
+  assert.equal((await sweep(other).catch(e=>e))?.name,'UnknownError')
+  assert.deepEqual(stored(other),[id(1)])
+})
+
 test('a draft recorded by a page without the lock (no `locked` mark) is never swept: that page\'s undo stack is unseen',async()=>{
   const idb=fakeIndexedDB()
   library(idb,{drafts:[1,2,3]})

@@ -16,7 +16,7 @@ export function fakeIndexedDB(){
         pending++
         later(()=>{
           if(done)return
-          try{q.result=compute()}catch(e){q.error=e;pending--;t.abort();return}
+          try{q.result=compute()}catch(e){q.error=e;t.error??=e;pending--;t.abort();return}
           q.onsuccess?.({target:q})
           pending--
           settle()

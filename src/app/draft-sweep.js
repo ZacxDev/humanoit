@@ -28,8 +28,13 @@
 // Cost. The page waits for the sweep, so:
 //   - finding the candidates is one key read of the library (every start);
 //   - the full read runs at most once per RETRY ms (a day), whatever its outcome:
-//     the attempt time is stored ('sweep:drafts') before it starts;
-//   - every read is timed: past `budget` ms the sweep stops and deletes nothing.
+//     the attempt time is stored ('sweep:drafts') before it starts (skipped
+//     when the origin is out of space, so the sweep can still free some);
+//   - the deadline is checked between reads (each library record, each record
+//     of every other database, each Blob, each database, and before deleting):
+//     past `budget` ms the sweep stops and deletes nothing. Single reads are
+//     not cut short: the key and mark reads, databases()/open, the projects
+//     getAll and a Blob's arrayBuffer.
 // So a start waits for more than the key read at most once a day, and then at
 // most about `budget` ms.
 const PREFIX='photo-draft:'
@@ -146,7 +151,11 @@ export async function sweepDrafts({open,idb=globalThis.indexedDB,budget=3000,now
     // At most one full read a day, whatever came of the last one.
     const last=lastQ.result?.at
     if(Number.isFinite(last)&&clock()-last<RETRY&&clock()>=last)return []
+    // A full origin refuses even this small write. Go on without the record:
+    // deleting the orphans is what frees space. (No record: the next start
+    // may read again.)
     await run(db,['assets'],'readwrite',t=>t.objectStore('assets').put({at:clock()},ATTEMPT_KEY))
+      .catch(e=>{if(e?.name!=='QuotaExceededError')throw e})
     const end=now()+budget,late=()=>now()>end
     const marks=await run(db,['assets'],'readonly',t=>drafts.map(k=>t.objectStore('assets').get(k)))
     const ids=new Set(drafts.filter((_,i)=>marks[i].result?.locked===true).map(k=>k.slice(PREFIX.length)))
