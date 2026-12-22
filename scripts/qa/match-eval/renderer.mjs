@@ -3,25 +3,31 @@
 // The fitted sliders depend on the renderer: the same code gave obama-face
 // wingFlare -9 on an NVIDIA GPU (ANGLE/OpenGL), +30 on the same GPU through
 // ANGLE/Vulkan and -25 on SwiftShader (measured 2026-12-21). So a run records
-// UNMASKED_RENDERER_WEBGL in meta.json, GPU mode refuses to fall back to a
-// software rasteriser, and report/compare refuse to put two runs made on
-// different renderers side by side unless told to.
+// UNMASKED_RENDERER_WEBGL in meta.json, GPU mode (the default) refuses to
+// fall back to a software rasteriser, and report/compare/gate refuse to put
+// two runs (or a run and the bar file) made on different renderers side by
+// side unless told to.
 import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
-// Software rendering (the default): deterministic on any host, ~5 s a render.
+// Software rendering (--software): byte-deterministic on any host, ~5 s a render.
 export const SOFTWARE_ARGS=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']
-// GPU rendering (opt-in): ANGLE on the host's OpenGL driver, ~60-80 ms a render.
-// `gl`, not `gl-egl`: on a hybrid host gl-egl picked the integrated GPU.
+// GPU rendering (the default): ANGLE on the host's OpenGL driver, ~60-80 ms a
+// render. OpenGL is pinned: the same card through ANGLE/Vulkan fits different
+// sliders. `gl`, not `gl-egl`: on a hybrid host gl-egl picked the integrated GPU.
 export const GPU_ARGS=['--no-sandbox','--enable-gpu','--ignore-gpu-blocklist','--use-angle=gl']
 
-// --gpu, or HUMANOIT_EVAL_GPU=1. Any other value of the variable is a usage
-// error rather than a silent "software": HUMANOIT_EVAL_GPU=true would
-// otherwise produce a SwiftShader run its author believes is a GPU run.
-export function renderMode({gpu=false,env={}}={}){
+// GPU unless --software or HUMANOIT_EVAL_GPU=0. A flag beats the variable;
+// --gpu and --software together, or a variable value other than 1/0, is a
+// usage error rather than a guess: HUMANOIT_EVAL_GPU=false must not silently
+// give the GPU run its author meant to avoid.
+export function renderMode({gpu=false,software=false,env={}}={}){
+  if(gpu&&software)throw new Error('--gpu and --software are mutually exclusive')
   const v=env.HUMANOIT_EVAL_GPU
   if(v!==undefined&&v!==''&&v!=='0'&&v!=='1')throw new Error(`HUMANOIT_EVAL_GPU must be 1 or 0, got '${v}'`)
-  return gpu||v==='1'?'gpu':'software'
+  if(gpu)return 'gpu'
+  if(software)return 'software'
+  return v==='0'?'software':'gpu'
 }
 
 export const chromiumArgs=mode=>mode==='gpu'?GPU_ARGS:SOFTWARE_ARGS

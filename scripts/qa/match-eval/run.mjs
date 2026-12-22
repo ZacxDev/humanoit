@@ -5,13 +5,14 @@
 // them with download.mjs first.
 //
 //   HUMANOIT_URL=http://127.0.0.1:5875/ CHROME=$(which chromium) \
-//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--gpu]
+//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--software]
 //
-// --gpu (or HUMANOIT_EVAL_GPU=1): render on the host GPU (renderer.mjs
-//   GPU_ARGS) instead of SwiftShader. The run exits 3 without a report if the
-//   page reports a software renderer. Every run records the page's
-//   UNMASKED_RENDERER_WEBGL in meta.json (and each row's in <key>.json):
-//   fitted sliders differ by renderer.
+// Renders on the host GPU by default (renderer.mjs GPU_ARGS, ANGLE/OpenGL);
+//   the run exits 3 without a report if the page reports a software or
+//   changing renderer. --software (or HUMANOIT_EVAL_GPU=0) renders with
+//   SwiftShader instead. Every run records the page's UNMASKED_RENDERER_WEBGL
+//   in meta.json (and each row's in <key>.json): fitted sliders differ by
+//   renderer, and gate.mjs refuses a run on another renderer than its bars.
 //
 // --overrides: JSON [{file:'/src/app/x.js', from:'NAME=1', to:'NAME=2'}].
 //   Each replacement must match EXACTLY ONCE in the served module, or the
@@ -28,10 +29,10 @@ import {writeReport} from './report.mjs'
 import {renderMode,chromiumArgs,rendererProblem} from './renderer.mjs'
 
 const {values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
-  only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},gpu:{type:'boolean',default:false},
+  only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},gpu:{type:'boolean',default:false},software:{type:'boolean',default:false},
   manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}})
 let mode
-try{mode=renderMode({gpu:arg.gpu,env:process.env})}catch(e){console.error(e.message);process.exit(2)}
+try{mode=renderMode({gpu:arg.gpu,software:arg.software,env:process.env})}catch(e){console.error(e.message);process.exit(2)}
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').replace(/\/?$/,'/')
 const sha=execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8'}).trim()
 const label=arg.label||sha

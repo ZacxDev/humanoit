@@ -14,20 +14,23 @@ const NVIDIA_VK='ANGLE (NVIDIA, Vulkan 1.4.357 (NVIDIA NVIDIA GeForce RTX 5080 (
 const SWIFTSHADER='ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)'
 const LLVMPIPE='ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL 4.5)'
 
-test('render mode: software unless --gpu or HUMANOIT_EVAL_GPU=1', ()=>{
-  assert.equal(renderMode(),'software')
-  assert.equal(renderMode({gpu:false,env:{}}),'software')
+test('render mode: GPU by default; --software or HUMANOIT_EVAL_GPU=0 for SwiftShader', ()=>{
+  assert.equal(renderMode(),'gpu')
+  assert.equal(renderMode({env:{}}),'gpu')
+  assert.equal(renderMode({env:{HUMANOIT_EVAL_GPU:''}}),'gpu')
+  assert.equal(renderMode({env:{HUMANOIT_EVAL_GPU:'1'}}),'gpu')
   assert.equal(renderMode({gpu:true,env:{}}),'gpu')
-  assert.equal(renderMode({gpu:false,env:{HUMANOIT_EVAL_GPU:'1'}}),'gpu')
-  assert.equal(renderMode({gpu:false,env:{HUMANOIT_EVAL_GPU:'0'}}),'software')
-  assert.equal(renderMode({gpu:false,env:{HUMANOIT_EVAL_GPU:''}}),'software')
-  // The flag wins over an explicit 0: asking for the GPU on the command line is the stronger statement.
+  assert.equal(renderMode({software:true,env:{}}),'software')
+  assert.equal(renderMode({env:{HUMANOIT_EVAL_GPU:'0'}}),'software')
+  // A flag beats the variable, either way.
+  assert.equal(renderMode({software:true,env:{HUMANOIT_EVAL_GPU:'1'}}),'software')
   assert.equal(renderMode({gpu:true,env:{HUMANOIT_EVAL_GPU:'0'}}),'gpu')
 })
 
-test('render mode: any other HUMANOIT_EVAL_GPU value is a usage error, not a silent software run', ()=>{
-  for(const v of ['true','yes','2','gpu'])
-    assert.throws(()=>renderMode({gpu:false,env:{HUMANOIT_EVAL_GPU:v}}),{message:`HUMANOIT_EVAL_GPU must be 1 or 0, got '${v}'`})
+test('render mode: both flags, or any other HUMANOIT_EVAL_GPU value, is a usage error', ()=>{
+  assert.throws(()=>renderMode({gpu:true,software:true,env:{}}),{message:'--gpu and --software are mutually exclusive'})
+  for(const v of ['true','false','yes','2','gpu'])
+    assert.throws(()=>renderMode({env:{HUMANOIT_EVAL_GPU:v}}),{message:`HUMANOIT_EVAL_GPU must be 1 or 0, got '${v}'`})
 })
 
 test('chromium args per mode are the measured ones', ()=>{

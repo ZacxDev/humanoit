@@ -70,22 +70,23 @@ test('update below the historical best moves the best too; an equal value or a m
   assert.deepEqual(update(reference,run(2,5),'fff6666').lowered,[])
 })
 
+const R='ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)',refR={...reference,renderer:R}
 // audit() sees one snapshot: an old entry still "explains" a bar that was lowered and then
 // hand-raised back. Only auditChange (against the base) catches that re-raise.
 test('audit: a bar above best needs an accepted entry raising it that far', ()=>{
-  assert.deepEqual(audit(reference,[{face:'beta',from:3,to:5,pr:'#1',reason:'trade-off'}]),[])
-  assert.deepEqual(audit(reference,[{face:'beta',from:3,to:6,pr:'#1',reason:'r'}]),[],'one snapshot cannot tell lowered-since from re-raised')
-  assert.deepEqual(audit(reference,[]),['beta: bar 5 above best 3 with no accepted entry raising it that far'])
-  assert.deepEqual(audit(reference,[{face:'beta',from:3,to:4.5,pr:'#1',reason:'r'}]),['beta: bar 5 above best 3 with no accepted entry raising it that far'])
-  assert.deepEqual(audit(reference,[{face:'alpha',from:2,to:4,pr:'#1',reason:'r'},{face:'beta',from:3,to:5,pr:'#1',reason:'r'}]),[],'history for a recovered face is fine')
+  assert.deepEqual(audit(refR,[{face:'beta',from:3,to:5,pr:'#1',reason:'trade-off',renderer:R}]),[])
+  assert.deepEqual(audit(refR,[{face:'beta',from:3,to:6,pr:'#1',reason:'r',renderer:R}]),[],'one snapshot cannot tell lowered-since from re-raised')
+  assert.deepEqual(audit(refR,[]),['beta: bar 5 above best 3 with no accepted entry on this renderer raising it that far'])
+  assert.deepEqual(audit(refR,[{face:'beta',from:3,to:4.5,pr:'#1',reason:'r',renderer:R}]),['beta: bar 5 above best 3 with no accepted entry on this renderer raising it that far'])
+  assert.deepEqual(audit(refR,[{face:'alpha',from:2,to:4,pr:'#1',reason:'r',renderer:R},{face:'beta',from:3,to:5,pr:'#1',reason:'r',renderer:R}]),[],'history for a recovered face is fine')
 })
 
 test('audit: stale or malformed entries and a best above its bar', ()=>{
-  const ok={face:'beta',from:3,to:5,pr:'#1',reason:'r'}
-  assert.deepEqual(audit(reference,[ok,{face:'gone',from:1,to:2,pr:'#2',reason:'r'}]),['accepted gone: no such face in the bar file'])
-  assert.deepEqual(audit(reference,[ok,{face:'alpha',from:4,to:2,pr:'#2',reason:'r'}]),['accepted alpha: 4 → 2 is not a raise'])
-  assert.deepEqual(audit(reference,[ok,{face:'alpha',from:2,to:3,pr:'#2',reason:' '}]),['accepted alpha: needs a pr and a reason'])
-  assert.deepEqual(audit({faces:{alpha:{bar:2,sha:'aaa1111',best:2.5,bestSha:'aaa1111'}}},[]),['alpha: best 2.5 above bar 2'])
+  const ok={face:'beta',from:3,to:5,pr:'#1',reason:'r',renderer:R}
+  assert.deepEqual(audit(refR,[ok,{face:'gone',from:1,to:2,pr:'#2',reason:'r',renderer:R}]),['accepted gone: no such face in the bar file'])
+  assert.deepEqual(audit(refR,[ok,{face:'alpha',from:4,to:2,pr:'#2',reason:'r',renderer:R}]),['accepted alpha: 4 → 2 is not a raise'])
+  assert.deepEqual(audit(refR,[ok,{face:'alpha',from:2,to:3,pr:'#2',reason:' ',renderer:R}]),['accepted alpha: needs a pr and a reason'])
+  assert.deepEqual(audit({renderer:R,faces:{alpha:{bar:2,sha:'aaa1111',best:2.5,bestSha:'aaa1111'}}},[]),['alpha: best 2.5 above bar 2'])
 })
 
 test('auditChange: removed face, raised best, re-raise without a new entry, deleted entry', ()=>{
@@ -98,7 +99,7 @@ test('auditChange: removed face, raised best, re-raise without a new entry, dele
     ['biden: best raised 1.99 → 5.76','biden: bar raised 1.99 → 5.76 with no new accepted entry to 5.76'])
   // watkins was ratcheted to 2.0; raising it back to 6.41 under the old #18 entry is not allowed.
   const reraised=head({'watkins-face':{bar:6.41,sha:'efc1feb',best:1.84,bestSha:'bb60c26'}})
-  assert.deepEqual(audit(reraised,[old]),[],'the snapshot audit passes it')
+  assert.deepEqual(audit({...reraised,renderer:R},[{...old,renderer:R}]),[],'the snapshot audit passes it')
   assert.deepEqual(auditChange(base,reraised,[old],[old]),['watkins-face: bar raised 2 → 6.41 with no new accepted entry to 6.41'])
   const fresh={face:'watkins-face',from:2,to:6.41,pr:'#30',reason:'r'}
   assert.deepEqual(auditChange(base,reraised,[old],[old,fresh]),[])
@@ -127,14 +128,14 @@ test('run info: meta.json, else the report.md title; sha match and warnings', as
 })
 
 // The CLI on a synthetic run dir (skinRaw.dE = |render L - photo L|).
-function cliFixture(meta,values){
+function cliFixture(meta,values,refExtra={}){
   const dir=tmp(),runDir=join(dir,'run'),ref=join(dir,'best.json')
   mkdirSync(runDir)
   const p=Array.from({length:478},()=>({x:0,y:0,confidence:1}))
   for(const [key,dE] of Object.entries(values))
     writeFileSync(join(runDir,key+'.json'),JSON.stringify({image:{key,expect:{region:'face'}},found:{face:{}},photo:{points:p,skinRaw:[60,10,15]},render:{points:p,skin:[60+dE,10,15]}}))
   writeFileSync(join(runDir,'meta.json'),JSON.stringify(meta))
-  writeFileSync(ref,JSON.stringify({...reference,scoring:scoringVersion()}))
+  writeFileSync(ref,JSON.stringify({...reference,...refExtra,scoring:scoringVersion()}))
   const cli=(...a)=>spawnSync(process.execPath,['scripts/qa/match-eval/gate.mjs',runDir,'--gate',ref,'--tol','0.5',...a],{encoding:'utf8'})
   return {dir,ref,cli,faces:()=>JSON.parse(readFileSync(ref,'utf8')).faces}
 }
@@ -181,6 +182,74 @@ test('cli: --update refuses a wrong sha, a sweep, a missing --sha; the gate refu
     assert.match(r.stderr,/^--update refused: the run used --overrides or a dirty tree/)
     assert.deepEqual(g.faces(),reference.faces)
   }finally{rmSync(g.dir,{recursive:true,force:true})}
+})
+
+// Renderer: the bars are only valid on the renderer they were measured on.
+const SW='ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)'
+
+test('audit: an entry measured on another renderer explains nothing; an entry needs its renderer', ()=>{
+  assert.deepEqual(audit(refR,[{face:'beta',from:3,to:5,pr:'#1',reason:'r',renderer:SW}]),
+    ['beta: bar 5 above best 3 with no accepted entry on this renderer raising it that far'])
+  assert.deepEqual(audit(refR,[{face:'beta',from:3,to:5,pr:'#1',reason:'r'}]),
+    ['beta: bar 5 above best 3 with no accepted entry on this renderer raising it that far','accepted beta: needs the renderer it was measured on'])
+})
+
+test('auditChange: a renderer re-baseline resets every face from one run and keeps the record', ()=>{
+  const old={face:'beta',from:3,to:5,pr:'#18',reason:'trade-off'}
+  const base={renderer:SW,faces:{alpha:{bar:2,sha:'aaa1111',best:1.5,bestSha:'bbb2222'},beta:{bar:5,sha:'ccc3333',best:3,bestSha:'ccc3333'}}}
+  const rb={renderer:R,sha:'9d7450b',reason:'renderer re-baseline (GPU/OpenGL), no code change'}
+  const fresh=(a,b)=>({alpha:{bar:a,sha:'9d7450b',best:a,bestSha:'9d7450b'},beta:{bar:b,sha:'9d7450b',best:b,bestSha:'9d7450b'}})
+  const head={renderer:R,rebaseline:rb,faces:fresh(2.74,4.1)}
+  // alpha's bar and best go UP (2 → 2.74, best 1.5 → 2.74) with no accepted entry: allowed only here.
+  assert.deepEqual(auditChange(base,head,[old],[{...old,renderer:SW}]),[])
+  assert.deepEqual(auditChange(base,{...head,rebaseline:undefined},[old],[old]),
+    [`renderer changed (${SW} → ${R}) without a rebaseline record {renderer, sha, reason} for the new renderer`])
+  assert.deepEqual(auditChange(base,{...head,rebaseline:{...rb,reason:' '}},[old],[old]),
+    [`renderer changed (${SW} → ${R}) without a rebaseline record {renderer, sha, reason} for the new renderer`])
+  assert.deepEqual(auditChange(base,{...head,rebaseline:{...rb,renderer:SW}},[old],[old]),
+    [`renderer changed (${SW} → ${R}) without a rebaseline record {renderer, sha, reason} for the new renderer`])
+  assert.deepEqual(auditChange(base,{...head,faces:{...head.faces,alpha:{bar:2.74,sha:'9d7450b',best:1.5,bestSha:'bbb2222'}}},[old],[old]),
+    ['alpha: a re-baseline sets bar = best from the one run at 9d7450b, got bar 2.74@9d7450b best 1.5@bbb2222'])
+  assert.deepEqual(auditChange(base,{...head,faces:{...head.faces,beta:{bar:4.1,sha:'1234567',best:4.1,bestSha:'1234567'}}},[old],[old]),
+    ['beta: a re-baseline sets bar = best from the one run at 9d7450b, got bar 4.1@1234567 best 4.1@1234567'])
+  assert.deepEqual(auditChange(base,{...head,faces:{alpha:head.faces.alpha}},[old],[old]),['beta: removed from the bar file'])
+  // The record survives: fields may be added, none changed or dropped.
+  assert.deepEqual(auditChange(base,head,[old],[{...old,renderer:SW,reason:'edited'}]),['accepted beta 3 → 5 removed or edited'])
+  assert.deepEqual(auditChange(base,head,[old],[]),['accepted beta 3 → 5 removed or edited'])
+  // Same renderer on both sides: the ordinary rules, so the same raise is refused.
+  assert.deepEqual(auditChange({...base,renderer:R},head,[old],[old]),
+    ['alpha: best raised 1.5 → 2.74','alpha: bar raised 2 → 2.74 with no new accepted entry to 2.74','beta: best raised 3 → 4.1'])
+})
+
+test('cli: the gate refuses a run on another renderer than its bars (exit 2) unless forced; --update never', ()=>{
+  const f=cliFixture({...clean,renderer:SW},{alpha:2,beta:3},{renderer:R})
+  try{
+    const r=f.cli()
+    assert.equal(r.status,2)
+    assert.equal(r.stdout,'')
+    assert.equal(r.stderr,`refused: the bars in ${f.ref} and this run were measured on different WebGL renderers: '${R}' vs '${SW}'. `+
+      'Re-baseline the bars on this renderer, or pass --allow-renderer-mismatch to gate anyway.\n')
+    const forced=f.cli('--allow-renderer-mismatch')
+    assert.equal(forced.status,0)
+    assert.equal(forced.stdout,`run: abcdef1\nWARNING bars and run were measured on different WebGL renderers: '${R}' vs '${SW}' (--allow-renderer-mismatch)\n`+
+      'pass: 2/2 faces within tol 0.5 of their bar\n')
+    const upd=f.cli('--allow-renderer-mismatch','--update','--sha','abcdef1')
+    assert.equal(upd.status,2)
+    assert.equal(upd.stderr,'--update refused: the run and the bars were measured on different renderers\n')
+    assert.deepEqual(f.faces(),reference.faces)
+  }finally{rmSync(f.dir,{recursive:true,force:true})}
+  const g=cliFixture({...clean,renderer:R},{alpha:2,beta:3},{renderer:R})
+  try{
+    const r=g.cli()
+    assert.equal(r.status,0)
+    assert.equal(r.stdout,'run: abcdef1\npass: 2/2 faces within tol 0.5 of their bar\n')
+  }finally{rmSync(g.dir,{recursive:true,force:true})}
+  const h=cliFixture(clean,{alpha:2,beta:3},{renderer:R})
+  try{
+    const r=h.cli()
+    assert.equal(r.status,2,'a run with no recorded renderer is not shown to match the bars')
+    assert.match(r.stderr,/^refused: .* '.*OpenGL 4\.5\.0\)' vs 'unknown \(no renderer in meta\.json\)'/)
+  }finally{rmSync(h.dir,{recursive:true,force:true})}
 })
 
 // The committed bar file and record: public manifest rows only, sha format,

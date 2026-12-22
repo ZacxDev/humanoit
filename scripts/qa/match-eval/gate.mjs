@@ -4,10 +4,14 @@
 // drift adds up against a fixed bar instead.
 //
 //   node scripts/qa/match-eval/gate.mjs <runDir> --gate tests/app/fixtures/match-eval-skin-best.json --tol 0.5 \
-//     [--update --sha <run sha>]
+//     [--update --sha <run sha>] [--allow-renderer-mismatch]
 //
 // Exit 0 = pass, 1 = a face is over its bar + tol, or is missing from the run,
-// 2 = usage, a scoring-version mismatch, or a refused --update.
+// 2 = usage, a scoring-version mismatch, a renderer mismatch, or a refused --update.
+// The bar file records the WebGL renderer its bars were measured on
+// (`renderer`); a run on another renderer (meta.json) is refused, because the
+// renderer alone moves a face's skinRaw.dE by more than tol. The override
+// flag gates anyway with a WARNING; --update is refused regardless.
 // --update ratchets: when the run passes, every face it beats gets the run's
 // value and --sha written into the bar file. It never raises a bar, and it
 // refuses when --sha isn't the run's sha or the run was a sweep or dirty.
@@ -19,6 +23,7 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {parseArgs} from 'node:util'
 import {lab,labDelta,skinLab,SKIN_SITES} from './measures.js'
+import {runRenderer,rendererMismatch,FORCE_FLAG} from './renderer.mjs'
 
 // The code that turns a run into skinRaw.dE. best.json records it; bars
 // measured by other scoring code are not comparable. It covers these
@@ -59,33 +64,54 @@ export function update(reference,rows,sha){
 }
 
 // One snapshot of the bar file against the accepted record: a bar above its
-// face's best needs an entry that raised it to at least that bar, and every
-// entry must be a raise, with a reason, of a face that exists.
+// face's best needs an entry, measured on the bar file's renderer, that raised
+// it to at least that bar; every entry must be a raise, with a reason and the
+// renderer it was measured on, of a face that exists.
 export function audit(reference,accepted){
   const problems=[]
   for(const [key,f] of Object.entries(reference.faces)){
     if(!(f.best<=f.bar))problems.push(`${key}: best ${f.best} above bar ${f.bar}`)
-    else if(f.bar>f.best&&!accepted.some(a=>a.face===key&&a.to>=f.bar))
-      problems.push(`${key}: bar ${f.bar} above best ${f.best} with no accepted entry raising it that far`)
+    else if(f.bar>f.best&&!accepted.some(a=>a.face===key&&a.to>=f.bar&&a.renderer===reference.renderer))
+      problems.push(`${key}: bar ${f.bar} above best ${f.best} with no accepted entry on this renderer raising it that far`)
   }
   for(const a of accepted){
     if(!reference.faces[a.face])problems.push(`accepted ${a.face}: no such face in the bar file`)
     if(!(a.to>a.from))problems.push(`accepted ${a.face}: ${a.from} → ${a.to} is not a raise`)
     if(!a.reason?.trim()||!a.pr)problems.push(`accepted ${a.face}: needs a pr and a reason`)
+    if(typeof a.renderer!=='string'||!a.renderer)problems.push(`accepted ${a.face}: needs the renderer it was measured on`)
   }
   return problems
 }
 
-// A change to the bar file against its base: no face removed, no best
-// raised, no accepted entry deleted, and every bar raised over the base
-// covered by an accepted entry that is new in this change with to === bar.
+// An old entry survives when some current entry still has every field it had
+// with the same value: fields may be added (a renderer), none changed or dropped.
+const kept=(old,now)=>now.some(a=>Object.entries(old).every(([k,v])=>JSON.stringify(a[k])===JSON.stringify(v)))
+
+// A change to the bar file against its base: no face removed, no accepted
+// entry deleted or edited, and then either
+// - the same renderer: no best raised, and every bar raised over the base
+//   covered by an accepted entry that is new in this change with to === bar; or
+// - a renderer re-baseline (head.renderer differs from base.renderer): a
+//   hand-recorded re-measure from ONE run, so head.rebaseline names that
+//   renderer, the run's sha and a reason, and every face's bar and best are
+//   that run's value at that sha (bar === best, sha === bestSha === its sha).
+//   Bars may then move either way: the old renderer's values are not comparable.
 export function auditChange(base,head,baseAccepted,headAccepted){
-  const problems=[],seen=new Set(baseAccepted.map(a=>JSON.stringify(a))),now=new Set(headAccepted.map(a=>JSON.stringify(a)))
-  const fresh=headAccepted.filter(a=>!seen.has(JSON.stringify(a)))
-  for(const a of baseAccepted)if(!now.has(JSON.stringify(a)))problems.push(`accepted ${a.face} ${a.from} → ${a.to} removed or edited`)
+  const problems=[],fresh=headAccepted.filter(a=>!baseAccepted.some(b=>JSON.stringify(a)===JSON.stringify(b)))
+  for(const a of baseAccepted)if(!kept(a,headAccepted))problems.push(`accepted ${a.face} ${a.from} → ${a.to} removed or edited`)
+  const rebase=(base.renderer??null)!==(head.renderer??null),r=head.rebaseline
+  if(rebase){
+    if(!r||r.renderer!==head.renderer||!/^[0-9a-f]{7}$/.test(r.sha??'')||!r.reason?.trim())
+      problems.push(`renderer changed (${base.renderer??'unrecorded'} → ${head.renderer??'unrecorded'}) without a rebaseline record {renderer, sha, reason} for the new renderer`)
+  }
   for(const [key,b] of Object.entries(base.faces)){
     const h=head.faces[key]
     if(!h){problems.push(`${key}: removed from the bar file`);continue}
+    if(rebase){
+      if(r&&!(h.bar===h.best&&h.sha===r.sha&&h.bestSha===r.sha))
+        problems.push(`${key}: a re-baseline sets bar = best from the one run at ${r.sha}, got bar ${h.bar}@${h.sha} best ${h.best}@${h.bestSha}`)
+      continue
+    }
     if(h.best>b.best)problems.push(`${key}: best raised ${b.best} → ${h.best}`)
     if(h.bar>b.bar&&!fresh.some(a=>a.face===key&&a.to===h.bar))
       problems.push(`${key}: bar raised ${b.bar} → ${h.bar} with no new accepted entry to ${h.bar}`)
@@ -125,22 +151,27 @@ export function format({pass,checked,failures},tol){
 
 if(import.meta.url===pathToFileURL(process.argv[1]).href){
   const {values:arg,positionals:[dir]}=parseArgs({allowPositionals:true,options:{gate:{type:'string'},tol:{type:'string',default:'.5'},
-    update:{type:'boolean'},sha:{type:'string'}}})
+    update:{type:'boolean'},sha:{type:'string'},[FORCE_FLAG.slice(2)]:{type:'boolean'}}})
   const tol=Number(arg.tol),refuse=m=>{console.error(m);process.exit(2)}
   if(!dir||!arg.gate||!(tol>=0)||(arg.update&&!/^[0-9a-f]{7,40}$/.test(arg.sha??'')))
     refuse('usage: gate.mjs <runDir> --gate <best.json> --tol 0.5 [--update --sha <run sha>]')
   const reference=JSON.parse(await readFile(arg.gate,'utf8'))
   if(reference.scoring!==scoringVersion())
     refuse(`scoring changed: ${arg.gate} was measured with scoring ${reference.scoring}, this code is ${scoringVersion()}. Re-measure every bar on main before gating.`)
+  const mismatch=rendererMismatch(reference.renderer??null,await runRenderer(dir))
+  if(mismatch&&!arg[FORCE_FLAG.slice(2)])
+    refuse(`refused: the bars in ${arg.gate} and this run ${mismatch.replace(/^runs were made on/,'were measured on')}. Re-baseline the bars on this renderer, or pass ${FORCE_FLAG} to gate anyway.`)
   const info=await runInfo(dir)
   console.log(`run: ${info.label??'(no label: no meta.json or report.md)'}${info.sha&&info.sha!==info.label?' at '+info.sha:''}`)
   for(const w of warnings(info))console.log(w)
+  if(mismatch)console.log(`WARNING ${mismatch.replace(/^runs were made on/,'bars and run were measured on')} (${FORCE_FLAG})`)
   const {readRows}=await import('./report.mjs')
   const rows=await readRows(dir),result=gate(reference,rows,{tol})
   console.log(format(result,tol))
   if(arg.update){
     if(!shaMatches(info,arg.sha))refuse(`--update refused: --sha ${arg.sha} is not the run's sha (run: ${info.sha??info.label})`)
     if(info.overrides?.length||info.dirty?.length)refuse('--update refused: the run used --overrides or a dirty tree')
+    if(mismatch)refuse('--update refused: the run and the bars were measured on different renderers')
     if(!result.pass)console.log('--update: the gate failed, no bar lowered')
     else{
       const sha=arg.sha.slice(0,7),{reference:next,lowered}=update(reference,rows,sha)
