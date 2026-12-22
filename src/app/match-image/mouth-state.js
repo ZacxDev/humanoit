@@ -12,9 +12,9 @@
 // top of the upper lip (point 0, t=0) to the bottom of the lower lip (point
 // 17, t=1). Each row gives the share of teeth, lips and inner mouth that is
 // neither (the dark cavity: inside the inner-lip contour, not lips, not
-// teeth). The profiles place the teeth and show how much lower lip is left
-// below them, so an upper row resting on a tucked lower lip (a bite), an
-// upper row over a full lower lip, two rows and a closed mouth all differ.
+// teeth). The profiles place the teeth, so one row, two rows and a closed
+// mouth differ; on photos they do not tell a bite from an upper-teeth smile,
+// which the column shape below (biteShape) does.
 // Teeth are a class here, not a colour: dim or yellow teeth still count.
 export const GRID={cols:9,rows:12,u:.3,t0:-.1,t1:1.1,sub:3},CROP=1.35
 const INNER=[78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95]
@@ -120,8 +120,46 @@ export function mouthAppearance(pixels,points,parse,size=384,{light=LIGHT,dark=D
     }
     teeth.push(n?+(nt/n).toFixed(3):0);lips.push(n?+(nl/n).toFixed(3):0);cavity.push(n?+(nc/n).toFixed(3):0)
   }
-  return {teeth,lips,cavity,anchors:{lips:+lipsAt.toFixed(1),teeth:teethAt==null?null:+teethAt.toFixed(1)},...summary(teeth,lips,cavity)}
+  const sample=(s,t)=>{
+    const d=top+t*(bottom-top)
+    const [i,j]=crop.toCrop([mx+s*span*ex[0]+d*ey[0],my+s*span*ex[1]+d*ey[1]]).map(Math.round)
+    return i<0||j<0||i>=size||j>=size?1:classify(i,j)
+  }
+  return {teeth,lips,cavity,anchors:{lips:+lipsAt.toFixed(1),teeth:teethAt==null?null:+teethAt.toFixed(1)},...summary(teeth,lips,cavity),...biteShape(sample)}
 }
+
+// A bite hides the lower lip under the upper teeth; an upper-teeth smile
+// leaves it showing below them. Per column of the mouth frame (BITE_GRID:
+// cols across u, rows over the same t range as GRID) that shows teeth: the
+// lower lip visible below the teeth's lowest sample (its lowest lip sample
+// minus the teeth's), over the upper lip's height above the teeth (the
+// teeth's first sample minus the column's first lip sample). lowerLipRatio
+// is the median over columns with an upper lip above the teeth; teethCols
+// counts the columns with teeth. sample(u, t) -> class.
+export const BITE_GRID={cols:27,rows:60}
+export function biteShape(sample){
+  const {u,t0,t1}=GRID,{cols,rows}=BITE_GRID,ratios=[]
+  let teethCols=0
+  for(let c=0;c<cols;c++){
+    const s=-u+2*u*(c+.5)/cols,col=[]
+    for(let r=0;r<rows;r++){const t=t0+(t1-t0)*(r+.5)/rows;col.push({t,k:sample(s,t)})}
+    const teeth=col.filter(x=>x.k===TEETH)
+    if(!teeth.length)continue
+    teethCols++
+    const first=teeth[0].t,last=teeth.at(-1).t,lips=col.filter(x=>x.k===LIPS)
+    const below=lips.filter(x=>x.t>last),upperLip=lips.length&&lips[0].t<first?first-lips[0].t:0
+    if(upperLip>0)ratios.push((below.length?below.at(-1).t-last:0)/upperLip)
+  }
+  const ratio=median(ratios)
+  return {teethCols,lowerLipRatio:Number.isNaN(ratio)?null:+ratio.toFixed(3)}
+}
+
+// Read as a bite: teeth showing, and less lower lip below them than
+// BITE_RATIO upper-lip heights. BITE_RATIO 1.4835: round-4 stage 1 on the
+// derivation photos (33 rows, photo pixels only; the threshold that reads the
+// most of the 11 bites as a bite while keeping >= 18 of the 22 others not).
+export const BITE_RATIO=1.4835
+export const readsAsBite=a=>!!a&&a.teethCols>0&&a.lowerLipRatio!=null&&a.lowerLipRatio<BITE_RATIO
 
 // Scalar readouts: teeth above and below the middle of the lip height, lower
 // lip left showing below the teeth, cavity, all as shares of rows.
@@ -220,10 +258,27 @@ export async function chooseMouthState(target,expression,measure,weights={}){
     tried.push(row)
     return row
   }
-  const [first,...rest]=mouthCandidates(expression)
+  const [first,...all]=mouthCandidates(expression)
   const base=await run(first)
   if(!base.read?.appearance||!base.read.geometry)return null
   base.score=stateScore(target,base.read,base.read,weights)
+  // The bite is decided by its shape, not the row profiles (which read a
+  // bite much like an upper-teeth smile): offered only for a photo that reads
+  // as a bite, and taken when its render reads as one too.
+  const bitten=readsAsBite(target),rest=all.filter(c=>c.name!=='bite')
+  if(bitten){
+    const bite=await run(all.find(c=>c.name==='bite'))
+    bite.score=bite.read?stateScore(target,bite.read,base.read,weights):null
+    if(bite.score!=null&&readsAsBite(bite.read.appearance)){
+      let best=bite
+      for(const c of refinements(bite)){
+        const r=await run(c)
+        r.score=r.read?stateScore(target,r.read,base.read,weights):null
+        if(r.score!=null&&r.score<best.score&&readsAsBite(r.read.appearance))best=r
+      }
+      return {kept:best.name,name:best.name,expression:best.expression,raw:best.raw,before:base.score,after:best.score,tried}
+    }
+  }
   let best=base
   for(const c of rest){
     const r=await run(c)
