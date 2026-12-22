@@ -6,7 +6,7 @@ import * as three from 'three'
 import {matchImage,defaults} from '../../../src/app/match-image/index.js'
 import {classify} from '../../../src/app/match-image/classify.js'
 import {planMatch} from '../../../src/app/match-image/plan.js'
-import {detect,segmentHair} from '../../../src/app/auto-align/detect.js'
+import {detect,detectHead,segmentHair} from '../../../src/app/auto-align/detect.js'
 import {cameraForReference} from '../../../src/app/reference-camera.js'
 import {hairColor,browCover} from '../../../src/app/match-image/hair.js'
 import {freckleScore} from '../../../src/app/match-image/freckles.js'
@@ -16,6 +16,7 @@ import {ImageSegmenter} from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url'
 import * as M from './measures.js'
+import {photoFrame,stableRead} from './pose.js'
 
 // The harness's own person segmenter (selfie multiclass), served by run.mjs
 // at SEGMENTER from the packages directory, so the view measures read the
@@ -31,7 +32,48 @@ async function segmentCategories(canvas){
 }
 const canvasPixels=c=>({width:c.width,height:c.height,data:c.getContext('2d').getImageData(0,0,c.width,c.height).data})
 
-export async function evaluate({bytes,type,crop,view}){
+
+// Render the committed character from the body fit's camera and registration,
+// at the photo's aspect, and read it with the pose detector (and the face
+// detector on the pose head, for head yaw/roll).
+async function renderPose(ctx,body,ratio){
+  const {renderer,figure,scene}=ctx.stage
+  const h=ratio>=1?Math.round(1024/ratio):1024,w=4*Math.round((ratio>=1?1024:1024*ratio)/4)
+  const view=cameraForReference()(body.angle,body.camera??undefined,1000,1000,1000,500,500)
+  view.projectionMatrix.premultiply(new three.Matrix4().set(...photoFrame(body.placement,w/h)))
+  view.projectionMatrixInverse.copy(view.projectionMatrix).invert()
+  const model=ctx.fitIdentity(false,ctx.s)
+  const surface=new three.WebGLRenderTarget(w,h,{colorSpace:three.SRGBColorSpace,samples:4})
+  const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h}),g=canvas.getContext('2d'),frame=g.createImageData(w,h)
+  const prev=renderer.getRenderTarget()
+  let read
+  try{
+    read=await stableRead(()=>{
+      figure.update(model,{...ctx.s.look,shade:'studio'})
+      renderer.setRenderTarget(surface);renderer.clear();renderer.render(scene,view)
+    },()=>{const buf=new Uint8Array(w*h*4);renderer.readRenderTargetPixels(surface,0,0,w,h,buf);return buf})
+  }finally{renderer.setRenderTarget(prev);surface.dispose();ctx.draw?.()}
+  for(let i=0;i<h;i++)frame.data.set(read.buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
+  g.putImageData(frame,0,0)
+  const png=canvas.toDataURL('image/png')
+  const pose=await detect(canvas,false)
+  if(pose.error)return {png,result:{error:pose.error,draws:read.draws}}
+  // detectHead crops with image.naturalHeight, which a canvas lacks.
+  const image=new Image();image.src=png;await image.decode()
+  const face=await detectHead(image,false,pose).catch(()=>null)
+  return {png,result:{draws:read.draws,unstable:!!read.unstable,size:[w,h],
+    points:pose.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)})),
+    face:face?.matrix?{matrix:face.matrix,retry:!!face.retry}:null}}
+}
+
+// poseOnly: skip the face-scope fits (face shape, appearance, mouth, nose,
+// hairstyle and hair draft) to measure the body and head steps quickly. The body step runs
+// first and no later step may write a limb angle (plan.js paths), but the
+// render still differs (face shape, look, hair), so the detector's read of it
+// moves. Measured on 4 rows in both modes: identical on the 2 with no face
+// steps (p_hips1, p_walk21); on the 2 close-ups the arm mean moved +2.3° and
+// +3.8° (obama, p_crossed3). Compare pose-only runs with pose-only runs.
+export async function evaluate({bytes,type,crop,view,poseOnly=false}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
   let blob=new Blob([new Uint8Array(bytes)],{type})
@@ -49,13 +91,19 @@ export async function evaluate({bytes,type,crop,view}){
     photoCanvas=Object.assign(document.createElement('canvas'),{width:Math.max(1,Math.round(bmp.width*s)),height:Math.max(1,Math.round(bmp.height*s))})
     photoCanvas.getContext('2d',{willReadFrequently:true}).drawImage(bmp,0,0,photoCanvas.width,photoCanvas.height)
   }
-  let found,camera=null,faceFit=false
+  let found,camera=null,faceFit=false,body=null
   let pixels=null
   const deps={...defaults,
     detect:async image=>(found=await defaults.detect(image)),
     pixels:image=>(pixels=defaults.pixels(image)),
+    // The hair draft and nose fit (fork/main since #31/#34) are face-scope steps too.
+    ...(poseOnly?{hairStyles:async()=>[],draftHair:null,nose:null,mouth:null}:{}),
     compute:async(c,pairs,face,scope,o)=>{
+      if(poseOnly&&face)return {outcome:{error:'pose-only run'}}
       const r=await defaults.compute(c,pairs,face,scope,o)
+      // The body fit's registration and lens (the last body step wins).
+      const placement=!face&&r?.outcome?.placements?.find(([key])=>key===pairs[0].key)?.[1]
+      if(placement)body={angle:pairs[0].angle,placement:{x:placement.x,y:placement.y,height:placement.height},camera:placement.camera??null}
       // As computeAlign's refine(): the placement's camera, else the pair's own.
       // No camera (no lens estimate) means cameraDefaults, as frontProbe does.
       if(face&&scope==='face'&&pairs[0].angle==='Front'&&r?.outcome?.state){
@@ -110,6 +158,16 @@ export async function evaluate({bytes,type,crop,view}){
   if(face?.photo?.data){
     const skin=M.skinLab(face.photo,face.points,found.hair)
     result.photo={skinRaw:skin,skin,hair:M.hairLab(face.photo,found.hair,face.points)}
+  }
+  // Pose: the committed character from the body fit's camera, registered to
+  // the photo, read by the pose detector (measures.js / pose.js).
+  if(body&&run?.steps){
+    const ratio=found?.pose?.ratio??(pixels?pixels.width/pixels.height:1)
+    try{
+      const {png,result:pr}=await renderPose(ctx,body,ratio)
+      result.poseRender={...pr,body}
+      result.posePng=png
+    }catch(e){result.poseRender={error:String(e?.message||e),body}}
   }
   // Render the committed character from the photo's camera (as frontProbe
   // does, plus a pixel readback) and read it with the same detectors.
