@@ -1,4 +1,10 @@
 import {startUsage} from './platform/web/usage.js'
+import {sweepAtStart} from './app/project-library.js'
+
+// Before anything reads the library: let this page's first read sweep
+// unreferenced photo-drop drafts if no other page has the library open
+// (app/draft-sweep.js).
+sweepAtStart()
 
 // Load the character before evaluating workspace modules that depend on it.
 const entries={

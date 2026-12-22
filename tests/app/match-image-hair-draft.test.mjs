@@ -73,7 +73,7 @@ function maskFor(pts){
   }
   return {width,height,data}
 }
-function harness({draft,styles=[],engine='epic',during,shell=false,paint,look}={}){
+function harness({draft,styles=[],engine='epic',during,shell=false,paint,look,warnings=[]}={}){
   const hairScene=scene(),base=face({height:.32})
   const pts=base.points.map((p,i)=>hairScene.points[i]??p)
   const found={pose:null,face:{...base,points:pts},hair:maskFor(pts)}
@@ -89,7 +89,7 @@ function harness({draft,styles=[],engine='epic',during,shell=false,paint,look}={
     hairStyles:async()=>styles,
     groomFor:async style=>{log.groomFor.push(style.id);return {groom:{cut:'custom',density:20000},item:{id:'pack-'+style.id,name:style.name}}},
     attachGroom:async()=>{},
-    scanHair:()=>({spec:{family:'bob',front:[[0,-90,90]],ends:[-150,-150],color:'#202020'},warnings:[]}),
+    scanHair:()=>({spec:{family:'bob',front:[[0,-90,90]],ends:[-150,-150],color:'#202020'},warnings}),
     draftHair:async design=>{log.designs.push(design);await during?.(ctx);if(draft instanceof Error)throw draft
       return {groom:{cut:'custom',strandOnly:true,density:20000,...shell?{shellTint:true}:{}},color:'#202020',item:{id:'draft-asset',name:'Photo draft'},name:'Photo draft',fibers:new Float32Array(0),
         persist:async()=>{log.persisted++}}}}
@@ -115,6 +115,20 @@ test('the hair step applies the drafted cut and its strand asset, with the photo
   const sampled=t.log.toasts[0][0].match(/Hair colour (#[0-9a-f]{6})/)[1]
   assert.equal(look.hairColor,sampled)
   assert.deepEqual([look.groom.accent,look.groom.rootColor],[sampled,sampled])
+})
+
+test('hair the photo crops: the scan warns, and the drop toast says the drafted length may be short',async()=>{
+  // Hair down to the photo's bottom row (v 799): the scanner flags it; one row short of the edge it does not.
+  assert.deepEqual(scanHair(rect(300,499,250,H-1),pointsAt(),brown).warnings,['cropped hair'])
+  assert.deepEqual(scanHair(rect(300,499,250,H-2),pointsAt(),brown).warnings,[])
+  const t=harness({draft:null,styles:[open],warnings:['cropped hair']})
+  await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
+  assert.equal(t.ctx.s.look.groom.title,'Photo draft')
+  assert.match(t.log.toasts[0][0],/ · Hairstyle · Photo draft \(hair cut off by the photo edge; length may be short\) · Hair colour #/)
+  // A library fallback never carries the draft's warning (it measured nothing at the edge).
+  const fallback=harness({draft:Error('One side is missing.'),styles:[open],warnings:['cropped hair']})
+  await matchImage(fallback.ctx,{name:'p.jpg',type:'image/jpeg'},fallback.deps)
+  assert.match(fallback.log.toasts[0][0],/ · Hairstyle · Open \(draft skipped: one side of the hair not visible\) · /)
 })
 
 test('a refused draft falls back to a library style, never one with a fringe over a bare forehead; else no change',async()=>{

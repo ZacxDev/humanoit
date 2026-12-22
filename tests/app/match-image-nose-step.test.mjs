@@ -59,6 +59,16 @@ test('nose fit: a skip (no models, no change) or a failure leaves the nose as it
   }
 })
 
+test('nose fit: a render lost mid-fit (WebGL context) leaves the nose as it was, commits the rest, and the toast says so',async()=>{
+  const {ctx,log}=editor()
+  const {deps:d}=deps(async()=>({skipped:'3D view lost during the fit (WebGL context lost)',notice:true}))
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.deepEqual([ctx.s.head.values.noseWidth,ctx.s.head.values.noseLength,ctx.s.head.values.tipAngle],[5,-10,undefined])
+  assert.equal(ctx.s.look.skin,'#b','the rest of the match still applies')
+  assert.equal(log.edits,1)
+  assert.match(log.toasts[0],/ · Nose shape skipped · 3D view lost during the fit \(WebGL context lost\) · /)
+})
+
 test('nose fit: not run when the face fit registered no camera',async()=>{
   const {ctx,log}=editor()
   // A call counter, not assert.fail: the step's own catch would swallow a throw.

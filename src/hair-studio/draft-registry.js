@@ -10,7 +10,7 @@
 // faces ('face:') and lip presets ('lip:') are. The in-memory set answers
 // synchronously; it starts empty (fail-closed) and is filled from storage as
 // soon as this module loads.
-import {tx} from '../app/project-library.js'
+import {tx,libraryLocked} from '../app/project-library.js'
 
 const PREFIX='photo-draft:'
 const drafted=new Set()
@@ -27,9 +27,15 @@ export async function loadDrafts(){
 }
 export const ready=loadDrafts().catch(()=>drafted)
 
+// `locked`: recorded by a page that holds the library lock (project-library.js
+// libraryLocked; read once tx has opened the library, so after the lock was
+// asked for). app/draft-sweep.js may delete only such drafts' assets. A page
+// without the lock (from before it, or whose request failed) is invisible to
+// it, so its drafts, recorded unlocked, are never swept. Records themselves are
+// never deleted.
 export async function recordDraft(id){
   if(!/^[0-9a-f]{64}$/.test(id))throw Error('Invalid drafted hair asset id.')
-  if(hasStore())await tx('assets','readwrite',t=>t.put({drafted:true},PREFIX+id))
+  if(hasStore())await tx('assets','readwrite',t=>t.put({drafted:true,locked:libraryLocked()},PREFIX+id))
   drafted.add(id)
 }
 export const isDrafted=id=>typeof id==='string'&&drafted.has(id)

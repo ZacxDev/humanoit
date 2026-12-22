@@ -209,7 +209,10 @@ function summary(run){
       const {color,style,measure,why,colorWhy}=applied
       if(style){
         const traits=[measure.length,measure.fringe>=FRINGE?'fringe':null].filter(Boolean).join(', ')
-        const notes=[...applied.draftError?['draft skipped: '+draftReason(applied.draftError)]:[],...style.exact?[]:['closest available; photo: '+traits],
+        const notes=[...applied.draftError?['draft skipped: '+draftReason(applied.draftError)]:[],
+          // scanHair: hair touching the photo's edge, so the measured tips may stop short of the real ones.
+          ...style.warnings?.includes('cropped hair')?['hair cut off by the photo edge; length may be short']:[],
+          ...style.exact?[]:['closest available; photo: '+traits],
           ...style.noBangs?['no installed style has bangs']:[],
           ...style.download?['better match: '+style.download.name+' · download it in Settings → Packages']:[]]
         parts.push('Hairstyle · '+style.name+(notes.length?' ('+notes.join('; ')+')':''))
@@ -301,7 +304,8 @@ export async function matchImage(ctx,file,deps=defaults){
                 const drafted=await deps.draftHair(design)
                 const traits=groomAttributes(drafted.fibers)??{}
                 style={source:'draft',id:'',name:drafted.name,groom:drafted.groom,item:drafted.item,persist:drafted.persist,
-                  length:traits.length??null,fringe:traits.fringe??null,belowChin:traits.belowChin,exact:true,family:design.family}
+                  length:traits.length??null,fringe:traits.fringe??null,belowChin:traits.belowChin,exact:true,family:design.family,
+                  warnings:scan.warnings??[]}
                 path='draft'
               }catch(e){draftError=e?.message||String(e)}
             }
@@ -331,7 +335,8 @@ export async function matchImage(ctx,file,deps=defaults){
               .catch(e=>({skipped:'nose fit failed: '+(e?.message||String(e))}))
             if(stopped())return {cancelled:true}
             if(fit?.dx)done(step,fit)
-            else steps.push({step,skipped:fit?.skipped??'no result',silent:true,report:fit})
+            // Silent unless the step asks to be named (a lost WebGL context, step.js).
+            else steps.push({step,skipped:fit?.skipped??'no result',silent:!fit?.notice,report:fit})
             continue
           }
           if(step.region==='mouth'){

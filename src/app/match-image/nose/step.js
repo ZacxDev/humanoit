@@ -10,6 +10,8 @@ import {POINTS,noseMeasures,inSteps} from './points.js'
 import {adjusted,protectedPoints,displaced,motionGuard} from '../../../precision/solve/parameters.js'
 import {folded} from '../../../precision/solve/step.js'
 
+const lostRender=why=>({skipped:'3D view lost during the fit ('+why+')',notice:true})
+
 export const MAX_SIDE=2048 // the photo is read at its own resolution, capped on the long side
 
 export function imagePixels(image,maxSide=MAX_SIDE){
@@ -94,8 +96,16 @@ export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
     const dx=x.map((v,i)=>v-nose.x0[i])
     const report={start:nose.x0,x,target,final:(await evaluate([x]))[0],evaluations:log.evaluations,stop:log.stop,
       iterations:log.iterations.length,ms:Object.fromEntries(Object.entries(ms).map(([k,v])=>[k,Math.round(v)]))}
+    // A loss after the last render still leaves the fit's frames in doubt.
+    if(probe.lost?.())return lostRender('WebGL context lost')
     if(dx.every(v=>!v))return {skipped:'nose unchanged',...report}
     return {dx,...report}
+  }catch(e){
+    // A lost context or a blank frame (probe.js): stale or black frames must not
+    // steer the fit. The nose stays as it was, the rest of the match commits, and
+    // the toast says so (notice).
+    if(e?.name==='RenderLost')return lostRender(e.message)
+    throw e
   }finally{
     probe.dispose()
     if(own)await net.release?.()

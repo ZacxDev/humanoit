@@ -24,12 +24,31 @@ export function viewSquare(p,kind,margin=MARGIN){
 export const toView=(p,[x0,y0,s],n=NATIVE)=>p.map(q=>q&&[(q[0]-x0)*n/s,(q[1]-y0)*n/s])
 export const toFrame=(p,[x0,y0,s],n=NATIVE)=>p.map(q=>q&&[q[0]*s/n+x0,q[1]*s/n+y0])
 
+// A frame the fit must not read: the WebGL context was lost (now or at any
+// point since the probe was made: frames drawn around a loss and restore can be
+// black or stale), or the frame is blank. The nose step skips on it (step.js).
+export class RenderLost extends Error{
+  constructor(message){super(message);this.name='RenderLost'}
+}
+// Every pixel the same value: nothing was drawn (a rendered face never is).
+export function blankFrame(buf){
+  for(let i=4;i<buf.length;i++)if(buf[i]!==buf[i&3])return false
+  return true
+}
+
 export function noseProbe(ctx,state,camera){
   const {renderer,figure,scene}=ctx.stage
   const surface=new WebGLRenderTarget(NATIVE,NATIVE,{colorSpace:SRGBColorSpace,samples:4})
   const buf=new Uint8Array(NATIVE*NATIVE*4)
   const v=new Vector3()
   let drawn=0
+  // The event can fire between two renders and the context come back before the
+  // next one; isContextLost() alone would miss that.
+  const canvas=renderer.domElement
+  let lost=false
+  const onLost=()=>{lost=true}
+  canvas?.addEventListener?.('webglcontextlost',onLost)
+  const isLost=()=>lost||renderer.getContext?.()?.isContextLost?.()===true
   // Full-frame px of the measure points of model m under view (no view offset).
   function project(m,view){
     const p=[]
@@ -46,6 +65,7 @@ export function noseProbe(ctx,state,camera){
     const square=viewSquare(p,kind)
     view.setViewOffset(FRAME_W,FRAME_H,square[0],square[1],square[2],square[2])
     view.updateProjectionMatrix()
+    if(isLost())throw new RenderLost('WebGL context lost')
     const prev=renderer.getRenderTarget()
     try{
       // The first frame a probe draws can show the figure as the viewport last left it (fit-iris.js): draw twice.
@@ -57,9 +77,14 @@ export function noseProbe(ctx,state,camera){
       }while(!drawn++)
       renderer.readRenderTargetPixels(surface,0,0,NATIVE,NATIVE,buf)
     }finally{renderer.setRenderTarget(prev)}
+    if(isLost())throw new RenderLost('WebGL context lost')
+    if(blankFrame(buf))throw new RenderLost('blank render')
     const rgba=new Uint8ClampedArray(NATIVE*NATIVE*4)
     for(let i=0;i<NATIVE;i++)rgba.set(buf.subarray(4*NATIVE*i,4*NATIVE*(i+1)),4*NATIVE*(NATIVE-1-i))
     return {rgba,w:NATIVE,h:NATIVE,points:toView(p,square),square}
   }
-  return {render,dispose:()=>surface.dispose()}
+  return {render,lost:isLost,dispose:()=>{
+    canvas?.removeEventListener?.('webglcontextlost',onLost)
+    surface.dispose()
+  }}
 }

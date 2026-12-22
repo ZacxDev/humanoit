@@ -9,7 +9,8 @@ import {warpCrop} from '../../src/app/match-image/nose/warp.js'
 import {probeDeltas,solveStep,boundStep,halve,roundHalfEven,fitNose,SLIDERS,MAX_EVALUATIONS} from '../../src/app/match-image/nose/fitter.js'
 import {decode,merge,faceBox,readPhoto,readView,createNet} from '../../src/app/match-image/nose/reader.js'
 import {noseParams,applyNose} from '../../src/app/match-image/nose/apply.js'
-import {viewSquare,toView,toFrame,PAIRS,NATIVE} from '../../src/app/match-image/nose/probe.js'
+import {viewSquare,toView,toFrame,PAIRS,NATIVE,noseProbe,blankFrame} from '../../src/app/match-image/nose/probe.js'
+import {Matrix4,Vector3} from 'three'
 import {fitNoseToPhoto} from '../../src/app/match-image/nose/step.js'
 
 const close=(a,b,tol=1e-6)=>{
@@ -451,4 +452,74 @@ test('step: "Loading the nose models" only once the models are installed; the ch
       ['installed:nose-face,nose-crop,nose-chin','progress:Loading the nose models','read:nose-face']:
       ['installed:nose-face,nose-crop,nose-chin'])
   }
+})
+
+// noseProbe on a stand-in renderer: readRenderTargetPixels writes `frame(buf)`, the canvas is an EventTarget and
+// getContext().isContextLost() reads `gl.lost`.
+function probeRig({frame=buf=>{for(let i=0;i<buf.length;i++)buf[i]=i%251},onDraw=()=>{}}={}){
+  const canvas=new EventTarget(),gl={lost:false},log={draws:0}
+  const renderer={domElement:canvas,getContext:()=>({isContextLost:()=>gl.lost}),getRenderTarget:()=>null,setRenderTarget(){},
+    clear(){},render(){log.draws++;onDraw(gl)},readRenderTargetPixels(target,x,y,w,h,buf){frame(buf)}}
+  const ctx={stage:{renderer,scene:{},figure:{mesh:{matrixWorld:new Matrix4()},group:{position:new Vector3()},update(){}}},body:{jointNames:['head']}}
+  // Head vertices spread over a few cm about the origin, so the views are well formed.
+  const positions=new Float32Array(3*(Math.max(...Object.values(VERTEX).flat())+1)).map((_,i)=>((i*7919)%97)/1000-.05)
+  return {probe:noseProbe(ctx,{look:{}},{}),model:{positions,joints:[0,0,0]},canvas,gl,log}
+}
+
+test('probe: a lost WebGL context or a blank frame is never returned as a view',async()=>{
+  // Control: a drawn frame is returned.
+  const ok=probeRig()
+  const view=await ok.probe.render(ok.model,'nose')
+  assert.equal(view.rgba.length,NATIVE*NATIVE*4)
+  assert.equal(ok.probe.lost(),false)
+  // Lost during the draw (gl reports it at readback).
+  const during=probeRig({onDraw:gl=>{gl.lost=true}})
+  await assert.rejects(during.probe.render(during.model,'nose'),{name:'RenderLost',message:'WebGL context lost'})
+  // Lost and restored between two renders: the event alone marks the probe, and every later render is refused.
+  const between=probeRig()
+  await between.probe.render(between.model,'nose')
+  between.canvas.dispatchEvent(new Event('webglcontextlost'))
+  assert.equal(between.gl.lost,false,'the context is back')
+  assert.equal(between.probe.lost(),true)
+  const draws=between.log.draws
+  await assert.rejects(between.probe.render(between.model,'nose'),{name:'RenderLost'})
+  assert.equal(between.log.draws,draws,'nothing drawn on a probe that lost its context')
+  // A blank frame (every pixel one value, as a lost context reads back).
+  const blank=probeRig({frame:buf=>buf.fill(0)})
+  await assert.rejects(blank.probe.render(blank.model,'nose'),{name:'RenderLost',message:'blank render'})
+  blank.probe.dispose()
+})
+
+test('probe: blankFrame is true only when every pixel equals the first',()=>{
+  assert.equal(blankFrame(new Uint8Array(16).fill(7)),true)
+  assert.equal(blankFrame(Uint8Array.from([1,2,3,255,1,2,3,255,1,2,3,255])),true,'one colour, any channels')
+  assert.equal(blankFrame(Uint8Array.from([1,2,3,255,1,2,3,255,1,2,4,255])),false,'last pixel differs')
+  assert.equal(blankFrame(Uint8Array.from([0,0,0,0,0,0,0,1])),false,'alpha alone differs')
+})
+
+test('step: a render lost mid-fit (chin view, or a candidate) skips the nose with a notice, and still disposes the probe',async()=>{
+  for(const at of [1,4]){
+    const {ctx,state,probe}=editorFor({values:{noseWidth:0,noseLength:10,tipAngle:-5},anatomy:{left:{wingFlare:15},right:{wingFlare:15}}})
+    let renders=0,disposed=0
+    const failing=(...a)=>{const p=probe(...a);return {render:async(...b)=>{
+      if(++renders===at)throw Object.assign(Error('WebGL context lost'),{name:'RenderLost'})
+      return p.render(...b)},lost:()=>false,dispose:()=>{disposed++}}}
+    const r=await fitNoseToPhoto(ctx,state,{},{},{points:[{x:-.2,y:.25},{x:.2,y:-.25}]},
+      {net:echo,probe:failing,pixels:()=>({rgba:null,w:800,h:800,truth:geometry([30,-20,25,15])})})
+    assert.deepEqual(r,{skipped:'3D view lost during the fit (WebGL context lost)',notice:true},'render '+at)
+    assert.equal(disposed,1)
+    assert.equal(renders,at,'the fit stops at the lost render')
+  }
+})
+
+test('step: a context lost after the last render (the probe reports it) also skips, though every render returned',async()=>{
+  const {ctx,state,probe}=editorFor({values:{noseWidth:0,noseLength:10,tipAngle:-5},anatomy:{left:{wingFlare:15},right:{wingFlare:15}}})
+  const photo={rgba:null,w:800,h:800,truth:geometry([30,-20,25,15])}
+  let lost=false
+  const late=(...a)=>({...probe(...a),lost:()=>lost})
+  // Control: the same fit with no loss changes the nose.
+  assert.ok((await fitNoseToPhoto(ctx,state,{},{},{points:[{x:-.2,y:.25},{x:.2,y:-.25}]},{net:echo,probe:late,pixels:()=>photo})).dx)
+  lost=true
+  const r=await fitNoseToPhoto(ctx,state,{},{},{points:[{x:-.2,y:.25},{x:.2,y:-.25}]},{net:echo,probe:late,pixels:()=>photo})
+  assert.deepEqual(r,{skipped:'3D view lost during the fit (WebGL context lost)',notice:true})
 })
