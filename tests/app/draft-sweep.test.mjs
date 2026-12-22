@@ -9,8 +9,9 @@ import {sweepDrafts,strike} from '../../src/app/draft-sweep.js'
 
 globalThis.IDBKeyRange??={bound:(lower,upper)=>({lower,upper})}
 
-// Pairwise distinct ids: each scenario's draft is named by exactly one holder.
-const id=n=>n.toString(16).padStart(2,'0').repeat(32)
+// Pairwise distinct ids, each with letters (so a case change is a different string): each scenario's draft
+// is named by exactly one holder.
+const id=n=>(n.toString(16).padStart(2,'0')+'ab').repeat(16)
 const bytes=n=>Uint8Array.from({length:96},(_,i)=>(n*31+i)%251)
 const LIB='forma.library'
 
