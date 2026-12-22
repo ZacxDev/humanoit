@@ -450,7 +450,7 @@
   },
   "Addons/match/mouth-parser.bin": {
     "group": "mouthParser",
-    "bytes": 5551624,
-    "sha256": "335237eb17319dbdb1e1d07fc1fa8788430c06f80934d6447066428617730d66"
+    "bytes": 13360636,
+    "sha256": "cf628a4d91e5cb5e26a5745ac407bf121b9fd80fdda999930c9de924a0833fe4"
   }
 }

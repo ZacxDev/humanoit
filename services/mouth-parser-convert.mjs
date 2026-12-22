@@ -1,16 +1,19 @@
-// EasyPortrait Fast-SCNN face parsing (hukenovs/easyportrait, EasyPortrait
+// EasyPortrait BiSeNetV2 face parsing (hukenovs/easyportrait, EasyPortrait
 // licence, see public/licenses/EasyPortrait.txt) -> a flat weights file for
 // src/app/match-image/mouth-parser.js. Reads the PyTorch checkpoint (a zip of
 // a pickle plus raw storages) without Python, folds every BatchNorm into the
-// convolution before it, and drops the training-only auxiliary heads and the
-// optimizer state. This is a format change: the weights are not retrained.
+// convolution next to it, and drops the training-only auxiliary heads and the
+// optimizer state. The classifier keeps the 8 trained classes: the config's
+// head has 19 outputs, but the dataset and the auxiliary heads have 8, so
+// outputs 8-18 were never a training target. This is a format change: the
+// weights are not retrained and the 8 class scores are unchanged.
 //
 // Output: 'HMPR' + u32 header length + JSON header + float32 little-endian
-// data. Header: {version, classes, size, mean, std, layers:{name:{shape,
-// offset, bias}}}. Offsets and lengths are in floats.
+// data. Header: {version, arch, classes, size, mean, std, layers:{name:
+// {shape, offset, bias}}}. Offsets and lengths are in floats.
 import {unzipSync} from 'fflate'
 
-export const MOUTH_PARSER_SHA256='3aaf831544249b208fc7de31b8d6fd317c220cd5496e64902bfcb3b57ac4c98e'
+export const MOUTH_PARSER_SHA256='25187d0a8c0822af58df0f259ef09e6adceb323ba4ac7ee08236a226c92ee881'
 const CLASSES=['background','skin','left brow','right brow','left eye','right eye','lips','teeth']
 // The checkpoint's test pipeline (configs/easyportrait_experiments_v2).
 const MEAN=[143.55267075,132.96705975,126.94924335],STD=[60.2625333,60.32740275,59.30988645]
@@ -128,9 +131,36 @@ export function foldLayers(state){
   return layers
 }
 
+// The context block normalises its global pool (BatchNorm, no convolution
+// before it) and then applies conv_gap: fold that BatchNorm into conv_gap's
+// input side, w'[o,i] = w[o,i]*k[i], b'[o] = b[o] + sum_i w[o,i]*(beta[i]-m[i]*k[i]).
+export function foldInputNorm(layers,state,conv,norm){
+  const l=layers.get(conv)
+  if(!l||l.shape[2]!==1||!state.has(norm+'weight'))throw Error('Unexpected context block in the checkpoint.')
+  const [o,ci]=l.shape
+  const g=state.get(norm+'weight').data,b=state.get(norm+'bias').data,m=state.get(norm+'running_mean').data,v=state.get(norm+'running_var').data
+  const w=Float32Array.from(l.w),bias=Float32Array.from(l.bias)
+  for(let i=0;i<ci;i++){
+    const k=g[i]/Math.sqrt(v[i]+EPS),c=b[i]-m[i]*k
+    for(let r=0;r<o;r++){bias[r]+=l.w[r*ci+i]*c;w[r*ci+i]*=k}
+  }
+  layers.set(conv,{shape:l.shape,w,bias})
+}
+export const ARCH='bisenetv2'
 export function convertMouthParser(checkpoint){
-  const layers=foldLayers(readCheckpoint(checkpoint))
-  const header={version:1,classes:CLASSES,size:384,mean:MEAN,std:STD,layers:{}}
+  return buildMouthParser(readCheckpoint(checkpoint))
+}
+// state: name -> {shape, data}. size: the input the file declares (384, the
+// checkpoint's test size; tests use a smaller one).
+export function buildMouthParser(state,{size=384}={}){
+  const layers=foldLayers(state)
+  const ce='backbone.semantic.stage4_CEBlock.'
+  foldInputNorm(layers,state,ce+'conv_gap',ce+'gap.1.')
+  const seg=layers.get('decode_head.conv_seg'),k=CLASSES.length
+  if(!seg||seg.shape[0]<k)throw Error('Unexpected classifier in the checkpoint.')
+  const per=seg.w.length/seg.shape[0]
+  layers.set('decode_head.conv_seg',{shape:[k,...seg.shape.slice(1)],w:seg.w.slice(0,k*per),bias:seg.bias.slice(0,k)})
+  const header={version:2,arch:ARCH,classes:CLASSES,size,mean:MEAN,std:STD,layers:{}}
   let offset=0
   for(const [name,{shape,w}] of layers){
     header.layers[name]={shape,offset,bias:offset+w.length}

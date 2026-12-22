@@ -89,10 +89,10 @@ export const conversions={
   anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
     url:anatomyArchive.url,
     use:'Download selected skull surfaces and simplify them locally for tissue simulation.'},
-  mouthParser:{...groups.mouthParser,bytes:12927841,key:'Addons/match/mouth-parser.bin',path:'mouth-parser.bin',
-    url:'https://rndml-team-cv.obs.ru-moscow-1.hc.sbercloud.ru/datasets/easyportrait/experiments/models/fast_scnn-fp.pth',
-    sha256:'3aaf831544249b208fc7de31b8d6fd317c220cd5496e64902bfcb3b57ac4c98e',
-    use:'Download the EasyPortrait face parser and convert it locally (BatchNorm folded, same outputs).'}
+  mouthParser:{...groups.mouthParser,bytes:177881173,key:'Addons/match/mouth-parser.bin',path:'mouth-parser.bin',
+    url:'https://rndml-team-cv.obs.ru-moscow-1.hc.sbercloud.ru/datasets/easyportrait/experiments/models/bisenet-fp.pth',
+    sha256:'25187d0a8c0822af58df0f259ef09e6adceb323ba4ac7ee08236a226c92ee881',
+    use:'Download the EasyPortrait face parser (178 MB) and convert it locally to a 13 MB file (BatchNorm folded, same outputs).'}
 }
 for(const [id,item] of Object.entries(conversions))Object.freeze(Object.assign(item,{
   revision:id+'-v1-'+files[item.key].sha256

@@ -1,16 +1,20 @@
 Mouth-part parsing in the optional, locally converted mouth-parser.bin
 
-Fast-SCNN face-parsing weights (fast_scnn-fp.pth) from EasyPortrait - Face
+BiSeNetV2 face-parsing weights (bisenet-fp.pth) from EasyPortrait - Face
 Parsing and Portrait Segmentation Dataset, by the EasyPortrait authors
 (hukenovs, SberDevices).
 https://github.com/hukenovs/easyportrait
-Weights: https://rndml-team-cv.obs.ru-moscow-1.hc.sbercloud.ru/datasets/easyportrait/experiments/models/fast_scnn-fp.pth
-(sha256 3aaf831544249b208fc7de31b8d6fd317c220cd5496e64902bfcb3b57ac4c98e)
+Weights: https://rndml-team-cv.obs.ru-moscow-1.hc.sbercloud.ru/datasets/easyportrait/experiments/models/bisenet-fp.pth
+(sha256 25187d0a8c0822af58df0f259ef09e6adceb323ba4ac7ee08236a226c92ee881)
+The repository states that the work is licensed under the EasyPortrait
+licence below (a variant of CC BY-SA 4.0); it names no separate licence for
+the trained models.
 
 Change: Humanoit converts the checkpoint locally to a flat float32 file,
-folds each BatchNorm into the convolution before it, and drops the
-training-only auxiliary heads and optimizer state. The network and its
-outputs are unchanged (format change only).
+folds each BatchNorm into the convolution next to it, keeps the 8 trained
+classes of the classifier's 19 outputs, and drops the training-only
+auxiliary heads and optimizer state. The 8 class scores are unchanged
+(format change only).
 
 The licence below is the English text of the EasyPortrait licence
 (https://github.com/hukenovs/easyportrait/raw/main/license/en_us.pdf).
