@@ -17,7 +17,7 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
   - the cropped-hair scanner warning shown as a toast;
   - a nose-fit skip on WebGL context loss;
   - a test tying the ORT version and notice to package.json.
-  - Its open follow-up (a library too large to read in 3 s is never swept) is **PR #40** `feat/draft-sweep-resumable`: resumable sweep passes with a cursor and a write guard. Open, not merged.
+  - Its follow-up (a library too large to read in 3 s is never swept) was PR #40, a resumable sweep with a write guard on every library save. **Closed unmerged 2026-12-22 (operator decision):** the case has never been observed, #39 fails safe (running out of time deletes nothing), and the guard cost every save an extra read. Branch `feat/draft-sweep-resumable` kept for reference.
 - **Before that, fork/main @ ca0e1d2.** Merged 2026-12-21/22, each after audit rounds and the operator's OK:
   - **#30** (b3bc220): handoff doc.
   - **#31** (2dc3ced): real merge of upstream Humanoit 1.2 (b995bd4). It brings upstream's wizard, skills, MCP, companion and precision solvers.
@@ -97,7 +97,8 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
     - Its row-share teeth/lip profile can't tell a bite from an upper smile: at most 1/5 derivation bites were picked at any of 135 settings.
     - Held-out bites rendered as bites 2/8, against a bar of 4/8.
     - The parser costs ~3.6 s per call, called ~10 times per photo.
-  - **Round 4 (`feat/match-mouth-r4`): in progress.** A bite-specific geometric feature taken from the parser's class map, with no training.
+  - **Round 4 (`feat/match-mouth-r4` 6e56a54, pushed, not merged): FAILED.** Feature F2 (visible lower lip below the teeth ÷ upper-lip height, `BITE_RATIO` 1.4835) separates bites on derivation (8/11 bites, 18/22 non-bites kept). Held-out bites now render as a bite 5/8 (bar met), but mouth distance improves only 3/8 (bar 6/8), two closed rows (blondegirl, ginsburg-face) turned into bites, and judged agreement fell 15 → 12/22. Cause: the bite is forced by the photo reading alone, and near-closed glossy lips and open laughs also read as "little lower lip below the teeth".
+  - **Round 5: in progress.** F2 as a filter only (no bite unless the photo reads as one), a minimum mouth opening before a photo can read as a bite, and the bite must still beat the baseline on mouth distance.
   - Levers and criteria: `/tmp/hd-mouth/criteria.md`.
 - **Lid-rim runaway: PARKED.** On 6/86 rows `skinLidRed` ends at ±100. A step cap missed the redder-rim bar (18 against ≤ 16). Cap + rim term in the shared loss missed 4 bars. Untried: choose the lid control separately from the skin best-pass. Branch `feat/match-lid-runaway` d32c4ee; notes in `/tmp/hd-rim/criteria-runaway.md`.
 - **Nose: PARKED after P2e (2026-12-19).** P2e added expression-paired training (neutral + smiling renders of the same face, consistency loss, λ 0.1 chosen on held-out pairs). Gate 3 still fails: M2 0.329, M3 0.230, M4 0.20003 vs < 0.2. At equal length the loss moves gate 3 by only −0.01 to −0.02 of a step; M2 does not respond. P2e code is on `feat/nose-synth` (ae11b95 and later); its outputs are in `~/workspace/nose-train/archive/p2e/`. Before P2e: branch `feat/nose-synth` @ f38f1f0 on fork. Criteria, results and parked notes are in the criteria file archived at `~/workspace/nose-train/archive/`. It is a synthetic-trained dense 607-vertex landmark net (stage 1 whole face, stage 2 native nose crop, stage 3 native chin crop). Gates 1, 2, 4 and 5 pass (held-out 0.40% IOD, slopes ~1.0). Gate 3 (smile consistency) fails: M2 0.332, M3 0.256, M4 0.238 vs a 0.20 limit. Training ran on the homelab cluster GPU (ad hoc namespace; stt-nemotron scaled down during jobs and restored).
@@ -115,11 +116,11 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 2. humanoit: measure the nose step's real drop time and memory in a GPU browser (only GPU-less headless figures exist), plus a visual check of a few public faces before/after the nose fit. forcing: none
 3. ~~humanoit: open follow-ups from the audits (#31 undo leak + cropped-hair warning, #34 WebGL context loss + ORT version tie, #32 registry growth).~~ **DONE in #39 (008a8b9).**
    - Registry growth was deferred by design: records are ~60 B and are the only provenance of a draft saved to disk.
-   - #39's own follow-up, the resumable sweep, is **PR #40**: open, needs audit and merge.
+   - #39's own follow-up, the resumable sweep, was PR #40: closed unmerged (not worth its cost; see State now).
    - Still not done: the JS↔Python `scanHair` parity test from #31 (it needs MediaPipe for Python).
    forcing: none
 4. humanoit: close superseded drafts: #7 (VLM nose, superseded by #34) and #29 (mouth round 1, kept for reference). Ask the operator first. forcing: user
-5. humanoit: mouth. Round 3 (BiSeNetV2 EasyPortrait) FAILED (see State now; `feat/match-mouth-r3` pushed, not merged). Round 4 is in progress on `feat/match-mouth-r4`: a bite-specific geometric feature from the class map, no training. Training needs the operator's OK. forcing: none
+5. humanoit: mouth. Round 3 (BiSeNetV2 EasyPortrait) FAILED (see State now; `feat/match-mouth-r3` pushed, not merged). Round 4 (bite-shape feature F2, `feat/match-mouth-r4`) FAILED: bites render 5/8 but distance improves 3/8 and two closed rows became bites. Round 5 (F2 as a filter + minimum opening + distance check) in progress. Training needs the operator's OK. forcing: none
 6. humanoit: lid-rim runaway, separate lid-control selection (parked; 6/86 rows). forcing: none
 7. humanoit: nose accuracy beyond P3d. The oracle gap is per-photo lighting/degradation estimation, and the next lever is an estimator on the nose's own shading. Research code is on `feat/nose-synth`, archive in `~/workspace/nose-train/archive/p3/`. forcing: none
 8. humanoit: skin drift, open ideas: set the target light level from the render's studio light; mask beard in the eval's skinLab (this re-baselines every bar). Write criteria first; paste the gate output in the PR. forcing: none
