@@ -163,15 +163,11 @@ export function biteShape(sample){
 export const BITE_RATIO=1.4835
 export const readsAsBite=a=>!!a&&a.teethCols>0&&a.lowerLipRatio!=null&&a.lowerLipRatio<BITE_RATIO
 
-// A photo reads as a bite when its shape does and its lips are apart by
-// OPEN_MIN..OPEN_MAX corner spans (opening: the inner-lip gap, landmarks 13
-// to 14, over the corner span, 61 to 291; parser-free). The shape alone also
-// reads near-closed lips with a few teeth-coloured samples and wide-open
-// laughs as "little lower lip under the teeth" (round 4: 2 closed and 2 open
-// held-out rows rendered as bites). OPEN_MIN .0036, OPEN_MAX .2113: round-5
-// stage 1 on the same 33 derivation photos (6 of 11 bites read as a bite, 21
-// of 22 others not, every closed and open one among them).
-export const OPEN_MIN=.0036,OPEN_MAX=.2113
+// Near a closed seam brightness can produce spurious teeth. The floor is
+// halfway between .0100 (largest closed gap below the first bite) and
+// .0141 (smallest bite) on 33 derivation photos. The round-5 ceiling
+// excludes wide openings where a laugh can also hide the lower lip.
+export const OPEN_MIN=.01205,OPEN_MAX=.2113
 export const photoReadsAsBite=a=>readsAsBite(a)&&a.opening>=OPEN_MIN&&a.opening<=OPEN_MAX
 
 // Scalar readouts: teeth above and below the middle of the lip height, lower
@@ -248,19 +244,29 @@ export function refinements(c){
 // candidate read of 29 rows over a weight grid; 21 of 29 end in their
 // labelled mouth state; numbers in the commit).
 export const GEOMETRY_WEIGHT=.5,KEEP_MARGIN=.05
+function geometryCost(read,base,{geometry=GEOMETRY_WEIGHT}={}){
+  const g=Math.abs(read.geometry.curve-base.geometry.curve)+Math.abs(read.geometry.eye-base.geometry.eye)/base.geometry.eye
+  return geometry*g
+}
+
 export function stateScore(target,read,base,weights={}){
-  const {geometry=GEOMETRY_WEIGHT}=weights
   const d=mouthDistance(target,read.appearance,weights)
   if(d==null||!read.geometry||!base.geometry)return null
-  const g=Math.abs(read.geometry.curve-base.geometry.curve)+Math.abs(read.geometry.eye-base.geometry.eye)/base.geometry.eye
-  return +(d+geometry*g).toFixed(4)
+  return +(d+geometryCost(read,base,weights)).toFixed(4)
+}
+
+// Only the canonical rig recipe gets priority over profile distance. Require
+// the rendered tuck and limit the geometry cost to the usual change margin.
+export function preferBite(target,read,base,weights={}){
+  return photoReadsAsBite(target)&&readsAsBite(read.appearance)&&
+    geometryCost(read,base,weights)<=(weights.margin??KEEP_MARGIN)
 }
 
 // Analysis by synthesis: render each candidate state (measure(c) ->
 // {appearance, geometry} read off the render by the photo's detector, or
 // null), score it on the photo's mouth appearance (target), and keep a
-// non-baseline state only when it beats the baseline by KEEP_MARGIN; then try
-// its refinements. Returns {name, expression, raw, before, after, tried} or
+// non-baseline state by contact priority or a KEEP_MARGIN win. Only refine
+// score winners. Returns {name, expression, raw, before, after, tried} or
 // null (baseline kept). Pure apart from measure.
 export async function chooseMouthState(target,expression,measure,weights={}){
   const {margin=KEEP_MARGIN}=weights
@@ -276,26 +282,30 @@ export async function chooseMouthState(target,expression,measure,weights={}){
   const base=await run(first)
   if(!base.read?.appearance||!base.read.geometry)return null
   base.score=stateScore(target,base.read,base.read,weights)
-  // The row profiles read a bite much like an upper-teeth smile, so the bite
-  // is offered only for a photo whose shape reads as one (photoReadsAsBite),
-  // and a bite render counts only while it reads as one too. It is never
-  // forced: it competes on the score like any state. (A state that beats the
-  // baseline's score is also nearer on mouthDistance: the baseline scores its
-  // own distance, the others add the geometry penalty.)
-  const offered=photoReadsAsBite(target)?all:all.filter(c=>c.name!=='bite')
-  const counts=r=>r.score!=null&&(!r.name.startsWith('bite')||readsAsBite(r.read.appearance))
-  let best=base
-  for(const c of offered){
+  const score=async c=>{
     const r=await run(c)
     r.score=r.read?stateScore(target,r.read,base.read,weights):null
+    return r
+  }
+  const result=r=>({kept:r.name,name:r.name,expression:r.expression,raw:r.raw,before:base.score,after:r.score,tried})
+  const counts=r=>r.score!=null&&(!r.name.startsWith('bite')||readsAsBite(r.read.appearance))
+  let best=base
+  if(photoReadsAsBite(target)){
+    const bite=await score(all.find(c=>c.name==='bite'))
+    if(bite.score!=null&&preferBite(target,bite.read,base.read,weights))return result(bite)
+    // Above budget the bite must win on the full score like any other state.
+    if(counts(bite)&&bite.score<best.score)best=bite
+  }
+  for(const c of all){
+    if(c.name==='bite'||(target.opening<OPEN_MIN&&c.name!=='closed'))continue
+    const r=await score(c)
     if(counts(r)&&r.score<best.score)best=r
   }
   const keep=b=>b!==base&&b.score<base.score-margin
   if(!keep(best))return {kept:'baseline',before:base.score,tried}
   for(const c of refinements(best)){
-    const r=await run(c)
-    r.score=r.read?stateScore(target,r.read,base.read,weights):null
+    const r=await score(c)
     if(counts(r)&&r.score<best.score)best=r
   }
-  return {kept:best.name,name:best.name,expression:best.expression,raw:best.raw,before:base.score,after:best.score,tried}
+  return result(best)
 }

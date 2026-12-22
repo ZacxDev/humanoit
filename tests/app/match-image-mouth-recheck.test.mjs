@@ -1,6 +1,6 @@
 // The mouth-state re-check after the width step (fit-iris.js
 // recheckMouthState), on a stub stage whose detector returns canned synthetic
-// mouths: the chosen state stays only while it still beats the baseline.
+// mouths: recheck the contact and the ordinary score paths.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {register} from 'node:module'
@@ -28,26 +28,34 @@ const CHOSEN={name:'bite',expression:{smile:.4,upperLip:.5},raw:{jawBack:1,mouth
 
 // The stage renders whichever model it was handed; the stub detector shows the bite scene for a model posed with the
 // bite's raw channels, the upper-teeth scene otherwise.
-function stage(){
+function stage(chosenScene=BITE,baselineScene=UPPER){
   let last=null
-  globalThis.stubDetect=async()=>{const s=last?.raw?.jawBack?BITE:UPPER;return {photo:s.pixels,points:s.points}}
+  globalThis.stubDetect=async()=>{const s=last?.raw?.jawBack?chosenScene:baselineScene;return {photo:s.pixels,points:s.points}}
   const figure={group:{position:new Vector3()},update(m){last=m}}
   const renderer={getRenderTarget:()=>null,setRenderTarget(){},clear(){},readRenderTargetPixels(){},render(){}}
   return {stage:{renderer,figure,scene:{}},body:{jointNames:['head']},fitIdentity:(_,s)=>({raw:s.head.rawExpression,joints:[0,1.6,0]})}
 }
 const recheck=target=>recheckMouthState(stage(),{head:{expression:{}},look:{}},target,undefined,CHOSEN,BASELINE,async()=>{},parse)
 
-test('recheck: a bite that no longer beats the baseline at the new width is dropped, though it reads as a bite',async()=>{
+test('recheck: contact survives a worse profile at the new width',async()=>{
   // The photo's profile is the upper-teeth one, but its shape reads as a bite: round 4 kept the bite here for its
   // shape alone.
   const photo={...mouthAppearance(UPPER.pixels,UPPER.points,parse),teethCols:27,lowerLipRatio:1,opening:.14}
   const r=await recheck(photo)
   // About 4 rows where one has teeth and the other lips (teeth + lips): 8/12.
-  assert.deepEqual(r,{keep:false,chosen:.6655,baseline:0})
+  assert.deepEqual(r,{keep:true,chosen:.6655,baseline:0})
 })
 
 test('recheck: a bite still nearer than the baseline at the new width stays',async()=>{
   const photo=mouthAppearance(BITE.pixels,BITE.points,parse)
   const r=await recheck(photo)
   assert.deepEqual(r,{keep:true,chosen:0,baseline:.6655})
+})
+
+test('recheck: losing the tuck vetoes a bite even when its profile wins',async()=>{
+  const photo={...mouthAppearance(UPPER.pixels,UPPER.points,parse),lowerLipRatio:1}
+  const ctx=stage(UPPER,BITE)
+  const r=await recheckMouthState(ctx,{head:{expression:{}},look:{}},photo,undefined,
+    CHOSEN,BASELINE,async()=>{},parse)
+  assert.deepEqual(r,{keep:false,chosen:0,baseline:.6655})
 })

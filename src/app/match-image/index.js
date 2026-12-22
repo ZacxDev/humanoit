@@ -370,7 +370,7 @@ export async function matchImage(ctx,file,deps=defaults){
             if(stopped())return {cancelled:true}
             if(fit){
               done(step,fit.result)
-              // A chosen mouth state must still beat the detected one at the
+              // Recheck the contact or score that justified the choice at the
               // new width; otherwise the detected expression goes back.
               if(mouthPick&&deps.mouthRecheck){
                 const {applied}=mouthPick
