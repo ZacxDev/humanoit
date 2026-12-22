@@ -79,7 +79,7 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 
   - All rounds fail bar A (median ≤ 10).
   - The residual is a lighting and degradation mismatch between target and candidate. P3b and P3c traded bias for spread.
-  - P3d (in flight) trains a lighting-invariant reading on the cluster with a lighting-pair consistency loss.
+  - P3d trained a lighting-invariant reading (lighting-pair consistency loss, homelab cluster). It still missed bar A, but the operator shipped the fitter as an improvement: #34.
   - **Operator decision:** if wingFlare alone fails, drop it from the photo fit and keep the slider manual.
   - Code: `feat/nose-synth`. Outputs: `/tmp/hd-nose-synth/p3/`; archive: `~/workspace/nose-train/archive/p3/`.
 - **Mouth (2026-12-20), PARKED until the upstream merge lands** (upstream changed the lip and teeth rendering).
