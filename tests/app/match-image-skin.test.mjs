@@ -49,3 +49,24 @@ test('the skin fit receives the face photo as taken, even with a strongly cast s
     assert.doesNotMatch(toasts[0][0],/White balance/)
   }
 })
+
+test('detected hands reach the skin fit with the face, so they can be left out of the skin',async()=>{
+  // (The head-crop exclusion in index.js is not reachable here: a crop face
+  // never gets this far with these stubs.)
+  const hands=[{side:'r',score:.9,points:Array.from({length:21},(_,i)=>({x:.1+i/200,y:-.2,z:0}))}]
+  {
+    const {pixels,points}=eyesScene([200,170,150]),base=face({height:.32})
+    const pts=base.points.map((p,i)=>points[i]??p),photo={...pixels,ratio:1}
+    let seen
+    const s={engine:'epic',attachments:{},head:{},look:{skin:'#c'},angles:{}}
+    const ctx={s,loading:false,pending:null,motion:{active:false},fixed:false,dom:{busy:{textContent:''}},snapshot:()=>structuredClone(ctx.s),
+      async task(_,fn){ctx.loading=true;try{return await fn()}finally{ctx.loading=false}},edit(w){w(ctx.s)},notify:()=>{}}
+    await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},{decode:async()=>({image:{},release(){}}),
+      detect:async()=>({pose:null,hands,face:{...base,points:pts,photo}}),
+      locked:async()=>false,bodyHeight:()=>1.7,pixels:()=>({data:new Uint8ClampedArray(4),width:1,height:1}),
+      compute:async(_,[pair],f,scope,{base})=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),
+      appearance:async(_,state,pair,data)=>{seen=data;return {state,info:{skin:{changed:0}}}},hairStyles:async()=>[],groomFor:async()=>null})
+    assert.ok(seen,'the appearance fit ran')
+    assert.ok(seen.hands===hands,'the detected hands are passed')
+  }
+})

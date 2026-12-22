@@ -32,6 +32,11 @@ export const pythonTargets={
     sha256:'9167d72b3319674b6303c4cbe071854bba13ebdf3d76b1a7cbdc175471fb66d6',
     wheels:'linux-x64',
   },
+  'linux-arm64':{
+    archive:'uv-aarch64-unknown-linux-gnu.tar.gz',size:18965616,
+    sha256:'6524bd338177ed50d035d39354e12545e993bbeba2ecbddf0480c5b3a81d313f',
+    wheels:'linux-arm64',
+  },
 }
 
 export function managedPython(home,platform=process.platform){

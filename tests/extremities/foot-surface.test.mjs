@@ -11,7 +11,6 @@ test('foot style reaches the live shader, UV duplicates and contact subdivision'
   const body={engine:'momentum',anchor:Float32Array.of(0,0,0,1,0,0,0,1,0),
     regions:{arms:new Float32Array(3),shirt:new Float32Array(3)}}
   t.mock.method(globalThis,'fetch',async url=>{
-    if(url.endsWith('height.r8'))return new Response(null,{status:404})
     return new Response(new Uint8Array(url.endsWith('micro-normal.bin')?1024*1024*4:6))
   })
   const surface=await createSurface(body)

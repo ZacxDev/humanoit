@@ -114,7 +114,7 @@ test('close-up with shoulders and arms still fits the upper-body pose, plus the 
   assert.equal(c.closeUp,true)
   assert.deepEqual(c.view,{angle:'Front',confidence:.75,width:null,upper:true})
   const p=planMatch(c)
-  assert.deepEqual(p.steps.map(s=>s.region),['body','face','appearance','mouth','hair'])
+  assert.deepEqual(p.steps.map(s=>s.region),['body','face','appearance','mouth','nose','hair'])
   assert.deepEqual(p.steps[0],{region:'body',face:false,angle:'Front',scope:'pose'})
   assert.ok(p.allowedPaths.includes('angles.upperarm_l')&&!p.allowedPaths.includes('angles.spine_04'))
   // A turned face does not confirm a Front upper body.
@@ -138,7 +138,7 @@ test('merge guard: appearance may change look but not hair colour unless hair is
 test('real Mona Lisa crop: the gaze and squint reach the expression step before the shape fit',()=>{
   const c=classify(detected('face'))
   const p=planMatch(c)
-  assert.deepEqual(p.steps.map(s=>s.region),['head','expression','face','appearance','mouth','hair'])
+  assert.deepEqual(p.steps.map(s=>s.region),['head','expression','face','appearance','mouth','nose','hair'])
   // Turned 14.5 deg to the subject's right, level (roll 0.0 is inside the dead band).
   assert.deepEqual(p.steps[0].angles,{yaw:-14.5,roll:0})
   const e=p.steps[1].values

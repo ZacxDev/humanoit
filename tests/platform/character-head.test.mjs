@@ -25,7 +25,7 @@ async function stage(t){
 
 test('the FACE archive uses only geometry, control and calibration data from the pinned revision',()=>{
   assert.deepEqual(spec.outputs,[target])
-  assert.equal(new Set(spec.inputs).size,12)
+  assert.equal(new Set(spec.inputs).size,11)
   for(const name of spec.inputs){
     assert.match(name,/^[\w-]+\.(dna|json|binary|pca)$/)
     assert.match(pins.inputs[name].sha256,/^[a-f0-9]{64}$/)
@@ -86,9 +86,11 @@ test('head preparation rejects truncated or linked sources and preserves existin
   await assert.rejects(run(undefined),/Missing head model input/)
   await assert.rejects(run('relative'),/Missing head model input/)
   await assert.rejects(run(file),/Incompatible head model input/)
-  await symlink(file,link,'file')
-  await assert.rejects(run(link),/Incompatible head model input/)
-  assert.deepEqual((await readdir(root)).sort(),['linked','raw'])
+  let linked=false
+  try{await symlink(file,link,'file');linked=true}
+  catch(error){if(process.platform!=='win32'||error.code!=='EPERM')throw error}
+  if(linked)await assert.rejects(run(link),/Incompatible head model input/)
+  assert.deepEqual((await readdir(root)).sort(),linked?['linked','raw']:['raw'])
   await assert.rejects(convertHead({output:file,sources:{}}),/new head package staging path/)
   assert.equal(await readFile(file,'utf8'),'original')
 })

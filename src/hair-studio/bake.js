@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {zipSync,strToU8,unzipSync,strFromU8} from 'fflate'
-import {stride,N,validateGroom,accentMask} from './curves.js'
+import {stride,N,validateGroom,retiredCut,accentMask} from './curves.js'
 import {pigmentSampler} from './root-pigment.js'
 import {guideWidth} from './guide-width.js'
 import {bakeMotion} from './dynamics.js'
@@ -107,6 +107,9 @@ export function readStyle(bytes){
   if(!files['style.json']||files['style.json'].length>recipeLimit)throw Error('Missing hair recipe.')
   const data=JSON.parse(strFromU8(files['style.json']))
   if(data.version!==1||typeof data.color!=='string'||!/^#[0-9a-f]{6}$/i.test(data.color)||!data.groom||data.groom.pending)throw Error('Invalid hairstyle')
+  // Provenance is not imported: a .hair archive cannot claim to be a photo-match
+  // draft (export-terms.js photoDraft), so an imported custom cut stays fail-closed.
+  delete data.groom.source
   validateGroom(data.groom,!!files['wig.bin'])
   if(data.groom.cut==='custom')validateGroomAsset(data.groom,decodeAsset(files['wig.bin']))
   return {...data,asset:data.groom.cut==='custom'?files['wig.bin']:undefined}
@@ -129,6 +132,7 @@ async function fittedCards(studio,look){
 
 export async function bake(ctx,type,{onProgress,signal,target='mobile',animation='auto'}={}){
   const studio=ctx.stage.figure.studio,look=ctx.s.look,s=look.groom
+  if(retiredCut(s.cut))throw Error('Choose an available hairstyle before exporting.')
   const cut=s.cut,asset=studio.asset
   const current=()=>!signal?.aborted&&ctx.s.look.groom===s&&s.cut===cut&&studio.asset===asset
   if(signal?.aborted||!await confirmHairExport(s,asset,studio.assetId)||!current())return

@@ -1,4 +1,4 @@
-import {resolveAsset,resolveTable} from './epic-paths.mjs'
+import {resolveTable} from './epic-paths.mjs'
 import tables from './epic-tables.json' with {type:'json'}
 import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
@@ -17,12 +17,14 @@ async function versions(root,watch,files,privateInputs=new Map()){
   const hash=createHash('sha256'),body=createHash('sha256')
   for(const file of [...files,...privateInputs.keys()].sort()){
     const path=privateInputs.get(file)??resolve(root,file)
-    watch(path)
+    // Vite resolves watched files as imports in dev. A Companion install
+    // can leave the optional unpacked paths absent. Keep their hash marker.
     let bytes
     try{bytes=await readFile(path)}catch(error){
       if(error.code!=='ENOENT'||!privateInputs.has(file))throw error
-      bytes=Buffer.from('unavailable')
     }
+    if(bytes)watch(path)
+    else bytes=Buffer.from('unavailable')
     const header=file+'\0'+bytes.length+'\0'
     hash.update(header).update(bytes)
     // Separate worker data versions so a hair solver update can reuse
@@ -33,7 +35,7 @@ async function versions(root,watch,files,privateInputs=new Map()){
   return {hash:hash.digest('hex'),bodyVersion:body.digest('hex')}
 }
 
-const garmentSources=['garment.py','garment_portable.py']
+const garmentSources=['garment.py','garment_portable.py','garment_cuda.py']
 
 async function clothVersions(root,watch){
   const version=async files=>(await versions(root,watch,['setup.sh',...files].map(f=>'scripts/cloth-bake/'+f))).hash
@@ -50,7 +52,6 @@ async function previewVersions(root,watch,web=false){
     'src/motion/preview-input.js','src/motion/preview-layout.js'])
   // The generated data and the source modules that load it are distinct inputs.
   const pack=new Map(tables.map(key=>['Tables/'+key,resolveTable('src/'+key)]))
-  pack.set('Runtime/motion/Idle.fmo',resolveAsset('public/motion/Idle.fmo'))
   return versions(root,watch,[...files,
     ...['setup.sh',...garmentSources,'solve.py','knit_motion.py','pullover.py','apple_optimizer.py','fold.py','body.py','body.cpp'].map(f=>'scripts/cloth-bake/'+f)],web?new Map():pack)
 }

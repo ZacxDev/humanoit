@@ -82,3 +82,13 @@ test('web fullness uses only free space and leaves the nail ends alone',()=>{
   const nail=rig()
   assert.deepEqual(nail({}),nail({toeSideFill:100}))
 })
+
+test('posing a close-set foot respects proportional gaps with a protected contact margin',()=>{
+  const pose=rig(.01646)
+  const sample=scale=>pose({toeGather:100,left:{toeGapScale:scale}})
+  const tight=sample(-75),base=sample(0),wide=sample(100)
+  const gap=p=>p[12]-p[6]
+  assert.ok(gap(tight)<gap(base)&&gap(wide)>gap(base))
+  assert.ok(gap(tight)>.00022)
+  assert.deepEqual(tight.slice(45),wide.slice(45))
+})

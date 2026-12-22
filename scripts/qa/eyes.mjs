@@ -2,10 +2,10 @@ import {studio} from './material-mode.mjs'
 import {chromium} from 'playwright-core'
 import {mkdir,writeFile,readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import {eyePresets,checkedPair,eyePatterns,eyeLimits,namedEyes} from '../../src/portrait/creator-eyes.js'
+import {eyePresets,checkedPair,eyePatterns,eyeLimits,defaultEyes} from '../../src/portrait/creator-eyes.js'
 const port=process.env.PORT||5848,out='output/qa/eyes-'+port+'/'
-const origin='http://127.0.0.1:'+port+'/'
-const url=origin+'?preset=ue:Ada&tool=Eyes&tab=Style&motion=off&qa=1'
+const origin='http://127.0.0.1:'+port+'/editor'
+const url=origin+'?preset=asian&tool=Eyes&tab=Style&motion=off&qa=1'
 await mkdir(out,{recursive:true})
 const b=await chromium.launch({channel:'chrome',headless:true})
 const context=await b.newContext({acceptDownloads:true,viewport:{width:1496,height:948}})
@@ -13,6 +13,9 @@ const results={errors:[],patterns:[],stock:[],controls:{},times:[]}
 const open=async()=>{
  const page=await context.newPage()
  page.setDefaultTimeout(20000)
+ page.on('request',r=>{
+   if(/\/(?:iris-\d+\.bin|pattern-\d+\.webp|preset-\d+\.webp|sclera\.bin)$/.test(new URL(r.url()).pathname))results.errors.push(r.url())
+ })
  page.on('pageerror',e=>{results.errors.push(e.message);console.error(e)})
  page.on('console',m=>{if(m.type()==='error'){results.errors.push(m.text());console.error(m.text().slice(0,300))}})
  return page
@@ -46,8 +49,9 @@ const upload=async(page,name,source,file)=>{
 }
 try{
  await p.goto(url);await wait();await studio(p);await root.waitFor()
- assert.deepEqual(await state(),checkedPair(namedEyes('Ada')))
- await shot('ada')
+ await tool('Iris');await click('Creator')
+ assert.deepEqual(await state(),checkedPair(defaultEyes))
+ await shot('default')
  await tool('Presets')
  for(const [i,preset] of eyePresets.entries()){
    const start=performance.now()
@@ -108,17 +112,22 @@ try{
  await click('Save eye preset')
  const file=await receive(()=>click('Download eyes'),'')
  assert.deepEqual(JSON.parse(await readFile(file)).eyes,custom)
- await click('Character eyes');await click('Glass test')
+ await click('Creator defaults');await click('Glass test')
  assert.deepEqual(await state(),custom)
- await click('Character eyes');await upload(p,'Load eye preset',root,file)
+ await click('Creator defaults');await upload(p,'Load eye preset',root,file)
  await p.waitForFunction(()=>forma.s.look.creatorEyes?.EyeRight.Iris.IrisPattern==='Iris003')
  assert.deepEqual(await state(),custom)
  assert.deepEqual(await digest(),customHashes)
- const project=await receive(async()=>{await button('Export',p).click();await p.getByRole('button',{name:/Editable project/}).click()},'')
+ // Exercise the actual project codec in memory without accepting an export
+ // agreement or writing character packages to disk.
+ const project=await p.evaluate(async()=>{
+   const {bundle}=await import('/src/app/storage.js')
+   return Array.from(await bundle(forma.snapshot(true)))
+ })
  const other=await open()
- await other.goto(origin+'?preset=asian&tab=Style&tool=Eyes&qa=1&motion=off');await wait(other);await studio(other)
- await upload(other,'Import',other,project)
- await other.waitForFunction(()=>forma.s.preset==='ue:Ada')
+ await other.goto(url);await wait(other);await studio(other)
+ assert.equal(await other.evaluate(bytes=>forma.importDocument(
+   new File([new Uint8Array(bytes)],'eyes.humanoit')),project),true)
  await wait(other)
  assert.deepEqual(await state(other),custom)
  assert.deepEqual(await digest(other),customHashes)

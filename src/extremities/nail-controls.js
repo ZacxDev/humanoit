@@ -17,6 +17,8 @@ export function addNailControls({shape,hands,fingers,feet,toes,labels,digitContr
     const group=labels[i+5]
     shape(feet,group,id+'NailLateral','Nail toward little toe',-2,2,'mm',.1)
     shape(feet,group,id+'NailAxial','Nail toward tip',-2,2,'mm',.1)
+    shape(feet,group,id+'NailPlateWidth','Plate width',-25,22)
+    shape(feet,group,id+'NailPlateLength','Plate length',-25,18)
     shape(feet,group,id+'NailInset','Nail side margin',0,.8,'mm',.05)
     shape(feet,group,id+'NailSeat','Nail bed depth',0,100)
     shape(feet,group,id+'NailEdge','Free edge',-.6,3,'mm',.1)

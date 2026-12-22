@@ -1,7 +1,5 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFile} from 'node:fs/promises'
-import {resolveAsset} from '../../services/epic-paths.mjs'
 import {captureTake,takeTrack} from '../../src/motion/take.js'
 import {previewDecoder} from '../../src/motion/preview-decode.js'
 import {HEAD} from '../../src/head/archive.js'
@@ -10,8 +8,8 @@ const voice={length:5.13,fps:50,face:true,sampler:()=>t=>({raw:Float32Array.of(t
 test('speech keeps every 50 Hz facial sample while the standing body moves across the loop',async()=>{
   const data=captureTake(ctx,voice,{voice:true})
   const raw=data.raw.slice()
-  const track=await takeTrack(data,{Idle:await readFile(resolveAsset('public/motion/Idle.fmo'))})
-  const sample=track.sampler()
+  const track=await takeTrack(data)
+  const sample=track.sampler({rig:{jointNames:['pelvis','head']}})
   const first=sample(0).rotations.slice()
   assert.notDeepEqual(sample(1.4).rotations,first)
   for(let i=0;i<data.count;i++)assert.equal(sample(i/50).raw[0],raw[i*263])

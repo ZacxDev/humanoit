@@ -27,7 +27,7 @@ test('head-and-chest portrait (face 0.199 of the image, 239 px) gets the face fi
   const c=classify(evalRow('chawla'))
   assert.equal(c.view,null)
   assert.equal(c.closeUp,true)
-  assert.deepEqual(steps(c),['head','face','appearance','mouth','hair'])
+  assert.deepEqual(steps(c),['head','face','appearance','mouth','nose','hair'])
 })
 
 test('faces either side of the old 0.25 cutoff get the face fits AND the upper-body fit',()=>{

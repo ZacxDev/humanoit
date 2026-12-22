@@ -102,6 +102,8 @@ export function planMatch(classified,{locked=false,fixed=false,engine='epic'}={}
         if(mode==='all')allowed.add('head')
         // Mouth width on a render with the matched look (mouth.js).
         if(!locked)steps.push({region:'mouth'})
+        // Nose shape on renders with the matched look (nose/step.js); optional, skips without its models.
+        if(!locked)steps.push({region:'nose'})
       }
       steps.push({region:'hair'})
       for(const k of hairPaths){allowed.add(k);denied.delete(k)}

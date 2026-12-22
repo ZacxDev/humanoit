@@ -1,4 +1,4 @@
-// Requires the local Studio hairstyles pack and a dev server. Count scene
+// Uses the local procedural bob on a dev server. Count scene
 // draws independently of monitor refresh, then report a warmed orbit.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
@@ -12,7 +12,11 @@ try{
   const url=new URL('editor.html?qa=1&preset=asian&tab=Hair&motion=off',process.env.HUMANOIT_URL||'http://127.0.0.1:5848/')
   await page.goto(url.href)
   await page.waitForFunction(()=>window.humanoit&&!humanoit.loading)
-  await page.getByRole('button',{name:'Apply Bob Straight',exact:true}).click()
+  await page.evaluate(async()=>{
+    const {settings}=await import('/src/hair-studio/curves.js')
+    humanoit.edit(s=>Object.assign(s.look,{hair:'studio',showHair:true,
+      groom:{...settings('bob'),density:20000,renderMode:'strands'}}))
+  })
   await page.waitForFunction(()=>!humanoit.loading&&humanoit.stage.figure.studio.view?.mesh.visible)
   const result=await page.evaluate(async()=>{
     const {stage,view}=humanoit,{renderer,orbit,figure:{studio}}=stage
@@ -52,7 +56,7 @@ try{
     times.sort((a,b)=>a-b)
     const orbitStats={draws,frames:times.length,fps:1000*times.length/(last-start),
       median:times[48],p95:times[91],calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
-      fibers:fibers.ids.length,instances:mesh.geometry.instanceCount,reorders:mesh.geometry.index.version-index}
+      fibers:fibers.ids.length,reorders:mesh.geometry.index.version-index}
     shadows=draws=0
     studio.shake()
     const worker=studio.simulation instanceof Worker
@@ -73,14 +77,18 @@ try{
     // edited cuts. Compare the actual framebuffer, including the silhouette.
     const {strands}=await import('/src/hair-studio/render.js')
     const look=stage.look
-    const ref=strands({...studio.base,anchors:null},studio.styled,look.groom,studio.scalp,fibers,studio.contact)
-    ref.update(look)
-    mesh.parent.add(ref.mesh)
+    const {N}=await import('/src/hair-studio/curves.js')
+    const sample={...fibers,inner:new Uint8Array(fibers.ids.length),widths:new Uint8Array(fibers.ids.length*N).fill(180)}
+    const reference=anchors=>strands({...studio.base,anchors},studio.styled,look.groom,studio.scalp,sample,studio.contact)
+    const ref=reference(null),shared=reference(true)
+    ref.update(look);shared.update(look)
+    mesh.parent.add(ref.mesh,shared.mesh)
+    mesh.visible=false
     const gl=renderer.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
     const a=new Uint8Array(w*h*4),b=new Uint8Array(a.length)
     function read(buffer){
-      mesh.visible=buffer===a
-      ref.mesh.visible=!mesh.visible
+      shared.mesh.visible=buffer===a
+      ref.mesh.visible=!shared.mesh.visible
       stage.render()
       gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,buffer)
     }
@@ -93,7 +101,8 @@ try{
       }
     }finally{
       mesh.visible=true
-      ref.dispose()
+      orbitStats.instances=shared.mesh.geometry.instanceCount
+      ref.dispose();shared.dispose()
     }
     return {gizmo,extra,burst,orbitStats,shake,meanError:difference/(3*a.length),glError:gl.getError()}
   })

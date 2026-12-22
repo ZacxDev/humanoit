@@ -1,9 +1,30 @@
-import {meshPattern} from '../clothing/pattern.js'
-import {isPullover} from '../clothing/definitions.js'
+import {cutKey,drapeKey,fitKey,readDrape,packDrape} from '../clothing/drape.js'
+import {samePose} from '../clothing/rest-fit.js'
+import {fittedBandKeys} from '../clothing/contact.js'
+import {meshPattern} from '../clothing/pattern-mesh.js'
+import {normalizePattern,updateAnchors} from '../clothing/pattern.js'
 import {patternSurface,measurePattern} from '../clothing/loose.js'
 import {bodyColliders} from '../clothing/cloth-contact.js'
 import {displayMesh} from '../clothing/loose-surface.js'
-import {garmentInput,solveGarments} from '../clothing/nedo.js'
+import {garmentInput,solveGarments,settlePattern} from '../clothing/nedo.js'
+
+// A cold click can beat the editor's automatic settle. Use the same
+// fitting pose and quantization as a saved bake without editing the project.
+export async function patternReference({body,model,items,rebuild},{pattern,item},progress){
+  const cut=cutKey(model.restPositions,pattern,undefined,fitKey(model.restPositions,body,item))
+  const bands=item.type==='skirt'||item.type==='dress'?fittedBandKeys({items}):null
+  const key=drapeKey(cut,item,normalizePattern(item.pattern,item.type,true),bands)
+  const base=updateAnchors(pattern,body,model,pattern.positions.slice())
+  const rotations=model.rotations
+  let record=item.drape
+  if(record?.key!==key||!samePose(record.rotations,rotations)||record.offsets.length!==base.length/3*8){
+    const packet=garmentInput(body,[model.positions],[{pattern,item,poses:[base]}])
+    const {positions}=await settlePattern(packet,undefined,base,progress,rebuild)
+    record=packDrape({key,base,rotations},positions)
+  }
+  const delta=readDrape(record)
+  return base.map((v,i)=>v+delta[i])
+}
 
 // The section workers supply moving attachments. Only after their overlaps
 // have been blended can we integrate one continuous garment trajectory.
@@ -29,12 +50,19 @@ export async function previewCloth({body,items,model,rebuild},samples,layouts,pr
       })
       parts.push({pattern,cloth,display,item,slots,poses})
     }
-    if(item.pattern||item.type==='jacket'||isPullover(item.type))layer++
+    // Match preview-section's collision layers, including footwear and fitted shells.
+    layer++
   }
   if(!parts.length)return
+  const fitted=parts.filter(p=>!p.pattern.pleats&&p.pattern.pins.length)
+  const share=fitted.length ? .2 : 0
+  for(const [i,part] of fitted.entries()){
+    part.reference=await patternReference({body,model,items,rebuild},part,
+      value=>progress?.(share*(i+value)/fitted.length))
+  }
   const frames=samples.map(s=>s.positions[0].subarray(0,body.anchor.length))
   const packet=garmentInput(body,frames,parts)
-  const {read,stats}=await solveGarments(packet,undefined,progress,rebuild)
+  const {read,stats}=await solveGarments(packet,undefined,value=>progress?.(share+(1-share)*value),rebuild)
   for(let k=0;k<samples.length;k++){
     const s=samples[k],layers=[]
     const tree=bodyColliders(body,{positions:frames[k]})[0].tree

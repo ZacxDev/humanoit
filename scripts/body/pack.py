@@ -12,12 +12,15 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = Path(os.environ.get("HUMANOIT_EPIC_ROOT", Path.home() / "Humanoit/PrivateAssets/Epic")) / "Addons/body"
+HOME = Path(os.environ.get("HUMANOIT_HOME") or Path.home() / "Humanoit")
+if not HOME.is_absolute():
+    raise SystemExit("HUMANOIT_HOME requires an absolute path.")
+OUT = Path(os.environ.get("HUMANOIT_EPIC_ROOT", HOME / "PrivateAssets/Epic")) / "Addons/body"
 SRC = (
     Path(
         os.environ.get(
             "MHR_ASSETS_DEST",
-            Path.home() / "Humanoit/PrivateAssets/Models/Momentum",
+            HOME / "PrivateAssets/Models/Momentum",
         )
     )
     / "assets"

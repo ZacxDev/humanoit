@@ -37,3 +37,28 @@ test('bounded light fit respects rejected geometry and retains the original stat
   assert.equal((await searchLight(fit.state,cost,()=>true,step,30)).state,fit.state)
   await assert.rejects(searchLight(state,cost,()=>true,()=>{throw Error('cancelled')},30),/cancelled/)
 })
+
+test('light-only mode tests key direction while preserving every material and head setting',async()=>{
+  const state={look:{lightAngle:18,skinScatter:5,skinRoughness:61},head:{anatomy:{left:{cheekCurve:-8}}}}
+  const cost=s=>{
+    assert.equal(s.head,state.head)
+    assert.equal(s.look.skinScatter,5)
+    assert.equal(s.look.skinRoughness,61)
+    assert.ok(!('skinShadow' in s.look))
+    return Math.abs(s.look.lightAngle+60)
+  }
+  const result=await searchLight(state,cost,()=>assert.fail('geometry changed'),()=>{},30,true)
+  assert.equal(result.state.look.lightAngle,-60)
+  assert.equal(state.look.lightAngle,18)
+  assert.equal(result.info.end,0)
+})
+
+test('a lighting pass can choose another rig and turn it without touching the original',async()=>{
+  const state={look:{light:'side',lightAngle:25},head:{}}
+  const cost=s=>s.look.light==='front'?Math.abs(s.look.lightAngle-45):55
+  const rigs=[{light:'front',lightAngle:0}]
+  const result=await searchLight(state,cost,null,()=>{},30,true,rigs)
+  assert.equal(result.state.look.light,'front')
+  assert.equal(result.state.look.lightAngle,45)
+  assert.deepEqual(state.look,{light:'side',lightAngle:25})
+})

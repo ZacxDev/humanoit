@@ -1,4 +1,7 @@
-import {smoothingStroke} from '../head/smoothing.js'
+import {viewportCursor} from './viewport-cursor.js'
+import {smoothingStroke,smoothZone} from '../head/smoothing.js'
+import {pickFaceVertex,trackFaceBrush} from './face-brush.js'
+import {applyFaceRelax,createFaceRelax} from './face-relax.js'
 import {pairedDrag,regionDrag} from './dual-blend.js'
 import {poseGizmo,posing} from './pose-gizmo.js'
 import {blocksRigEdit} from '../rig/schema.js'
@@ -30,7 +33,8 @@ export function overlay(ctx,root){
   const pose=poseGizmo(ctx,root)
   const v=new T.Vector3(),p=new T.Vector3(),facing=new T.Vector3(),cam=new T.Vector3(),normal=new T.Vector3(),rc=new T.Raycaster()
   let width,height,position,dragging=false,hover=null,wheel=''
-  let dragKey,brushCursor
+  let dragKey,brushCursor,brushRadius,brushPointer,brushVertex,brushMessage,cancelBrush
+  const clearCursor=viewportCursor(ctx.stage.orbit,ctx)
   const pick=landmarkPicker(ctx,root,()=>dragging)
   function pos(x,y,z){
     v.set(x,y,z).add(position).project(ctx.stage.camera)
@@ -114,16 +118,18 @@ export function overlay(ctx,root){
       layer?.draw(false)
       return ''
     }
+    const settings=!edit&&ctx.stage.pipeline?.look.rigOverlay
     const names=b.jointNames,chosen=ctx.joint,end=edit&&ctx.boneEnd,all=ctx.allBones
     const momentum=b.engine==='momentum'
     const main=k=>momentum?!/(_proc|_null|_twist|_teeth|_tongue\d|_talocrural|_subtalar|_transversetarsal)$/.test(k):mainRig.has(k)||fingerPattern.test(k)
-    const enabled=k=>all||main(k)||k===chosen
+    const isDigit=k=>fingerPattern.test(k)||momentum&&/(pinky|thumb|ring|index|middle)/.test(k)
+    const enabled=k=>(settings?.fingers!==false||!isDigit(k))&&(all||main(k)||k===chosen)
     const points=names.map((_,id)=>project(m.joints,id))
     const parents=b.parents
     const targets=[],bones=[]
     let links='',dots='',selected='',picked=false
     for(let i=all||names[0]===chosen?0:1;i<names.length;i++){
-      const name=names[i],digit=fingerPattern.test(name)||momentum&&/(pinky|thumb|ring|index|middle)/.test(name)
+      const name=names[i],digit=isDigit(name)
       if(!enabled(name))continue
       const a=points[i]
       const attr='data-joint="'+esc(name)+'"'
@@ -143,7 +149,7 @@ export function overlay(ctx,root){
       }
       if(!visible(a,cell?.[0],cell?.[1]))continue
       const small=digit||!main(name)
-      const radius=active?5.5:small?2.4:4.5
+      const radius=(active?5.5:small?2.4:4.5)*(settings?.joints??100)/100
       const hit=small&&!active?4:9
       if(edit)targets.push({name,a,radius:hit})
       const title=labels.get(name)||name
@@ -154,7 +160,8 @@ export function overlay(ctx,root){
       }else dots+=dot
     }
     const controls=layer?.draw(edit&&picked&&showControls,targets,labels.get(chosen),bones)||''
-    return '<g class="rig">'+links+controls+dots+selected+'</g>'
+    const style=settings?' opacity="'+settings.opacity/100+'" style="--bone-scale:'+settings.width/100+'"':''
+    return '<g class="rig"'+style+'>'+links+controls+dots+selected+'</g>'
   }
   function bodyRegions(){
     if(ctx.tab!=='Body'||ctx.sub!=='Blend'||ctx.bodyMarkers===false||!ctx.library||!ctx.pickRegion)return ''
@@ -191,11 +198,20 @@ export function overlay(ctx,root){
       const camera=ctx.stage.camera,ndc=center.clone().project(camera)
       const unit=ndc.clone();unit.y+=2/height
       const px=.001/unit.unproject(camera).distanceTo(center)
+      const photo=photoGuide(ctx,[(ndc.x+1)*width/2,(1-ndc.y)*height/2],px)
       if(ctx.sub==='Precision'&&ctx.precision.mode==='Smooth'&&ctx.adding&&brushCursor){
         const [x,y]=brushCursor
-        return balance+circle(x,y,ctx.precision.brush.radius*px,'precision-radius')
+        const brush=ctx.precision.brush
+        const paused=dragging&&brushVertex==null
+        const cls=(paused?' paused':dragging?' working':'')+(brush.mode==='Restore'?' restore':'')
+        // At a close perspective zoom, the skin can be well in front of
+        // the head pivot. Project the ring at the actual surface depth.
+        const depth=camera.isPerspectiveCamera&&brushVertex!=null?
+          -p.fromArray(ctx.stage.model.positions,3*brushVertex).add(position).applyMatrix4(camera.matrixWorldInverse).z:0
+        brushRadius=brush.radius*(depth>0?.0005*height*camera.projectionMatrix.elements[5]/depth:px)
+        return photo+balance+circle(x,y,brushRadius,'precision-radius face-brush'+cls)+
+          (paused?label(x,y-brushRadius-17,'Move onto editable skin'):'')
       }
-      const photo=photoGuide(ctx,[(ndc.x+1)*width/2,(1-ndc.y)*height/2],px)
       const front=id=>{
         p.fromArray(m.positions,3*id)
         facing.copy(camera.position).sub(position).sub(p).normalize()
@@ -252,6 +268,10 @@ export function overlay(ctx,root){
     return lines+labels
   }
   function paint(){
+    if(!canBrush()){
+      brushCursor=null
+      cancelBrush?.()
+    }
     pick.refresh()
     if(ctx.dom.references.active||ctx.fullImage||!posing(ctx)||ctx.poseBones===false)pose.draw(false)
     if(!ctx.stage?.model||!ctx.model)return
@@ -397,10 +417,18 @@ export function overlay(ctx,root){
     window.addEventListener('blur',end);window.addEventListener('keydown',end,true)
   }
   svg.addEventListener('pointerdown',markerDrag)
+  function canBrush(){
+    return ctx.adding&&ctx.tab==='Face'&&ctx.sub==='Precision'&&ctx.precision?.mode==='Smooth'&&
+      !ctx.loading&&!ctx.fullImage&&!ctx.comparing&&!ctx.dom.references.active&&!blocksRigEdit(ctx.s,ctx.tab,ctx.sub)
+  }
+  function brushPick(x,y,r=root.getBoundingClientRect()){
+    return pickFaceVertex(ctx,{x:2*(x-r.left)/r.width-1,y:1-2*(y-r.top)/r.height})
+  }
   function brushHover(event){
-    if(!ctx.adding||ctx.tab!=='Face'||ctx.sub!=='Precision'||ctx.precision.mode!=='Smooth')return
+    if(!canBrush()||brushPointer!=null&&event.pointerId!==brushPointer)return
     const rect=root.getBoundingClientRect()
-    brushCursor=event.type==='pointerleave'?null:[event.clientX-rect.left,event.clientY-rect.top]
+    brushCursor=event.type==='pointerleave'||!dragging&&(event.buttons||event.altKey)?null:[event.clientX-rect.left,event.clientY-rect.top]
+    if(brushCursor&&!dragging)brushVertex=brushPick(event.clientX,event.clientY,rect)
     paint()
   }
   function faceVertex(event){
@@ -414,45 +442,53 @@ export function overlay(ctx,root){
     const distance=i=>p.fromArray(ctx.model.positions,3*i).add(position).distanceToSquared(hit.point)
     return candidates.sort((a,b)=>distance(a)-distance(b))[0]
   }
-  function brushDrag(event,vertex){
+  function brushDrag(event){
     if(ctx.pending)return
-    const stroke=smoothingStroke(ctx.body,ctx.s.head.smoothing,ctx.precision.brush)
-    const events=new AbortController(),options={signal:events.signal}
-    const orbit=ctx.stage.orbit,enabled=orbit.enabled
-    orbit.enabled=false;dragging=true
-    function apply(id){
-      if(id==null)return
-      const weights=stroke(id)
-      if(weights)ctx.edit(s=>{(s.head.smoothing??={}).paint=weights},'drag')
-    }
-    function end(e){
-      if(e.pointerId!=null&&e.pointerId!==event.pointerId)return
-      if(e.type==='keydown'){
-        if(e.key!=='Escape')return
-        e.preventDefault();e.stopImmediatePropagation()
+    const notify=(message,error)=>{brushMessage=message;ctx.notify(message,error)}
+    if(!ctx.body.head.picker)return notify('The face brush is still loading.')
+    ctx.eyes.set('off')
+    const brush=ctx.precision.brush,{mode}=brush,local=mode==='Smooth'||mode==='Restore'
+    let stroke,vertex
+    try{
+      vertex=brushPick(event.clientX,event.clientY)
+      if(vertex==null)return notify('Choose a spot on the face.')
+      stroke=local?createFaceRelax(ctx,brush):{
+        canDab:id=>ctx.body.head.canDetail(id)&&smoothZone(ctx.body.anchor,id),
+        dab:smoothingStroke(ctx.body,ctx.s.head.smoothing,brush)
       }
-      events.abort();orbit.enabled=enabled;dragging=false
-      if(!ctx.pending)return
-      if(e.type==='pointerup')ctx.edit(()=>{},'end')
-      else{
-        ctx.s.head=ctx.pending.s.head;ctx.pending=null
-        ctx.draw();ctx.panel(true);ctx.repaint()
+      if(!stroke.canDab(vertex))return notify(local?
+        'Choose exposed facial skin, away from the eyelid or lip opening.':'Brush the cheeks, chin or forehead.')
+    }catch(error){return notify(error.message,true)}
+    dragging=true;brushPointer=event.pointerId;brushVertex=vertex;brushHover(event)
+    cancelBrush=trackFaceBrush(ctx,event,{
+      vertex,stroke,local,notify,pick:brushPick,spacing:Math.max(2,brushRadius*.32),
+      write:(s,result)=>{
+        if(ctx.dom.toast.textContent===brushMessage)ctx.dom.toast.classList.remove('show')
+        brushMessage=undefined
+        if(local)applyFaceRelax(s,result)
+        else (s.head.smoothing??={}).paint=result
+      },
+      active:()=>canBrush()&&ctx.precision.brush.mode===mode,
+      cursor:id=>{
+        const redraw=(brushVertex==null)!==(id==null)
+        brushVertex=id
+        if(redraw)paint()
+      },
+      done:cancel=>{
+        dragging=false;brushPointer=cancelBrush=null
+        if(cancel||event.pointerType==='touch')brushCursor=null
       }
-    }
-    window.addEventListener('pointermove',e=>{
-      if(e.pointerId===event.pointerId)apply(faceVertex(e))
-    },options)
-    for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,end,options)
-    window.addEventListener('keydown',end,{...options,capture:true})
-    apply(vertex)
+    })
   }
   function add(event){
     if(!ctx.adding||ctx.tab!=='Face'||ctx.sub!=='Precision'||dragging||event.button!==0||event.target.tagName!=='CANVAS')return
     if(ctx.loading||ctx.fullImage||ctx.comparing||ctx.dom.references.active||blocksRigEdit(ctx.s,ctx.tab,ctx.sub))return
+    const brush=ctx.precision.mode==='Smooth'
+    if(brush&&(event.altKey||event.isPrimary===false))return
     event.preventDefault();event.stopPropagation()
+    if(brush)return brushDrag(event)
     const vertex=faceVertex(event)
     if(vertex==null)return
-    if(ctx.precision.mode==='Smooth')return brushDrag(event,vertex)
     if(!ctx.body.head.canDetail(vertex))return ctx.notify('Choose a point on the editable face.')
     return addPoint(ctx,vertex)
   }
@@ -460,7 +496,8 @@ export function overlay(ctx,root){
   root.addEventListener('pointermove',brushHover)
   root.addEventListener('pointerleave',brushHover)
   return {paint,skeleton,pose,hover(id,redraw=true){hover=id;if(redraw)paint()},dispose(){
-    pick.dispose();pose.dispose();svg.remove();root.removeEventListener('pointerdown',add,true)
+    cancelBrush?.()
+    clearCursor();pick.dispose();pose.dispose();svg.remove();root.removeEventListener('pointerdown',add,true)
     root.removeEventListener('pointermove',brushHover);root.removeEventListener('pointerleave',brushHover)
   }}
 }

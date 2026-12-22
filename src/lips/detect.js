@@ -115,6 +115,7 @@ function tracePixels(photo,seed){
   const a=tip(x0,y0,1),b=tip(x1,y1,-1)
   if(Math.abs(b-a)>span*.75)throw invalid()
   const columns=[]
+  let enamelSeen=false
   for(let i=1;i<32;i++){
     const t=i/32,x=x0+t*span,line=a+(b-a)*t
     const c=y=>read(color,x,y),l=y=>read(light,x,y)
@@ -174,6 +175,7 @@ function tracePixels(photo,seed){
       while(lo>top+step&&enamel(lo-1))lo--
       while(hi<bottom-step&&enamel(hi+1))hi++
       if(hi-lo>=2*step){
+        enamelSeen=true
         up=lo;down=hi
         while(up>top+step&&l(up-1)<threshold)up--
         while(down<bottom-step&&l(down+1)<threshold)down++
@@ -181,14 +183,34 @@ function tracePixels(photo,seed){
     }
     const rise=clamp((l(seam+2*step)-l(seam)-.16)*4,0,1)
     const contact=clamp(seam+.5*step*rise,top,bottom)
-    columns.push({x,top,bottom,contact,up,down,contrast})
+    // A graded contact shadow can be wide at its shoulders but narrow at
+    // half depth. Count contiguous dark pixels relative to this column's
+    // own lip tone, so a dark aperture still survives in low light.
+    let core=0
+    if(seed&&down-up>span*.045){
+      let floor=threshold,run=0
+      for(let y=up;y<=down;y++)floor=Math.min(floor,l(y))
+      const halfDepth=average(threshold,floor)
+      for(let y=up;y<=down;y++){
+        run=l(y)<=halfDepth?run+1:0
+        core=Math.max(core,run-1)
+      }
+    }
+    columns.push({x,top,bottom,contact,up,down,contrast,core})
   }
   const clear=columns.filter(p=>p.contrast>.045).length/columns.length
-  const open=columns.filter(p=>p.down-p.up>span*.045).length>=5
+  const wide=columns.filter(p=>p.down-p.up>span*.045)
+  // Only favor contact if both sources agree. Keep visible teeth, a
+  // sustained dark core, parted landmarks and unseeded crops unchanged.
+  const checkContact=!!seed&&wide.length>=5&&!enamelSeen&&
+    wide.every(p=>at(seed.innerLower,p.x)-at(seed.innerUpper,p.x)<.02*span)&&
+    wide.filter(p=>p.core>Math.min(.04*span,.65*(p.down-p.up))).length<5
+  const open=wide.length>=5&&!checkContact
   const thickness=columns.reduce((sum,p)=>sum+p.bottom-p.top,0)/columns.length
   if(thickness<.055*span||thickness>.65*span||(!seed&&clear<.18))throw invalid()
   const out={source:seed?'Face landmarks':'Mouth crop',confidence:clamp((seed ? .56 : .32)+.37*clear,0,.95)}
   if(seed?.face)out.face=seed.face
+  if(checkContact)out.checkContact=true
   for(const [key,field] of Object.entries({upper:'top',innerUpper:open?'up':'contact',innerLower:open?'down':'contact',lower:'bottom'})){
     const path=out[key]=[[x0,a]]
     for(let i=1;i<columns.length;i+=2){

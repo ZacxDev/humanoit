@@ -1,5 +1,3 @@
-import {loadDental} from '../head/dental.js'
-import {prepareHeadMaterials} from '../portrait/head-material.js'
 import {previewBody} from './preview-body.js'
 import {eyePreview} from '../portrait/eye-preview.js'
 import * as T from 'three'
@@ -34,7 +32,7 @@ export async function createViewport(host){
   const data=await readEpic()
   data.engine='epic'
   const {anchor,triangles}=data
-  const [head,surface,asian]=await Promise.all([loadHead(data),createSurface(data),previewBody(data),loadDental(),prepareHeadMaterials()])
+  const [head,surface,asian]=await Promise.all([loadHead(data),createSurface(data),previewBody(data)])
   // This welded preview has no texture tiles. Leave room for the
   // scatter pass on WebGL devices with 16 fragment texture units.
   surface.material.defines.FACE_LAB=1

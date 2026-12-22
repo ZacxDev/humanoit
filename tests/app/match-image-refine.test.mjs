@@ -32,13 +32,14 @@ test('a library cut applied from a photo takes the sampled colour in its accent,
   const s={engine:'epic',attachments:{},head:{},look:{skin:'#c',hairColor:'#4f392c',hair:'none'},angles:{}}
   const ctx={s,loading:false,pending:null,motion:{active:false},fixed:false,dom:{busy:{textContent:''}},snapshot:()=>structuredClone(ctx.s),
     async task(_,fn){ctx.loading=true;try{return await fn()}finally{ctx.loading=false}},edit(w){w(ctx.s)},notify(){}}
-  const style={source:'epic',cut:'Hair_M_BobStraight',id:'epic:Hair_M_BobStraight',name:'Bob Straight',length:'medium',fringe:false}
+  const style={source:'library',id:'library:bob',name:'Bob',length:'medium',fringe:false}
   await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},{decode:async()=>({image:{},release(){}}),detect:async()=>found,locked:async()=>false,bodyHeight:()=>1.7,
     pixels:()=>paintHair(hairScene.pixels,found.hair),
     compute:async(_,[pair],f,scope,{base})=>({results:[],outcome:{state:base,placements:[[pair.key,{x:0,height:.3}]],changed:[]}}),
     appearance:async(_,state)=>({state,info:{skin:{changed:0}}}),
     hairStyles:async()=>[style],
-    groomFor:async()=>({groom:{cut:'Hair_M_BobStraight',accent:'#bc6746',rootColor:'#302522',gloss:36},item:null})})
+    groomFor:async()=>({groom:{cut:'custom',strandOnly:true,pending:false,accent:'#bc6746',rootColor:'#302522',gloss:36},item:{id:'wig-bob',name:'Bob.hair'}}),
+    attachGroom:async()=>{}})
   const g=ctx.s.look.groom
   assert.equal(ctx.s.look.hairColor,'#34221a')
   assert.deepEqual([g.accent,g.rootColor],['#34221a','#34221a'])

@@ -1,11 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFile} from 'node:fs/promises'
-import {resolveAsset} from '../../services/epic-paths.mjs'
-import {clips,readClip} from '../../src/motion/clip.js'
+import {clips,loadClip as get} from '../../src/motion/clip.js'
 import {faceCSV,faceCSVTemplate,sequenceCatalog,sequencePair,sequenceInfo,templateIds} from '../../src/motion/sequences.js'
 
-const get=async id=>readClip(id,await readFile(resolveAsset('public/motion/'+id+'.fmo')))
+const options={rig:{jointNames:['pelvis','head'],head:{rawControls:['jawOpen']}}}
 test('The specific list references the exact primary and secondary templates',async()=>{
  assert.deepEqual(Object.keys(clips),templateIds)
  assert.equal(templateIds.length,1)
@@ -14,11 +12,11 @@ test('The specific list references the exact primary and secondary templates',as
   for(const key of ['face','body']){
    const indexed=sequenceCatalog[id][key]
    assert.equal(!!indexed,!!original[key])
-   if(indexed)for(const field of ['asset','sha1','frames','fps'])assert.equal(indexed[field],original[key][field])
+   if(indexed)for(const field of ['asset','frames','fps'])assert.equal(indexed[field],original[key][field])
   }
   const pair=await sequencePair(id,id,null,async()=>original)
   for(const k of ['fps','length','frames'])assert.equal(pair[k],original[k])
-  const sample=pair.sampler(),same=original.sampler()
+  const sample=pair.sampler(options),same=original.sampler(options)
   for(const t of [0,.437*pair.length,pair.length]){
     const ref=same(t),test=sample(t)
     assert.deepEqual(test.raw,ref.raw)
@@ -34,13 +32,13 @@ test('Body sets the duration and the face can use the original keys beyond its f
  const b=await sequencePair('','Idle',null,cached)
  assert.equal(b.length,(face.face.frames-1)/face.face.fps)
  assert.ok(b.length>face.length)
- const x=a.sampler(),y=b.sampler(),z=body.sampler()
+ const x=a.sampler(options),y=b.sampler(options),z=body.sampler(options)
  for(const t of [1.87,b.length,35]){
    assert.deepEqual(x(t).rotations,z(t).rotations)
    assert.deepEqual(x(t).raw,y(t).raw)
  }
  const bodyOnly=await sequencePair('Idle','',null,cached)
- assert.equal(bodyOnly.sampler()(4).raw.some(Boolean),false)
+ assert.equal(bodyOnly.sampler(options)(4).raw.some(Boolean),false)
  assert.equal(sequenceInfo('absent',''),null)
  assert.equal(sequenceInfo('absent','Idle').frames,body.face.frames)
 })
@@ -60,4 +58,26 @@ test('CSV supports sparse channel order, uneven spacing, file duration, and vali
   'time,jawOpen,jawOpen\n0,1,0\n1,1,0','time,jawOpen\n0,0\n1,NaN']){
   assert.throws(()=>faceCSV(csv,names))
  }
+})
+
+test('Idle loops exactly and keeps independent blinks, glances and speech-free facial movement',async()=>{
+  const names=['jawOpen','mouthCornerPullL','eyeCheekRaiseL','eyeBlinkL','eyeLookRightL','eyeLookLeftL']
+  const rig={jointNames:['hand_l','pelvis','head'],head:{rawControls:names}}
+  const clip=await get('Idle'),sample=clip.sampler({rig})
+  assert.equal(clip.length,45.3)
+  assert.equal(clip.face.frames,2720)
+  assert.equal(clip.body.frames,1360)
+  const start=structuredClone(sample(0))
+  let blink=0,look=0
+  for(let i=0;i<clip.face.frames;i++){
+    const {raw}=sample(i/clip.face.fps)
+    assert.ok(raw[0]>0&&raw[1]>0&&raw[2]>0)
+    blink=Math.max(blink,raw[3])
+    look=Math.max(look,Math.abs(raw[4]-raw[5]))
+  }
+  assert.ok(blink>.8&&look>.1)
+  assert.deepEqual(sample(clip.length),start)
+  const reference=structuredClone(sample(2.125))
+  sample(29.2)
+  assert.deepEqual(sample(2.125),reference)
 })

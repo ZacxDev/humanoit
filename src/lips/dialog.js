@@ -4,35 +4,13 @@ import {inheritSource} from '../studio/material-slots.js'
 import {isRigged} from '../rig/schema.js'
 import {createTraceEditor} from './trace-editor.js'
 import {detectLips} from './detect.js'
-import {fitLips,projectLips,reliefHints} from './fit.js'
-import {captureLips,blendGenerated} from './surface.js'
+import {decodeLipPhoto,fitTracedLips} from './portrait.js'
+import {blendGenerated} from './surface.js'
 import {lipServiceStatus,generateLipHeight} from './nano.js'
 import {web} from '../platform/host.js'
 import {companionEnabled,ensureCompanion} from '../platform/companion.js'
-import {createLipPreview,refineLipColors,measureLipPose} from './preview.js'
+import {createLipPreview} from './preview.js'
 import './dialog.css'
-
-async function decode(blob,flip){
-  if(!blob||blob.size>32e6)throw Error('Choose a PNG, JPEG or WebP under 32 MB.')
-  const url=URL.createObjectURL(blob),image=new Image()
-  try{
-    image.src=url
-    await image.decode()
-    const w=image.naturalWidth,h=image.naturalHeight
-    if(w*h>48000000||w<32||h<16)throw Error('Use a clear photo between 32 × 16 pixels and 48 megapixels.')
-    const scale=Math.min(1,2048/Math.max(w,h))
-    const canvas=Object.assign(document.createElement('canvas'),{width:Math.round(w*scale),height:Math.round(h*scale)})
-    const g=canvas.getContext('2d',{willReadFrequently:true})
-    if(flip)g.setTransform(-1,0,0,1,canvas.width,0)
-    g.drawImage(image,0,0,canvas.width,canvas.height)
-    if(scale<1||flip){
-      const reduced=await new Promise(resolve=>canvas.toBlob(resolve))
-      if(!reduced)throw Error('Unable to prepare the reference.')
-      return decode(reduced,false)
-    }
-    return {image,pixels:g.getImageData(0,0,w,h)}
-  }finally{URL.revokeObjectURL(url)}
-}
 
 export function openLipDialog(ctx,fromFront=false){
   if(ctx.loading||ctx.pending||ctx.motion.active||ctx.comparing)return ctx.notify('Finish editing, stop playback and close Compare before fitting lips.')
@@ -158,7 +136,7 @@ export function openLipDialog(ctx,fromFront=false){
       message('Reading the reference…')
       if(useFront)file=new Blob([await getAsset(front.id)])
       else if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('Choose a PNG, JPEG or WebP.')
-      const decoded=await decode(file,useFront&&front.flip)
+      const decoded=await decodeLipPhoto(file,useFront&&front.flip)
       signal.throwIfAborted()
       ref=decoded
       editor?.destroy()
@@ -178,8 +156,10 @@ export function openLipDialog(ctx,fromFront=false){
       editor.setTrace(trace)
       source.textContent=trace.source+' · '+(trace.confidence<.5?'Check trace':'Auto trace')
       reset()
-      if(trace.confidence>=.5&&!fitOptionsEmpty())await fitCurrent(signal)
-      else if(fitOptionsEmpty())message('Select Shape or Surface to fit.')
+      if(trace.confidence>=.5&&!fitOptionsEmpty()){
+        await fitCurrent(signal)
+        if(trace.checkContact)message('A dark line may be a contact shadow. If the lips are apart, turn off Closed and choose Fit lips.')
+      }else if(fitOptionsEmpty())message('Select Shape or Surface to fit.')
       else message('Detection is uncertain. Correct the contours before fitting.')
     })
   }
@@ -192,29 +172,13 @@ export function openLipDialog(ctx,fromFront=false){
   async function fitCurrent(signal){
     const trace=editor.getTrace()
     if(!trace||fitOptionsEmpty())return
-    const params={data:ctx.body,head:base.head,trace}
-    const geom=checked(shape)
-    const solution=geom?await fitLips({...params,measure:h=>measureLipPose(ctx,base,h),image:ref.pixels,asymmetry:checked(asym),expression:checked(jaw),signal,progress:message}):
-      {...projectLips(params),head:base.head}
-    signal.throwIfAborted()
-    message('Capturing lip detail…')
-    const capture=checked(surface)?await captureLips(ref.image,trace,geom?{
-      body:ctx.body,positions:measureLipPose(ctx,base,solution.head),view:solution.view
-    }:null):null
-    signal.throwIfAborted()
-    message('Rendering your character…')
-    const sampler=await renderer(signal)
-    const {view,head}=solution
-    if(capture){
-      const {lowerShelf}=reliefHints(ref.pixels,trace)
-      if(lowerShelf!=null)capture.look.lowerLipShade=Math.round(lowerShelf)
-    }
-    const local=capture?await refineLipColors(sampler,head,capture.look,trace,view,ref.pixels,signal):
-      {pixels:await sampler.render(head,{},trace,view),look:null}
-    signal.throwIfAborted()
-    output={solution,local,trace,chart:capture?.chart,geom}
+    output=await fitTracedLips(ctx,base,ref,trace,{
+      geom:checked(shape),surface:checked(surface),asymmetry:checked(asym),expression:checked(jaw),
+      signal,message,renderer
+    })
+    const {solution,local,chart:url,geom}=output
     useAI=false
-    if(capture)chart.src=capture.chart
+    if(url)chart.src=url
     editor.setFit(geom?solution.lines:null)
     show(local.pixels)
     const placement=solution.placement?.portrait?'Portrait scale':'Crop proportions'

@@ -2,7 +2,7 @@ import {writeDNA} from '../epic/package-writer.js'
 import {loadRoutine} from '../motion/routines.js'
 import {getAsset,saveAsset,normalizeProject} from '../app/storage.js'
 import {checkRig,neutralState,detachRig,modes,rigSignature} from './schema.js'
-import {fittedShapes,decodeShapes} from './morphs.js'
+import {fittedShapes,decodeShapes,transientShapes} from './morphs.js'
 import {loadClip} from '../motion/clip.js'
 import {glb,posedRig} from '../studio/rig-export.js'
 import {joinRig} from './combined.js'
@@ -19,7 +19,7 @@ async function attach(s,key,bytes,name){
   s.attachments[key]=await saveAsset(bytes,name,{bytes:bytes.byteLength})
 }
 export async function buildRig(ctx,mode){
-  if(!modes.includes(mode)||ctx.s.engine!=='epic')throw Error('Choose a supported MetaHuman rig.')
+  if(!modes.includes(mode)||ctx.s.engine!=='epic')throw Error('Choose a supported character rig.')
   const step=progress(ctx)
   ctx.motion.stop()
   const s=detachRig(ctx.snapshot())
@@ -28,18 +28,19 @@ export async function buildRig(ctx,mode){
     const m=ctx.fitIdentity(false,neutral)
     const rig=joinRig(posedRig(b,m),b,m,neutral.head)
     rig.skeleton.dispose()
-    await step('Calibrating the neutral body…')
-    const body=await writeDNA(b,'body',m,neutral)
-    await step('Calibrating the face…')
-    const face=await writeDNA(b,'face',m,neutral)
+    const version=import.meta.env?.HUMANOIT_PROFILE_ONLY?2:1
+    if(version===1){
+      await step('Calibrating the neutral body…')
+      await attach(s,'rigBody',await writeDNA(b,'body',m,neutral),'body.dna')
+      await step('Calibrating the face…')
+      await attach(s,'rigFace',await writeDNA(b,'face',m,neutral),'face.dna')
+    }
     if(mode==='shapes'){
       const bytes=await fittedShapes(b.head,neutral.head,(i,n)=>step('Fitting expressions · '+i+' / '+n))
       await attach(s,'rigShapes',bytes,'expressions.ark.gz')
     }
     await step('Saving rig data…')
-    await attach(s,'rigBody',body,'body.dna')
-    await attach(s,'rigFace',face,'face.dna')
-    s.rig={version:1,mode,signature:await rigSignature({...s,rig:{mode}}),
+    s.rig={version,mode,signature:await rigSignature({...s,rig:{version,mode}}),
       options:{multi:!!ctx.rigMulti,reel:false,clip:null}}
     // The same validation path used on reopen catches nonportable recipes.
     await checkRig(normalizeProject(s,ctx.library),getAsset)
@@ -51,6 +52,21 @@ export async function removeRig(ctx){
   const doc=detachRig(ctx.snapshot())
   await ctx.replace(doc,{fit:false,keep:true,id:ctx.saveId})
   ctx.notify('Rig removed. Shape editing is available again.')
+}
+// Fit the face directly for a game export without creating DNA files,
+// locking the editor or replacing the user's existing animation rig.
+export async function exportGame(ctx,name,onGarments,options){
+  if(ctx.s.engine!=='epic')throw Error('Choose an editable character for game export.')
+  const state=neutralState(ctx.snapshot()),step=progress(ctx)
+  try{
+    await step('Preparing the game skeleton…')
+    const m=ctx.fitIdentity(false,state)
+    const shapes=await transientShapes(ctx.runtime.root.head,state.head,
+      (i,n)=>step('Fitting expressions · '+i+' / '+n))
+    ctx.stage.update(m,{...state.look,shade:'studio'},false)
+    return await withBakedHair(ctx,()=>glb(ctx.stage,name,ctx.resolution||2048,
+      {state,shapes,game:options||true,lod:options?.lod,progress:step},{onGarments}))
+  }finally{ctx.draw();ctx.repaint()}
 }
 export async function exportAnimation(ctx,name,onGarments){
   const s=ctx.snapshot()
@@ -75,8 +91,8 @@ export async function exportVoice(ctx,name,clip){
   const state=neutralState(ctx.snapshot()),step=progress(ctx)
   const fps=clip.length<=109?50:30
   const speechBody=await loadRoutine('quiet'),voice=clip
-  clip={...voice,body:true,planted:true,sampler(){
-    const face=voice.sampler(),stand=speechBody.sampler()
+  clip={...voice,body:true,planted:true,sampler(options){
+    const face=voice.sampler(),stand=speechBody.sampler(options)
     return t=>({...stand(t),raw:face(t).raw})
   }}
   try{

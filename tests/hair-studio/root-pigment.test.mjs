@@ -11,6 +11,7 @@ import {portraitArchive} from '../../src/hair-studio/locks/portrait-bake.js'
 import {readPortrait} from '../../src/hair-studio/locks/portrait-player.js'
 import {loadPortrait} from '../../src/hair-studio/locks/portrait-viewer.js'
 import {runtimeZip} from '../../src/hair-studio/locks/runtime.js'
+import {shellTint} from '../../src/hair-studio/shell-tint.js'
 
 const count=48,ids=Uint16Array.from({length:count},(_,i)=>i%2)
 const fibers={out:new Float32Array(count*stride),ids,cut:'custom',holds:Float32Array.of(.25,.25),
@@ -177,4 +178,15 @@ test('runtime pigment metadata and shader use the original rest stations',async(
   const painted=await runtime({...groom,rootOffsets:offsets(-22,30)})
   const values=painted.archive[painted.m.arrays.guideRootLengths.file]
   assert.deepEqual(new Float32Array(values.slice().buffer),Float32Array.of(0,.05))
+})
+
+test('a console portrait of a designed shell carries its colour correction; any other groom its raw colours',()=>{
+  // The player draws with the editor's shaders, so it gets what render.js draws (shell-tint.js).
+  const raw=readPortrait(packet(groom).bytes,packet(groom).manifest).m
+  const shell={...groom,strandOnly:true,shellTint:true}
+  const {bytes,manifest}=packet(shell),{m}=readPortrait(bytes,manifest)
+  const rgb=hex=>new Color(hex).toArray()
+  assert.deepEqual([raw.tint,raw.accent,raw.rootDye],[rgb(look.hairColor),rgb(groom.accent),rgb(groom.rootColor)])
+  assert.deepEqual([m.tint,m.accent,m.rootDye],[rgb(shellTint(look.hairColor)),rgb(shellTint(groom.accent)),rgb(shellTint(groom.rootColor))])
+  assert.notDeepEqual(m.tint,raw.tint)
 })

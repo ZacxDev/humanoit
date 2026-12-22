@@ -1,40 +1,37 @@
-import {test} from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createHash} from 'node:crypto'
-import {execFileSync} from 'node:child_process'
-import {validate} from '../../services/package-store.mjs'
-import {checkPython} from '../../services/character-head/index.mjs'
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {characterPackages,characterRoute,characterRoutes,managedFolder} from '../../services/character-catalog.mjs'
+import {installCharacter} from '../../services/character-install.mjs'
+import {readMountedFile} from '../../services/package-store.mjs'
+import pins from '../../services/character-pins.json' with {type:'json'}
+import files from '../../services/pack-files.json' with {type:'json'}
 
-test('same-size hairstyle revisions must match one complete size and hash pair',()=>{
-  const current=Buffer.from('new'),old=Buffer.from('old')
-  const pin=b=>({bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')})
-  const record={...pin(current),legacy:pin(old)}
-  for(const bytes of [current,old])assert.equal(validate(bytes,record),bytes)
-  const changed=Buffer.from(old)
-  changed[1]^=1
-  assert.throws(()=>validate(changed,record),/checksum/)
-  record.legacy.bytes++
-  assert.throws(()=>validate(old,record),/checksum/)
-})
-
-test('tiny fit differences across a float32 midpoint give identical strands and exact roots',async t=>{
-  const {available,python}=await checkPython()
-  if(!available)return t.skip('NumPy and SciPy are needed for local hair fitting')
-  execFileSync(python,['-IB','-c',`
-import numpy as np, runpy
-fit=runpy.run_path('services/character-grooms/convert.py')['fitted_positions']
-roots=np.array([[1.234567,-.987654,155.55555]],dtype='<f4')
-a=np.float32(.001)
-mid=(float(a)+float(np.nextafter(a,np.float32(1))))/2
-samples=np.array([[[1.,2.,3.],[mid,-mid,0.]]])
-left=samples-1e-12
-right=samples+1e-12
-assert left.astype('<f4')[0,1,0]!=right.astype('<f4')[0,1,0]
-x,y=fit(left,roots),fit(right,roots)
-assert x.tobytes()==y.tobytes()
-assert np.array_equal(x[:,0],roots*.01)
-assert abs(float(x[0,1,0])-mid*.01)<5e-7
-assert np.all(x[0,1,:2]!=0)
-assert not np.signbit(x[0,1,2])
-`])
+test('retired hairstyle packages are unavailable and existing private files stay untouched',async t=>{
+  assert.ok(!characterPackages.grooms)
+  assert.ok(!pins.groups.grooms)
+  assert.ok(!characterRoutes.has(characterRoute('grooms')))
+  const root=await mkdtemp(join(tmpdir(),'humanoit-retired-'))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const pack=join(root,'pack')
+  const folder=join(root,managedFolder,'grooms')
+  const base='Runtime/epic/grooms/'
+  await mkdir(pack)
+  await mkdir(join(folder,base),{recursive:true})
+  const old=['Hair_M_BobStraight','Hair_S_Casual']
+  for(const name of old){
+    assert.ok(!pins.inputs[name+'.uasset'])
+    assert.ok(!files[base+name+'.bin'])
+    await writeFile(join(folder,base,name+'.bin'),name)
+  }
+  await assert.rejects(installCharacter('grooms',{root,pack,signal:new AbortController().signal,progress:()=>{},
+    prepareTools:()=>assert.fail('unexpected setup'),receivePack:()=>assert.fail('unexpected download')}),
+    /Unknown character package/)
+  for(const name of old){
+    const key=base+name+'.bin'
+    await assert.rejects(readMountedFile(key,pack,root),/Unknown package file/)
+    assert.equal(await readFile(join(folder,key),'utf8'),name)
+  }
 })

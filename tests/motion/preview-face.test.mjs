@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import {read,rig} from '../../scripts/qa/shape.mjs'
 import {calculate,project} from '../../src/app/models.js'
 import {HEAD} from '../../src/head/archive.js'
-import {readClip} from '../../src/motion/clip.js'
 import {loadRoutine} from '../../src/motion/routines.js'
 import {animateIdentity} from '../../src/motion/frame.js'
 import {createDynamics} from '../../src/dynamics/engine.js'
@@ -23,7 +22,7 @@ test('facial edits preserve garment jobs and reuse physics with the new animated
   const model=calculate(root,s)
   const input=m=>structuredClone(previewInput({runtime:{root},model:m,s},'standard'))
   const first=input(model)
-  const clip=await loadRoutine('standard',async id=>readClip(id,await read('public/motion/'+id+'.fmo')),first.db.raw)
+  const clip=await loadRoutine('standard',undefined,first.db.raw)
   function sample(m){
     const actor=animateIdentity(root,m,s,clip,{ground:false})
     const frame=createDynamics(root,m).step(actor.pose(1.6),s.dynamics,{},1.6)

@@ -1,15 +1,21 @@
 import {Quaternion,Raycaster,Vector3} from 'three'
 import {prepareHandle} from '../head/handle-math.js'
 import {clamp} from './ui.js'
-import epicTables from '../epic/tables.js'
-const layout=epicTables['head/handle-layout.json']
 
 const basis=[new Vector3(1,0,0),new Vector3(0,1,0),new Vector3(0,0,1)]
 // Source axes X, Z, Y in the Y-up portrait workspace.
 const ink=['#ca2600','#2c7eec','#67a900']
-const dotAxis=Math.cos(layout.axisDegrees*Math.PI/180)
-const dotPlane=Math.cos(layout.planeDegrees*Math.PI/180)
-const radius=(layout.ring.inner+layout.ring.outer)*.5
+// Dimensions in CSS pixels at the pivot. Keep the grip and plane one
+// control wide. Hit testing and drawing use the same arrow and ring.
+const grip=20
+const shaft=3.5*grip
+const reach=shaft+22
+const band=7.5 // half of the transparent hit stroke in editor.css
+const radius=5.5*grip-band
+// Hide end-on arrows and edge-on planes when their projection collapses.
+const edgeAngle=3
+const dotAxis=Math.cos(edgeAngle*Math.PI/180)
+const dotPlane=Math.cos((90-edgeAngle)*Math.PI/180)
 const dimensions=['horizontal','vertical','depth']
 const at=(a)=>a.map(x=>x.toFixed(2)).join(',')
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]]
@@ -81,7 +87,7 @@ export function handles(ctx,mark,width,height,dragKey){
   const hit=(key,d,name)=>'<path data-handle="'+key+'" d="'+d+'" class="face-handle-hit'+active(key)+'">'+title(name)+'</path>'
   let svg='<g class="face-handles">'
   if(type==='scale'){
-    const h=layout.boxHalf
+    const h=grip/2
     // Keep the control centered on the patch in all views.
     for(let i=0;i<3;i++){
       const points=levels.map(([a,b])=>plane(i,h*a,h*b,h*sign(view[i])))
@@ -97,23 +103,23 @@ export function handles(ctx,mark,width,height,dragKey){
         const t=j*Math.PI/48
         return plane(i,a*r*Math.cos(t),b*r*Math.sin(t))
       })
-      const body=path([...arc(layout.ring.outer),...arc(layout.ring.inner).reverse()],true)
+      const body=path([...arc(radius+band),...arc(radius-band).reverse()],true)
       svg+='<g class="face-part'+active(key)+'"><path class="face-arc" style="fill:'+ink[i]+'" d="'+body+'"/>'+
         hit(key,path(arc(radius),full),'Rotate '+dimensions[i])+'</g>'
     }
   }else{
     const locked=i=>i===0&&ctx.s.head.symmetry&&mark.id===mark.mirror
-    const {half,offset}=layout.plane
+    const half=grip/2,offset=2*grip
     for(let i=0;i<3;i++){
       const j=(i+1)%3,k=(i+2)%3
       if(locked(j)||locked(k)||Math.abs(view[i])<dotPlane)continue
       const points=levels.map(([a,b])=>plane(i,offset+half*a,offset+half*b))
       svg+='<path class="face-plane'+active('p'+i)+'" style="stroke:'+ink[i]+';fill:'+ink[i]+'" data-handle="p'+i+'" d="'+path(points,true)+'">'+title('Move in '+dimensions[j]+' and '+dimensions[k])+'</path>'
     }
-    const {length,shaft,stemRadius,tipRadius}=layout.arrow
+    const stemRadius=3,tipRadius=7
     for(let i=0;i<3;i++){
       if(locked(i)||Math.abs(view[i])>dotAxis)continue
-      const key='a'+i,p=sample(i,length),base=sample(i,shaft),axis=sub(p,c)
+      const key='a'+i,p=sample(i,reach),base=sample(i,shaft),axis=sub(p,c)
       const normal=[-axis[1]/size(axis),axis[0]/size(axis)]
       const silhouette=[add(c,normal,stemRadius),add(base,normal,stemRadius),add(base,normal,tipRadius),p,
         add(base,normal,-tipRadius),add(base,normal,-stemRadius),add(c,normal,-stemRadius)]
@@ -139,7 +145,7 @@ export function handleDrag(ctx,root,mark,down,key){
     return r
   }
   const solve=prepareHandle(key,info,{speed,limited:h.bounds!==false,size:scale,press:ray(down),
-    right:vector(0),up:vector(1),normal:vector(2),radius:radius*mpp,minAxis:0,maxAxis:layout.arrow.length*mpp})
+    right:vector(0),up:vector(1),normal:vector(2),radius:radius*mpp,minAxis:0,maxAxis:reach*mpp})
   let started=false
   return e=>{
     if(!started&&Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)<.2)return

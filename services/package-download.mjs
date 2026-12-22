@@ -8,6 +8,11 @@ const transferSize=asset=>asset.compressed??asset.bytes
 function allowedRedirect(original,url){
   if(url.protocol!=='https:'||url.username||url.password||url.port)return false
   if(url.host===original.host)return true
+  if(original.host==='humanoit.dev'&&/^\/companion\/humanoit-companion-cli-[0-9a-f]{16}\.zip$/.test(original.pathname))
+    return url.host==='t3.storageapi.dev'||url.host.endsWith('.t3.storageapi.dev')
+  // The nose-fit models: this fork's GitHub release assets only, which GitHub serves from its release-asset host.
+  if(original.host==='github.com'&&original.pathname.startsWith('/ZacxDev/humanoit/releases/download/'))
+    return url.host==='release-assets.githubusercontent.com'||url.host==='objects.githubusercontent.com'
   if(original.host==='www.dropbox.com')return url.host==='dl.dropboxusercontent.com'||url.host.endsWith('.dl.dropboxusercontent.com')
   return original.host==='huggingface.co'&&url.host.endsWith('.hf.co')
 }

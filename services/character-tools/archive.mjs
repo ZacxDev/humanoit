@@ -60,12 +60,9 @@ export function repackArchive(key,data){
     return Buffer.from(prefix+packed.toString('base64')+'"\n')
   }
   if(data[0]!==31||data[1]!==139)return
-  if(key.startsWith('Runtime/epic/eyes/'))return repack(data,4)
-  if(key.startsWith('Runtime/epic/makeup/'))return repack(data,6)
   const level={
     'Runtime/posing/skin-v1.bin':6,
     'Runtime/head/conform-v1.bin':2,
-    'Runtime/head/dental-model.bin':5,
     'Runtime/presets/regions-v1.bin':6,
     'Runtime/dna/assembly-v1.bin':7,
     'Runtime/dna/face-v1.bin':7,

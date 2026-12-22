@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Euler,Matrix4,Quaternion,Vector3} from 'three'
-import {read,rig} from '../../scripts/qa/shape.mjs'
+import {rig} from '../../scripts/qa/shape.mjs'
 import {loadEpicPresets} from '../../src/presets/epic.js'
 import {calculate,project} from '../../src/app/models.js'
-import {readClip,clips} from '../../src/motion/clip.js'
+import {loadClip,clips} from '../../src/motion/clip.js'
 import {profile} from '../../src/motion/retarget-data.js'
 import {createRetargeter,prepareRetargetPass} from '../../src/motion/retarget.js'
 
@@ -12,8 +12,8 @@ const b=await rig()
 const library=await loadEpicPresets(b)
 const ids=profile.source.map(([name])=>b.jointNames.indexOf(name))
 const channelCount=b.jointNames.length*9
-const clip=await readClip('Idle',await read('public/motion/Idle.fmo'))
-const sample=clip.sampler()
+const clip=await loadClip('Idle')
+const sample=clip.sampler({rig:b})
 
 async function target(name){
   const m=name.startsWith('ue:')?await library.load(name):calculate(b,project(name))
@@ -44,7 +44,7 @@ test('The retargeting preview uses the expected joints, chains, limb targets and
   assert.equal(ids.length,64)
   assert.ok(ids.every(i=>i>=0))
   assert.equal(new Set(ids).size,64)
-  assert.equal(Object.keys(profile.chains).length,28)
+  assert.equal(profile.chains.length,28)
   assert.equal(profile.order.length,18)
   assert.deepEqual(profile.pins.map(chain=>chain.at(-1)),['ball_l','hand_l','ball_r','hand_r'])
   assert.equal(profile.subIterations,20)
@@ -52,16 +52,28 @@ test('The retargeting preview uses the expected joints, chains, limb targets and
   assert.equal(Object.keys(profile.hinges).length,4)
 })
 
+test('zero deltas preserve fitted anatomy despite different source and target proportions',async()=>{
+  const rotations=new Float32Array(b.jointNames.length*4)
+  for(let i=3;i<rotations.length;i+=4)rotations[i]=1
+  const translations=new Float32Array(b.jointNames.length*3)
+  for(const key of ['asian','neutral']){
+    const rest=await target(key)
+    const solve=createRetargeter(b,rest)
+    const d=solve(rotations,translations,new Float64Array(channelCount))
+    assert.ok(d.every(value=>Math.abs(value)<1e-7),key+' shifted at rest')
+  }
+})
+
 test('all bundled body tracks have unit scale at every retargeted joint',async()=>{
   let count=0
   for(const id of Object.keys(clips)){
-    const c=await readClip(id,await read('public/motion/'+id+'.fmo'))
+    const c=await loadClip(id)
     if(!c.body)continue
     count++
-    const {scales}=c.sampler()(0)
-    for(const i of ids){
-      assert.ok(!c.body.s.includes(i),id+' animated scale at '+b.jointNames[i])
-      for(let k=3*i;k<3*i+3;k++)assert.equal(scales[k],1)
+    const sample=c.sampler({rig:b})
+    for(let frame=0;frame<c.frames;frame++){
+      const {scales}=sample(frame/c.fps)
+      for(const i of ids)for(let k=3*i;k<3*i+3;k++)assert.equal(scales[k],1)
     }
   }
   assert.equal(count,1)
@@ -127,6 +139,11 @@ test('all Idle keys are finite, all four solved limb lengths stay fixed',async()
     assert.ok(d.every(Number.isFinite))
     stage.fk(x.rotations,x.translations)
     stage.ik()
+    for(const name of ['foot_l','foot_r','ball_l','ball_r']){
+      const bone=stage.byName[name]
+      assert.ok(bone.worldT.distanceTo(bone.refT)<1e-8)
+      assert.ok(bone.worldQ.angleTo(bone.refQ)<1e-6)
+    }
     for(const bone of segments){
       const now=bone.worldT.distanceTo(bone.parent.worldT),ref=bone.offset.length()
       peak=Math.max(peak,Math.abs(now-ref))
@@ -137,9 +154,10 @@ test('all Idle keys are finite, all four solved limb lengths stay fixed',async()
 
 test('a mismatched skeleton or sample fails before writing channels',async()=>{
   const rest=await target('neutral')
-  const bad={parents:b.parents,jointNames:b.jointNames.slice()}
+  const bad={...b,jointNames:b.jointNames.slice()}
   bad.jointNames[0]='missing_root'
   assert.throws(()=>createRetargeter(bad,rest),/hierarchy/)
+  assert.throws(()=>createRetargeter({...b,jointBase:undefined},rest),/dimensions/)
   assert.throws(()=>createRetargeter(b,{...rest,joints:new Float32Array(3)}),/dimensions/)
   const solve=createRetargeter(b,rest),d=new Float64Array(channelCount)
   assert.throws(()=>solve([],[],d),/track/)

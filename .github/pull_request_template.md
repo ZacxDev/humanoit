@@ -1,3 +1,5 @@
+<!-- Please set the base branch to dev before submitting. Maintainers use main for releases. -->
+
 ## What changed and why?
 
 <!-- Link the issue if there is one. For visible changes, include a screenshot you can share. -->

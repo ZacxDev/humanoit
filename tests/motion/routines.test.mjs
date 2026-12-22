@@ -2,22 +2,22 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {read,rig} from '../../scripts/qa/shape.mjs'
 import {readHead} from '../../src/head/archive.js'
-import {readClip} from '../../src/motion/clip.js'
+import {loadClip as get} from '../../src/motion/clip.js'
 import {routines,loadRoutine} from '../../src/motion/routines.js'
 import {animateIdentity} from '../../src/motion/frame.js'
 import {createDynamics} from '../../src/dynamics/engine.js'
 import {calculate,project} from '../../src/app/models.js'
 
-const get=async id=>readClip(id,await read('public/motion/'+id+'.fmo'))
 const standard=await loadRoutine('standard',get)
 const maxDiff=(a,b)=>a.reduce((max,v,i)=>Math.max(max,Math.abs(v-b[i])),0)
 
 test('routines blend expressions independently and return to the original idle at the seam',async()=>{
-  const idle=(await get('Idle')).sampler()
   const {raw}=await readHead({bytes:await read('public/head/model-v1.bin')})
+  const options={rig:{jointNames:['pelvis','head'],head:{rawControls:raw}}}
+  const idle=(await get('Idle')).sampler({...options,animateEyes:false})
   for(const id of Object.keys(routines)){
     const clip=await loadRoutine(id,get,raw)
-    const a=clip.sampler(),b=clip.sampler()
+    const a=clip.sampler(options),b=clip.sampler(options)
     const first=a(0),last=b(clip.length)
     assert.equal(first.stance,last.stance)
     assert.equal(clip.length,5)
@@ -35,8 +35,9 @@ test('routines blend expressions independently and return to the original idle a
 
 test('idle eye cues are reproducible for out-of-order sections including the loop boundary',async()=>{
   const {raw}=await readHead({bytes:await read('public/head/model-v1.bin')})
+  const options={rig:{jointNames:['pelvis','head'],head:{rawControls:raw}}}
   const clip=await loadRoutine('standard',get,raw)
-  const sample=clip.sampler(),plain=standard.sampler(),other=clip.sampler()
+  const sample=clip.sampler(options),plain=standard.sampler(options),other=clip.sampler(options)
   const blink=raw.indexOf('eyeBlinkL'),right=raw.indexOf('eyeLookRightL'),left=raw.indexOf('eyeLookLeftL')
   let closure=0,look=0,pupil=0
   for(let i=0;i<50;i++){

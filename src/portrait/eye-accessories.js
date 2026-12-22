@@ -1,4 +1,4 @@
-import {runtimeURL} from '../epic/package-reader.js'
+import {tearNormals} from './sclera.js'
 import * as T from 'three'
 import {materialSlot} from '../studio/material-slots.js'
 import {eyeGraph,graph,parameters,ramps} from './eye-graph.js'
@@ -13,9 +13,8 @@ export async function prepareEyeSurfaces(look){
     pending??=import('../dna/face.js').then(m=>m.eyeAccessoryFit()).then(result=>{data=result}).finally(()=>{pending=null})
     jobs.push(pending)
   }
-  if(tear&&!tearNormal&&typeof Image!=='undefined'){
-    loading??=new T.ImageLoader().loadAsync(runtimeURL('epic/eyes/tear-normal.png'))
-      .then(result=>{tearNormal=result}).finally(()=>{loading=null})
+  if(tear&&!tearNormal){
+    loading??=tearNormals().then(result=>{tearNormal=result}).finally(()=>{loading=null})
     jobs.push(loading)
   }
   await Promise.all(jobs)
@@ -99,7 +98,9 @@ function shellLayer(){
 }
 
 function tearLayer(){
-  const map=new T.Texture(tearNormal)
+  const {data,width,height}=tearNormal
+  const map=new T.DataTexture(data,width,height)
+  map.generateMipmaps=true;map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter
   map.flipY=false;map.wrapS=map.wrapT=T.RepeatWrapping
   map.repeat.setScalar(graph.normalScale)
   map.anisotropy=4;map.needsUpdate=true

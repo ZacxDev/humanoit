@@ -1,7 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {fixture} from '../extremities/toe-fixture.mjs'
-import {airToes,keepAirToes} from '../../src/dynamics/air-toes.js'
+import {builtInFeet} from '../../src/content/foot-presets.js'
+import {applyFeet} from '../../src/extremities/foot-presets.js'
+import {airToes,freeToeBends,keepAirToes,motionToeInputs,toeBendLocks} from '../../src/dynamics/air-toes.js'
 import {previewInput} from '../../src/motion/preview-input.js'
 import {previewBodyKey} from '../../src/motion/preview-store.js'
 
@@ -98,4 +100,49 @@ test('first active rest targets travel to Take workers and distinguish persisten
   assert.notEqual(first,await previewBodyKey(input(),[]))
   s.digits.left.relax.enabled=false
   assert.equal(input().state.digits,undefined)
+})
+
+test('freeing preset bends restores airborne relaxation without overriding keyed toes or changing the identity shape',()=>{
+  for(const {identity} of builtInFeet){
+    const {body,model,s,air}=actor()
+    s.look={}
+    applyFeet(s,identity,'left')
+    s.digits.left.relax.enabled=true
+    const profile=structuredClone(s.digits.left.relax)
+    assert.deepEqual(toeBendLocks(s.digits,'left'),[true,true,true,true,true])
+    const apply=airToes(body,model,s.digits)
+    assert.equal(apply(air,true).positions,air.positions)
+    const length=s.digits.left.bigtoeLength
+    freeToeBends(s.digits,'left')
+    assert.deepEqual(s.digits.left.relax,profile)
+    assert.equal(s.digits.left.bigtoeLength,length)
+    const poseEuler=new Float32Array(body.jointNames.length*3)
+    poseEuler[body.jointNames.indexOf('ringtoe_02_l')*3+2]=.3
+    const result=apply({...air,poseEuler},true)
+    assert.ok(result.airToePose.left.middletoeIp>0)
+    assert.equal(result.airToePose.left.ringtoeIp,undefined)
+    assert.ok(distance(result.positions,air.positions)>0)
+  }
+})
+
+test('release preserves inherited opposite bends, explicit overrides, and unrelated pose channels',()=>{
+  const digits={
+    left:{relax:request(),indextoeIp:0,bigtoeRoll:5},right:{relax:request(),ringtoeDip:0},
+    toeGather:30,ringtoeDip:5,middletoeMtp:0,ankleFlex:7,indexDip:14
+  }
+  assert.deepEqual(toeBendLocks(digits,'left'),[false,true,true,true,false])
+  digits.toeLift=50
+  digits.right.toeLift=0
+  assert.deepEqual(toeBendLocks(digits,'left'),[true,true,true,true,true])
+  const right=motionToeInputs(digits).right
+  freeToeBends(digits,'left')
+  assert.deepEqual(motionToeInputs(digits).right,right)
+  assert.deepEqual(toeBendLocks(digits,'left'),[false,false,false,false,false])
+  assert.deepEqual(toeBendLocks(digits,'right'),[false,false,true,true,false])
+  assert.deepEqual(digits.left,{relax:request(),bigtoeRoll:5})
+  assert.equal(digits.ankleFlex,7)
+  assert.equal(digits.indexDip,14)
+  assert.equal(digits.toeGather,30)
+  freeToeBends(digits,'right')
+  assert.deepEqual(motionToeInputs(digits),{left:{relax:request()},right:{relax:request()}})
 })

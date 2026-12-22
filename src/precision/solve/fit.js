@@ -6,7 +6,7 @@ export {sliders}
 import {measureSurface,point,skinSamples} from './surface.js'
 
 const clamp=(v,l,h)=>Math.min(h,Math.max(l,v))
-function stats(matches){
+export function validationStats(matches){
   const rows={}
   for(const {name,distance,hold} of matches){
     if(!hold)continue
@@ -14,9 +14,34 @@ function stats(matches){
   }
   return Object.fromEntries(Object.entries(rows).map(([key,a])=>{
     a.sort((x,y)=>x-y)
-    return [key,{n:a.length,mean:a.reduce((s,x)=>s+x,0)/a.length,p90:a[Math.floor(.9*a.length)]}]
+    const withinMm=Object.fromEntries([.5,1,2].map(limit=>[limit,a.filter(d=>d<=limit).length]))
+    return [key,{n:a.length,mean:a.reduce((s,x)=>s+x,0)/a.length,p90:a[Math.floor(.9*a.length)],withinMm}]
   }))
 }
+// Compare the same reserved vertices throughout the solve. A local tail
+// can worsen even when both the pooled and regional means improve.
+export function regionalRegressions(before,after){
+  const increases=[]
+  for(const [region,row] of Object.entries(after)){
+    if(region==='All')continue
+    for(const metric of ['mean','p90']){
+      const increaseMm=row[metric]-before[region][metric]
+      if(increaseMm>0)increases.push({region,metric,increaseMm,n:row.n})
+    }
+  }
+  return increases.sort((a,b)=>b.increaseMm-a.increaseMm)
+}
+// Keep the same initial eligibility test for the editor, optional offline
+// passes and the serialized candidate. A new miss must not disappear.
+export function fitSamples(data,start,nearest){
+  const candidates=skinSamples(data)
+  const samples=candidates.filter(({i,normal})=>{
+    const hit=nearest(point(start,i))
+    return hit.distance<13&&hit.normal.dot(normal)>.25
+  })
+  return {candidates,samples,excludedSamples:candidates.length-samples.length}
+}
+
 export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitBite=false,include=()=>true,onStep=()=>{},penalty=.002,smooth=true}){
   const base=structuredClone(head)
   const pins=protectedPoints(rig,base)
@@ -27,11 +52,8 @@ export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitB
   if(!params.length)throw Error('No sliders available')
   const change=x=>adjusted(base,params,x)
   const start=pose(base),nearest=measureSurface(bvh)
-  const samples=skinSamples(data).filter(({i,normal})=>{
-    const hit=nearest(point(start,i))
-    return hit.distance<13&&hit.normal.dot(normal)>.25
-  })
-  if(samples.length<1200)throw Error('Insufficient matching facial surface. Check the alignment.')
+  const {samples,excludedSamples}=fitSamples(data,start,nearest)
+  if(samples.length<1200||!samples.some(s=>s.hold))throw Error('Insufficient matching facial surface. Check the alignment.')
   const arcs=[]
   for(const chain of [[2912,2911,13051,2910,12104,2909,12207,2908,12407,2907,12409,2906],
                     [12689,2882,12687,2881,12685,2880,12177,2879,12071,2878]]){
@@ -80,7 +102,7 @@ export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitB
       loss+=(scale*excess)**2
       rows.push({i,a,b,mix,n:n.multiplyScalar(scale/len),r:-scale*excess})
     }
-    return {p,loss,rows,uncertain,validation:stats(matches)}
+    return {p,loss,rows,uncertain,validation:validationStats(matches)}
   }
   let x=new Float64Array(params.length),state=evaluate(x)
   const log=()=>{
@@ -142,5 +164,7 @@ export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitB
   const label=({key,side})=>side?side+'.'+key:key
   const changes=Object.fromEntries(params.flatMap((param,i)=>x[i]?[[label(param),x[i]]]:[]))
   const limits=params.filter(({lo,hi},i)=>x[i]&&(x[i]===lo||x[i]===hi)).map(label)
-  return {head:change(x),report:{history,stop,blocked,penalty,split,fitBite,refine:false,smooth,controls:params.length,changes,limits,samples:samples.length}}
+  const regressions=regionalRegressions(history[0].validation,history.at(-1).validation)
+  return {head:change(x),report:{history,stop,blocked,penalty,split,fitBite,refine:false,smooth,controls:params.length,
+    changes,limits,samples:samples.length,excludedSamples,regressions}}
 }

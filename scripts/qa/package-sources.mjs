@@ -4,11 +4,10 @@ import {characterSourceUrl} from '../../services/character-download.mjs'
 import {managed} from '../../services/package-catalog.mjs'
 import {anatomyArchive} from '../../services/anatomy-source.mjs'
 import pins from '../../services/character-pins.json' with {type:'json'}
-import decoder from '../../services/character-grooms/decoder-pins.json' with {type:'json'}
 import {pythonTargets} from '../../services/managed-python.mjs'
 
 const sources=new Map()
-for(const item of [...Object.values(pins.inputs),...Object.values(decoder.inputs)])
+for(const item of Object.values(pins.inputs))
   sources.set(characterSourceUrl(item),item.compressed)
 for(const item of Object.values(managed))
   sources.set(item.url,item.url===anatomyArchive.url?anatomyArchive.bytes:item.bytes)

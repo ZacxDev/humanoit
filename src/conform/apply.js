@@ -1,5 +1,5 @@
 // A template operation commits exactly once. Read, validate, fit and
-// round-trip each DNA first. A bad part cannot replace an open character.
+// round-trip each attachment first. A bad part cannot replace an open character.
 import {calculate,faceSettings} from '../app/models.js'
 import {digitControls} from '../extremities/index.js'
 import {templatePackage,layout,slots} from './topology.js'
@@ -87,26 +87,39 @@ export async function buildConform(ctx,parts,options={},progress=()=>{}){
     progress(input.head?'Fitting 22 facial regions…':'Aligning face parts…')
     const fit=body?.face??parts.head?.customFace??await conformFace(b,now.s.head,input,options)
     report.face=fit.diagnostics;report.alignment=fit.transforms
-    progress('Checking face DNA…')
+    progress('Checking fitted face…')
     face=await bakeFace(b,fit,s.name+' · Face')
     s.head={...faceSettings(),...face.head,expression:s.head.expression,rawExpression:s.head.rawExpression}
-    s.attachments.face=await saveAsset(face.bytes,face.name+'.dna')
+    s.attachments.face=face.format
+      ?await saveAsset(face.bytes,face.name+'.hfit',{format:face.format})
+      :await saveAsset(face.bytes,face.name+'.dna')
   }
   if(body){
-    progress('Checking body DNA…')
+    progress('Checking fitted body…')
     const head=parts.combined&&!parts.head?{...s.head,expression:{},rawExpression:{}}:now.s.head
     const result=await bakeBody(b,body,s.name,now,{...options,head})
-    const meta=await saveAsset(result.bytes,s.name+' · Body.dna')
+    const meta=result.format
+      ?await saveAsset(result.bytes,s.name+' · Body.body',{format:result.format})
+      :await saveAsset(result.bytes,s.name+' · Body.dna')
     applyBodyState(s,result.state,meta)
     if(bodyPart.customFit)s.bodyDelta=options.bodyDelta??1
     report.scale=body.scale
   }
   return {state:s,report,body:!!body,face:!!face}
 }
-export async function commitConform(ctx,parts,options,progress){
+// A whole-body scan may still be fitted without its face. In that case,
+// omit the face vertices from DNA when committing from the dialog or MCP.
+export function commitCustomBody(ctx,fit,bodyDelta,progress,beforeCommit){
+  const body=fit.face?fit:{...fit,variant:'body'}
+  const part={customFit:body,slot:body.variant}
+  return commitConform(ctx,{[part.slot]:part},{replaceMesh:true,fitCombinedHead:false,joints:'fit',bodyDelta},progress,beforeCommit)
+}
+export async function commitConform(ctx,parts,options,progress,beforeCommit){
   const {state,report,body,face}=await buildConform(ctx,parts,options,progress)
   progress?.('Restoring pose and wardrobe…')
-  await ctx.replace(state,{id:ctx.saveId,keep:true,fit:body||face,tab:body?'Body':'Face',sub:body?'Params':'Shape'})
+  beforeCommit?.()
+  const committed=await ctx.replace(state,{id:ctx.saveId,keep:true,fit:body||face,tab:body?'Body':'Face',sub:body?'Params':'Shape'})
+  if(committed===false)throw Error('Fit cancelled. Your character is unchanged.')
   ctx.marker=null;ctx.gauge=null;ctx.lastConform=report
   ctx.drawer(null)
   const description=body&&face?'Body and face':body?'Body':'Face'

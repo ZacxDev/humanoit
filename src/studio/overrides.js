@@ -92,7 +92,7 @@ export function createOverrides(){
     }
   }
   function dispose(){
-    clearMain();layers.use()
+    clearMain();layers.dispose()
     active=enabled=false;key=primaryKey=''
   }
   async function restore(attachments,getAsset,maxTextureSize=8192){
@@ -109,7 +109,7 @@ export function createOverrides(){
         relief=reliefMaps(groups,maxTextureSize)
         maps.push(relief.map)
       }
-      if(next!==key)layers.use(buildLayers(items,maxTextureSize))
+      if(next!==key)layers.use(buildLayers(items,maxTextureSize,attachments))
       if(groups){
         clearMain()
         uniforms.customMaskIndex.value=relief.maskIndex??0
@@ -121,7 +121,7 @@ export function createOverrides(){
     }catch(e){for(const map of maps)map?.dispose();throw e}
     finally{for(const image of Object.values(items))image.close()}
   }
-  function update(look){
+  function update(look,footMap){
     enabled=active&&look.textureOverrides===true&&look.shade==='studio'
     const strength=tile=>enabled?T.MathUtils.clamp((look['map'+tile+'Strength']??100)/100,0,1):0
     for(const [i,tile] of tiles.entries()){
@@ -129,14 +129,14 @@ export function createOverrides(){
       uniforms['custom'+tile].value.copy(flags[i]).multiplyScalar(blend)
       uniforms.customAO.value.setComponent(i,blend*ao[i])
     }
-    layers.update(strength('Body'))
+    layers.update(strength('Body'),footMap)
     uniforms.customGreen.value=look.textureDirectX?-1:1
   }
-  return {restore,update,dispose,uniforms,get enabled(){return enabled}}
+  return {restore,update,dispose,uniforms,get enabled(){return enabled||uniforms.footLayer.value>=0}}
 }
 
 export const overrideGLSL=`
-varying vec2 vTileUV;
+varying vec2 vTileUV,vNativeUV;
 uniform sampler2D customAlbedo;
 uniform highp sampler2DArray customRelief;
 uniform float customMaskIndex;

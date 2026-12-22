@@ -1,5 +1,6 @@
 // Import a .zmod block as editable 2D pattern pieces. The user can arrange
 // the pieces and sew any open edges after import.
+import {attachmentPoints} from './pattern-tacks.js'
 import {createGarment} from './wardrobe.js'
 import {validatePattern} from './pattern.js'
 import {fields,fieldList,extractRecord,physicalRecord,physicalPreview} from './wardrobe-zfab.js'
@@ -214,7 +215,7 @@ export function appendBlock(targetItem,newItem){
   if(targetItem?.type!=='custom'||newItem?.type!=='custom')throw Error('Select a custom pattern before adding a block.')
   const target=targetItem.pattern
   validatePattern(newItem.pattern)
-  const {panels,seams,pins}=structuredClone(newItem.pattern)
+  const {panels,seams,pins,tacks}=structuredClone(newItem.pattern)
   const a=bounds(target.panels),b=bounds(panels)
   // Include control handles in the bounds so even curved edges stay clear.
   const below=a.right+60+(b.right-b.left)>50000
@@ -237,11 +238,12 @@ export function appendBlock(targetItem,newItem){
     a.panel=ids.get(a.panel)
     b.panel=ids.get(b.panel)
   }
-  for(const pin of pins){
+  for(const pin of attachmentPoints({pins,tacks})){
     pin.panel=ids.get(pin.panel)
     pin.x+=dx;pin.y+=dy
   }
   const pattern={...target,panels:target.panels.concat(panels),seams:target.seams.concat(seams),pins:target.pins.concat(pins)}
+  if(tacks?.length)pattern.tacks=(target.tacks??[]).concat(tacks)
   validatePattern(pattern)
   return Object.assign(targetItem,{pattern,regions,region:panels[0].id})
 }

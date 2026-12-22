@@ -85,3 +85,39 @@ test('workspace is local only and skips unrelated files, symlinks and invalid pa
     assert.deepEqual(await (await get()).json(),{projects:[]})
   }
 })
+
+test('GLB exports create a new file without overwriting or entering the project list',async t=>{
+  const {dir,get,save}=await fixture(t)
+  const bytes=Buffer.alloc(24)
+  bytes.write('glTF')
+  bytes.writeUInt32LE(2,4)
+  bytes.writeUInt32LE(bytes.length,8)
+  bytes.writeUInt32LE(4,12)
+  bytes.write('JSON{}  ',16)
+  const file='Character.glb'
+  for(const bad of ['../Character.glb','bad/name.glb','.private.glb','Other.obj'])
+    assert.equal((await save(bad,bytes)).status,400)
+  assert.equal((await save(file,bytes.subarray(0,22))).status,400)
+  const first=await (await save(file,bytes)).json()
+  assert.equal(first.file,file)
+  assert.equal((await save(file,bytes,first.version)).status,409)
+  assert.equal((await save(file,bytes)).status,409)
+  assert.deepEqual(await readFile(join(dir,file)),bytes)
+  assert.deepEqual(await (await get()).json(),{projects:[]})
+})
+
+test('mesh fitting reads only a named OBJ or GLB in Projects',async t=>{
+  const {dir,get}=await fixture(t)
+  const obj='v 1 2 3\n'
+  await writeFile(join(dir,'Target.OBJ'),obj)
+  assert.equal(await (await get('Target.OBJ','&mesh=1')).text(),obj)
+  assert.equal((await get('Target.OBJ')).status,400)
+  assert.equal((await get('Target.OBJ','&mesh=1&thumbnail=1')).status,400)
+  assert.equal((await get('Missing.glb','&mesh=1')).status,404)
+  for(const file of ['../Target.OBJ','.hidden.obj','Target.humanoit','https://site/path.glb','data.json'])
+    assert.equal((await get(file,'&mesh=1')).status,400)
+  if(process.platform!=='win32'){
+    await symlink(join(dir,'Target.OBJ'),join(dir,'alias.obj'))
+    assert.equal((await get('alias.obj','&mesh=1')).status,404)
+  }
+})

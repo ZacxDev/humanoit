@@ -117,3 +117,17 @@ test('a package and matching saved faces share a tile without losing either save
   saved.head.neckFit={length:-2,width:0}
   assert.equal(presetCards([builtIn],[saved],[personal]).length,2)
 })
+
+test('legacy face copies share the matching realistic package and keep independent IDs',()=>{
+  const s=project('asian'),saved=card(s,'Sample'),personal=card(s,'Sample')
+  const pack={...saved,packageId:'sample',recommendedFill:'realistic'}
+  delete personal.recommendedFill
+  delete saved.recommendedFill
+  const [entry,...extra]=presetCards([pack],[saved],[personal])
+  assert.equal(extra.length,0)
+  assert.equal(entry.project,saved)
+  assert.equal(entry.personal,personal)
+  assert.equal(entry.row,pack)
+  saved.recommendedFill='anime'
+  assert.equal(presetCards([pack],[saved],[personal]).length,2)
+})

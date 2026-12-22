@@ -3,10 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {resolveAsset} from '../../services/epic-paths.mjs'
-import {createHash} from 'node:crypto'
 import {toothWeights} from '../../src/head/teeth.js'
 import {teethControls} from '../../src/head/catalog.js'
-import {loadDental,dentalChannels} from '../../src/head/dental.js'
 import {loadEpic} from '../../src/epic/index.js'
 import {readHead} from '../../src/head/archive.js'
 import {lashColor} from '../../src/portrait/lash-color.js'
@@ -15,8 +13,6 @@ import {normalizeProject} from '../../src/app/storage.js'
 import {namedFeatures,dentalSettings,lashSettings} from '../../src/portrait/head-properties.js'
 import {faceDocument,parseFace,applyFace} from '../../src/precision/document.js'
 import features from '../../src/portrait/creator-character-data.json' with {type:'json'}
-import epicTables from '../../src/epic/tables.js'
-const manifest=epicTables['portrait/head-textures.json']
 const read=file=>readFileSync(resolveAsset(file))
 const model=read('public/head/model-v1.bin')
 const b=await loadEpic({bytes:read('public/epic/form-v1.bin')})
@@ -51,10 +47,7 @@ test('Variation follows the continuous Creator path and legacy projects keep the
   assert.equal(toothWeights({variation:1})[22],1)
   assert.equal(toothWeights({variant:7,variation:.75})[21],.75)
 })
-test('The transient calibrated inspection follows the jaw and restores the authored expression and neutral DNA',async()=>{
-  await loadDental()
-  const channels=dentalChannels()
-  assert.throws(()=>channels([NaN],0),/coefficients/)
+test('The transient inspection follows the jaw and restores the authored expression and neutral DNA',async()=>{
   const original=structuredClone(params),rest={positions:b.anchor}
   const neutral=h.neutral(params),before=h.apply(rest,params)
   const teeth=h.apply(rest,params,true)
@@ -69,20 +62,6 @@ test('The transient calibrated inspection follows the jaw and restores the autho
   assert.deepEqual(params,original)
   assert.deepEqual(features,{})
   assert.ok(!namedFeatures('asian'))
-})
-test('inspection caches the two fitted poses while jaw motion interpolates every joint',async()=>{
-  const solve=await loadDental(),channels=dentalChannels()
-  const inputs=Float32Array.from({length:1198},(_,i)=>Math.sin(i)*.25)
-  const expected=solve(inputs),size=expected.length/2
-  for(const amount of [-1,.25,.5,1,2]){
-    const clamped=Math.max(0,Math.min(1,amount))
-    const actual=channels(inputs,amount)
-    assert.equal(actual.length,size)
-    assert.ok(actual.every((v,i)=>v===Math.fround(expected[i]+Math.fround(clamped*expected[size+i]))))
-  }
-  assert.throws(()=>channels(inputs.subarray(0,-1),0),/coefficients/)
-  inputs.fill(0)
-  assert.deepEqual(channels(inputs,0),solve(inputs).slice(0,size))
 })
 test('Explicit dental and lash settings round trip with the face and project',async()=>{
   const library=await loadEpicPresets(b)
@@ -100,15 +79,9 @@ test('Explicit dental and lash settings round trip with the face and project',as
   assert.deepEqual(other.look.creatorDental,state.look.creatorDental)
   assert.deepEqual(other.look.creatorLashes,state.look.creatorLashes)
 })
-test('Texture assets, hair absorption, native UV seams and full precision morphs',async()=>{
+test('Hair absorption, lash atlas and appearance validation',async()=>{
   const db=await readHead({bytes:model})
-  assert.ok(db.toothModes instanceof Float32Array)
-  assert.ok(db.lashModes instanceof Float32Array)
-  assert.equal(db.teethAtlasVertex.length,4595)
-  for(let i=0;i<db.teethFaces.length;i++)assert.equal(db.teethAtlasVertex[db.teethAtlasFaces[i]],db.teethFaces[i])
   assert.equal(db.lashAtlasVertex.length,2144)
-  assert.equal(Object.keys(manifest).length,18)
-  for(const [id,file] of Object.entries(manifest))assert.equal(createHash('sha256').update(read('public/epic/head-material/'+id+'.png')).digest('hex'),file.sha256)
   assert.throws(()=>dentalSettings({PlaqueAmount:2}))
   assert.throws(()=>lashSettings({Melanin:NaN}))
   assert.throws(()=>lashSettings({DyeColor:[1,0,0]}))

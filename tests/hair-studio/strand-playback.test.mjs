@@ -161,7 +161,7 @@ test('untrimmed authored strands share a ribbon and retain exact positions, tape
   const shade=Float32Array.from(ids,i=>i?.75:1)
   const fibers={out,ids,widths,shade,inner:new Uint8Array(count)}
   out.set([.2,1.55,0,.2,1.54,0],10*3)
-  const groom=settings('Hair_M_BobStraight')
+  const groom=settings('bob')
   const view=strands({anchors:new Uint16Array(1)},{out:new Float32Array(2*stride)},groom,null,fibers)
   const {mesh}=view,{uniforms}=mesh.material
   try{
@@ -212,7 +212,7 @@ test('untrimmed authored strands share a ribbon and retain exact positions, tape
 test('interleaved guides retain independent pinning and solve identically in a partial block',()=>{
   const holds=Float32Array.of(0,.12,.43,1,.9,.5,.01)
   const out=Float32Array.from({length:holds.length*stride},(_,i)=>Math.sin(i*.02)*.1)
-  const groom=settings('Hair_M_BobStraight')
+  const groom=settings('bob')
   const all=simulate({out,holds},groom)
   const single=Array.from(holds,(_,i)=>simulate({
     out:out.slice(i*stride,(i+1)*stride),holds:holds.slice(i,i+1)

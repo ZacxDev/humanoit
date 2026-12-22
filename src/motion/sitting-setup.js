@@ -10,7 +10,9 @@ export function setupSitting(s){
   }
   Object.assign(s,{pose:'sitting',angles:{},translations:{},amount:100,poseOffsets:null,correctives:true})
   delete s.poseGround
+  delete s.fittedArms
   delete s.keepRootHeight
+  delete s.footContact
 }
 
 export function sittingView(camera,scale=1){

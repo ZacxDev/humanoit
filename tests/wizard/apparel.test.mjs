@@ -1,0 +1,295 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {commands} from '../../src/automation/wizard-protocol.js'
+import {createWizard,previewSlots,reduceWizard,restoreBranchDecisions} from '../../src/wizard/model.js'
+import {apparelNextStep,canAcceptDraft,draftExceptions,openDefects} from '../../src/wizard/apparel.js'
+
+function atelier(){
+  let state=createWizard()
+  state.started=true
+  function image(){
+    const id=crypto.randomUUID()
+    state.images[id]={id,name:'test.png',mimeType:'image/png'}
+    return id
+  }
+  state.nodes.previews.status='approved'
+  for(const slot of previewSlots)state.nodes.previews.outputs[slot]=image()
+  state.nodes.clothing.status='ready'
+  state=reduceWizard(state,{type:'add',title:'Coat'})
+  const id='apparel-'+state.revision
+  function forNode(nodeId){
+    const node=()=>state.nodes[nodeId]
+    const send=(type,extra={})=>{
+      state=reduceWizard(state,{type,nodeId,stamp:node().apparel?.stamp,...extra})
+      return node()
+    }
+    const brief=(extra={})=>send('apparelBrief',{maker:'Tailor',features:['hem','cuff'],weakest:'hem',layerIds:['coat'],motion:true,stamp:'v1',...extra})
+    const preview=(extra={})=>send('fitPreview',{images:[image()],...extra})
+    const proof=(kind,feature,extra={})=>send('apparelProof',{kind,feature,images:[image()],...extra})
+    const capture=()=>{
+      preview()
+      proof('detail','hem')
+      proof('detail','cuff')
+      proof('light','hem')
+      proof('motion-front')
+      proof('motion-left')
+    }
+    const verdict=(role,extra={})=>send('apparelVerdict',{
+      role,reviewer:role==='maker'?'Tailor':role,verdict:'PASS',notes:'Checked cuff and hem.',...extra
+    })
+    const review=(extra={})=>send('progress',{status:'review',images:[image()],...extra})
+    const decide=(type,extra={})=>send(type,{reviewImage:node().outputs[type==='acceptDraft'?'fit-preview':'review-sheet'],...extra})
+    const step=stamp=>apparelNextStep(state.nodes,node(),stamp)
+    return {node,send,brief,preview,proof,capture,verdict,review,decide,step}
+  }
+  return {...forNode(id),outfit:forNode('clothing'),state:()=>state,image,
+    reload(){state=structuredClone(state);assert.equal(restoreBranchDecisions(state),false)}}
+}
+
+test('a fresh sheet alone, substituted imagery, stale inputs and missing sewn motion cannot pass',()=>{
+  const {node,send,brief,preview,proof,verdict,review,decide,step,image}=atelier()
+  assert.throws(()=>review(),/brief/)
+  assert.throws(()=>preview({stamp:'live'}),/apparelBrief/)
+  assert.throws(()=>brief({layerIds:[]}),/layers/)
+  assert.throws(()=>brief({weakest:'other'}),/weakest/)
+  brief()
+  assert.match(step().action,/fit-preview/)
+  preview()
+  assert.throws(()=>send('output',{slot:'apparel-proof-light',images:[image()]}),/Invalid output/)
+  assert.throws(()=>proof('detail','seam'),/declared feature/)
+  assert.throws(()=>proof('detail','hem',{stamp:'v2'}),/changed/)
+  proof('detail','hem')
+  assert.throws(()=>review(),/cuff/)
+  proof('detail','cuff')
+  assert.throws(()=>verdict('critic'),/light/)
+  proof('light','hem')
+  assert.throws(()=>review(),/motion.*front/)
+  proof('motion-front')
+  assert.throws(()=>review(),/motion.*left/)
+  proof('motion-left')
+  assert.throws(()=>verdict('lead'),/critic/)
+  assert.throws(()=>verdict('critic',{reviewer:' TAILOR '}),/distinct/)
+  verdict('critic')
+  assert.throws(()=>verdict('maker',{reviewer:'other'}),/distinct/)
+  verdict('maker')
+  assert.throws(()=>verdict('lead',{reviewer:'Critic'}),/distinct/)
+  verdict('lead')
+  assert.equal(node().apparel.verdict,'PASS')
+  assert.match(step('v2').label,/changed/)
+  assert.throws(()=>review({stamp:'v2'}),/changed/)
+  proof('light','hem')
+  assert.throws(()=>review(),/critic/)
+  for(const role of ['critic','maker','lead'])verdict(role)
+  review()
+  assert.throws(()=>decide('approve',{stamp:'v2'}),/changed/)
+  assert.equal(decide('approve').status,'approved')
+  assert.equal(node().apparel.decisions.at(-1).decision,'approved')
+})
+
+test('defects survive restarts, user rejection and reload until corrected and explicitly closed',()=>{
+  const {node,send,brief,preview,proof,capture,review,verdict,decide,reload}=atelier()
+  brief()
+  capture()
+  const first=verdict('critic',{verdict:'REWORK',notes:'Hem floats.'}).apparel.defects[0]
+  assert.ok(node().apparel.proofs.every(p=>p.stale))
+  capture()
+  assert.throws(()=>verdict('critic'),/Correct/)
+  send('restart')
+  reload()
+  assert.deepEqual(openDefects(node()),[first])
+  brief({stamp:'v2'})
+  capture()
+  verdict('critic',{verdict:'UNVERIFIED',notes:'Cuff was occluded.'})
+  preview()
+  assert.throws(()=>verdict('critic'),/detail/)
+  assert.throws(()=>proof('light','hem',{stamp:'v1'}),/changed/)
+  capture()
+  verdict('critic')
+  verdict('maker')
+  assert.throws(()=>verdict('lead',{correction:'Fixed',closes:[first.revision]}),/all open/)
+  assert.throws(()=>review(),/REWORK/)
+  verdict('lead',{correction:'Settled hem, exposed cuff.',closes:openDefects(node()).map(d=>d.revision)})
+  assert.equal(openDefects(node()).length,0)
+  review()
+  decide('approve')
+  decide('reject',{text:'Hem still floats.'})
+  reload()
+  assert.deepEqual(node().apparel.decisions.map(d=>d.decision),['approved','rejected'])
+  assert.equal(openDefects(node())[0].notes,'Hem still floats.')
+  assert.throws(()=>review(),/REWORK/)
+  preview({stamp:'v3',motion:false,layerIds:['coat']})
+  assert.equal(node().apparel.proofs.length,0)
+  assert.throws(()=>verdict('critic'),/detail/)
+})
+
+test('artist draft acceptance preserves open defects and exceptions on the full outfit',()=>{
+  const {state,node,brief,preview,decide,verdict,outfit,reload}=atelier()
+  brief()
+  preview()
+  verdict('critic',{verdict:'REWORK',notes:'Floating cuff.'})
+  assert.equal(canAcceptDraft(state().nodes,node()),true)
+  const exceptions=draftExceptions(state().nodes,node())
+  assert.match(exceptions[0],/Floating cuff/)
+  assert.throws(()=>decide('acceptDraft',{stamp:'old'}),/changed/)
+  assert.throws(()=>decide('acceptDraft',{reviewImage:'old'}),/latest/)
+  decide('acceptDraft')
+  reload()
+  assert.deepEqual(node().apparel.exceptions,exceptions)
+  assert.equal(node().apparel.verdict,'REWORK')
+  outfit.preview({stamp:'full',layerIds:['coat'],motion:true})
+  assert.throws(()=>outfit.review(),/draft/)
+  outfit.decide('acceptDraft')
+  reload()
+  assert.equal(outfit.node().apparel.draft,true)
+  assert.equal(outfit.node().apparel.verdict,'UNVERIFIED')
+  assert.match(outfit.node().apparel.exceptions.join(' '),/Floating cuff/)
+  decide('reject',{text:'Please fix this after all.'})
+  assert.equal(outfit.node().status,'ready')
+  assert.equal(outfit.node().apparel.decisions.at(-1).decision,'draft')
+  assert.equal(canAcceptDraft(state().nodes,outfit.node()),false)
+})
+
+test('the outfit must account for all worn pieces and collect its own evidence',()=>{
+  const {brief,capture,verdict,review,decide,outfit}=atelier()
+  brief()
+  capture()
+  for(const role of ['critic','maker','lead'])verdict(role)
+  review()
+  decide('approve')
+  outfit.brief({layerIds:['coat','socks']})
+  assert.throws(()=>outfit.review(),/every visible/)
+  outfit.brief()
+  assert.throws(()=>outfit.review(),/fit-preview/)
+  outfit.capture()
+  for(const role of ['critic','maker','lead'])outfit.verdict(role)
+  outfit.review()
+  assert.equal(outfit.decide('approve').apparel.verdict,'PASS')
+})
+
+test('MCP cannot supply stamps, proof slots, or artist decisions. Poll exposes bounded review details only',()=>{
+  const {state,node,image,brief,preview,proof,verdict}=atelier()
+  const wizardId=state().id,nodeId=node().id
+  const parse=event=>commands.humanoit_wizard_update.inputSchema.safeParse({wizardId,revision:1,event}).success
+  const fields={type:'apparelBrief',nodeId,maker:'Tailor',layerIds:['coat'],features:['hem'],weakest:'hem'}
+  assert.equal(parse(fields),true)
+  assert.equal(parse({...fields,motion:false,stamp:'x'}),false)
+  assert.equal(parse({...fields,nodeId:'head'}),false)
+  assert.equal(parse({type:'acceptDraft',nodeId,reviewImage:image()}),false)
+  assert.equal(parse({type:'apparelProof',nodeId,kind:'light',images:[image()]}),false)
+  assert.equal(parse({type:'output',nodeId,slot:'apparel-proof-light',images:[image()]}),false)
+  assert.equal(parse({type:'apparelVerdict',nodeId,role:'critic',reviewer:'Critic',notes:'Open seam.',verdict:'REWORK'}),true)
+  brief()
+  preview()
+  proof('detail','hem',{meta:{angle:'front',cameraKey:'camera',internal:'hidden'}})
+  verdict('critic',{verdict:'REWORK',notes:'Open seam.'})
+  const poll=commands.humanoit_wizard_poll.outputSchema.parse({id:wizardId,revision:state().revision,state:state()})
+  const result=poll.state.nodes[nodeId].apparel
+  assert.equal(result.stamp,undefined)
+  assert.equal(result.defects[0].stamp,undefined)
+  assert.equal(result.defects[0].notes,'Open seam.')
+  assert.deepEqual(result.proofs[0].meta,{angle:'front',cameraKey:'camera'})
+  assert.equal(result.proofs[0].stale,true)
+})
+
+test('parent drafts work without a brief and a genuinely empty outfit requires a fresh matched preview',()=>{
+  const {send,outfit}=atelier()
+  send('remove')
+  outfit.preview({stamp:'empty',layerIds:[],motion:false})
+  outfit.preview({stamp:'empty',layerIds:[],motion:false})
+  assert.deepEqual(outfit.node().apparel.layerIds,[])
+  assert.throws(()=>outfit.review(),/brief/)
+  outfit.brief({stamp:'empty',layerIds:[],features:[],weakest:undefined,motion:false})
+  assert.throws(()=>outfit.review(),/fit-preview/)
+  outfit.preview()
+  outfit.review()
+  assert.equal(outfit.decide('approve').status,'approved')
+  assert.equal(outfit.node().apparel.reviews.length,0)
+})
+
+test('restarting one garment invalidates an active outfit comparison while retaining its history',()=>{
+  const {send,brief,capture,review,verdict,decide,outfit}=atelier()
+  brief()
+  capture()
+  for(const role of ['critic','maker','lead'])verdict(role)
+  review()
+  decide('approve')
+  outfit.brief()
+  outfit.capture()
+  outfit.verdict('critic',{verdict:'REWORK',notes:'Cuff crosses hand.'})
+  const previous=outfit.node().outputs['fit-preview']
+  send('restart')
+  assert.equal(outfit.node().outputs['previous-outfit'],previous)
+  assert.equal(outfit.node().outputs['fit-preview'],undefined)
+  assert.equal(openDefects(outfit.node())[0].notes,'Cuff crosses hand.')
+  assert.throws(()=>outfit.decide('acceptDraft'),/latest/)
+})
+
+test('a grouped garment needs a paired detail for each layer, even with identical feature names',()=>{
+  const {brief,preview,proof,step,node,verdict,review,decide,send}=atelier()
+  const layerIds=['left-boot','right-boot']
+  brief({layerIds,features:['toe'],weakest:'toe',motion:false,stamp:'full',dependencyStamp:'boots'})
+  preview()
+  assert.throws(()=>proof('detail','toe'),/layer/)
+  assert.throws(()=>proof('detail','toe',{meta:{layerId:'coat'}}),/layer/)
+  proof('detail','toe',{meta:{layerId:'left-boot'}})
+  proof('light','toe',{meta:{layerId:'right-boot'}})
+  assert.match(step().action,/right-boot/)
+  assert.throws(()=>verdict('critic'),/right-boot/)
+  proof('detail','toe',{meta:{layerId:'right-boot'}})
+  proof('detail','toe',{meta:{layerId:'left-boot'}})
+  assert.equal(node().apparel.proofs.length,3)
+  for(const role of ['critic','maker','lead'])verdict(role)
+  review()
+  const accepted=decide('approve')
+  assert.equal(accepted.apparel.dependencyStamp,'boots')
+  assert.equal(accepted.status,'approved')
+  assert.throws(()=>send('remove',{worn:['left-boot']}),/wardrobe/)
+})
+
+test('removing a draft or rejected piece cannot erase decisions for a layer still in the wardrobe',()=>{
+  const {send,brief,preview,verdict,decide,reload,node,state}=atelier()
+  const remove=()=>send('remove',{worn:['coat']})
+  brief()
+  preview()
+  verdict('critic',{verdict:'REWORK',notes:'Wrong width.'})
+  assert.throws(remove,/wardrobe/)
+  decide('acceptDraft')
+  assert.throws(remove,/wardrobe/)
+  decide('reject',{text:'Narrow the shoulder.'})
+  assert.throws(remove,/wardrobe/)
+  send('restart')
+  reload()
+  assert.throws(remove,/wardrobe/)
+  brief({layerIds:['scarf'],stamp:'v2'})
+  assert.throws(remove,/wardrobe/)
+  assert.throws(()=>send('remove'),/wardrobe/)
+  assert.deepEqual(node().apparel.decisions.map(d=>d.decision),['draft','rejected'])
+  assert.equal(openDefects(node()).length,2)
+  const id=node().id
+  send('remove',{worn:['shoes']})
+  assert.equal(state().nodes[id],undefined)
+})
+
+test('a renewed full comparison updates both the review stamp and approved layer dependency stamp',()=>{
+  const {brief,preview,node}=atelier()
+  brief({stamp:'before',dependencyStamp:'layer1'})
+  preview({stamp:'after',dependencyStamp:'layer2',motion:true,layerIds:['coat']})
+  assert.equal(node().apparel.stamp,'after')
+  assert.equal(node().apparel.dependencyStamp,'layer2')
+})
+
+test('visible legacy clothing cannot be submitted as an empty outfit but an artist may keep it as a draft',()=>{
+  const {send,outfit,reload}=atelier()
+  send('remove')
+  const layers={stamp:'legacy',layerIds:[],motion:false,legacyClothing:true}
+  outfit.preview(layers)
+  assert.match(outfit.step().action,/Legacy clothing/)
+  outfit.brief({...layers,features:[],weakest:undefined})
+  outfit.preview(layers)
+  assert.throws(()=>outfit.review(),/Legacy clothing/)
+  outfit.decide('acceptDraft')
+  reload()
+  assert.equal(outfit.node().apparel.legacyClothing,true)
+  assert.equal(outfit.node().apparel.verdict,'UNVERIFIED')
+  assert.match(outfit.node().apparel.exceptions[0],/Legacy clothing/)
+})

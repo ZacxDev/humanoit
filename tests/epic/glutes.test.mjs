@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {rig,read} from '../../scripts/qa/shape.mjs'
+import {rig} from '../../scripts/qa/shape.mjs'
 import {project,calculate} from '../../src/app/models.js'
 import {stateFor} from '../../src/app/runtime.js'
 import {applyPetiteFit} from '../../src/survey/petite-fit.js'
@@ -8,7 +8,7 @@ import petiteRaw from '../../src/survey/petite.raw.json' with {type:'json'}
 import {normalizeProject,bundle,readProject} from '../../src/app/storage.js'
 import {gluteControls} from '../../src/epic/glutes.js'
 import {softBodyMotion} from '../../src/epic/soft-body.js'
-import {readClip} from '../../src/motion/clip.js'
+import {loadClip} from '../../src/motion/clip.js'
 import {animateIdentity} from '../../src/motion/frame.js'
 import {exportBodyDNA,importBodyDNA} from '../../src/dna/index.js'
 
@@ -121,7 +121,7 @@ test('A pelvis step produces independent damped hip motion, and support reduces 
 
 test('Both regions stay stable across Idle and reset on a seek',async t=>{
   const s=preset(),m=calculate(b,s)
-  const clip=await readClip('Idle',await read('public/motion/Idle.fmo'))
+  const clip=await loadClip('Idle')
   const player=animateIdentity(b,m,s,clip)
   let minJ=1,worst=0
   for(let frame=0;frame<clip.frames;frame++){

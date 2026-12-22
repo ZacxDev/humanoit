@@ -1,3 +1,4 @@
+import {screenDiffusion} from './screen-diffusion.js'
 import {glassesPass} from '../clothing/night/glasses-pass.js'
 import {frameBudget} from './frame-budget.js'
 import * as T from 'three'
@@ -10,7 +11,7 @@ const shader=(fragmentShader,bindings)=>{
   return new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,
     blending:T.NoBlending,transparent:false,toneMapped:false})
 }
-export function qualityPipeline(renderer){
+export function qualityPipeline(renderer,restoreMaterials){
   const glasses=glassesPass(renderer)
   const float=renderer.extensions.has('EXT_color_buffer_float')
   const type=float?T.HalfFloatType:T.UnsignedByteType
@@ -38,7 +39,7 @@ export function qualityPipeline(renderer){
   const resolve=shader(resolveShader,{incoming:null,history:null,weight:1})
   const composite=shader(compositeShader,{
     image:null,viewDepth:null,glare:null,texel:new T.Vector2(),
-    lens:new T.Vector4(),grade:new T.Vector4(),fx:new T.Vector4(),projection:new T.Vector4(),
+    lens:new T.Vector4(),grade:new T.Vector4(),fx:new T.Vector4(),projection:new T.Vector4(),gate:new T.Vector4(),
     perspective:true,indirectLight:true,smoothEdges:true,blur:0,blurLimit:0,blueFix:0,motion:new T.Matrix4()
   })
   const quad=new T.Mesh(geometry,present)
@@ -55,7 +56,7 @@ export function qualityPipeline(renderer){
   let delayed=0,request=0,valid=false,refinements=0,live=false,active=false
   const stats={width:0,height:0,samples:0,hdr:float,processing:false}
   const budget=frameBudget(renderer,stats)
-  let evict
+  let evict,diffusion
   function trim(){
     clearTimeout(evict)
     evict=0
@@ -100,6 +101,8 @@ export function qualityPipeline(renderer){
       stats.pressure=level
       try{renderScene(scene,camera,orbit,look,still,level,output)}
       finally{
+        // WebGLRenderer skips scene.onAfterRender when a draw throws.
+        restoreMaterials?.()
         renderer.transmissionResolutionScale=transmission
         camera.userData.dragging=false
         camera.userData.previewError=1
@@ -118,24 +121,31 @@ export function qualityPipeline(renderer){
     if(scale<1&&evict){clearTimeout(evict);evict=0}
     if(scale===1&&!evict&&(fast[0].width>1||display.width>1))evict=setTimeout(trim,12000)
     const [frame,temp,light]=scale<1?fast:full
-    if(output||!profile&&scale===1){
+    const settings=look?.realisticShading
+    const scatter=settings?.diffusion>0&&profile?.flags.bSubsurfaceScattering!==false
+    if(diffusion&&!scatter){diffusion.dispose();diffusion=null}
+    if(output||!profile&&scale===1&&!scatter){
       stats.width=canvas.width;stats.height=canvas.height;stats.samples=1;stats.processing=false
       glasses.render(scene,camera,!output&&!still);return
     }
+    if(scatter)diffusion??=screenDiffusion(renderer,target,shader,pass)
     if(!profile){
       const w=Math.max(1,Math.round(canvas.width*scale)),h=Math.max(1,Math.round(canvas.height*scale))
-      stats.width=w;stats.height=h;stats.samples=1;stats.processing=false
-      display.setSize(w,h)
+      stats.width=w;stats.height=h;stats.samples=1;stats.processing=!!diffusion
+      const surface=diffusion?.display??display
+      surface.setSize(w,h)
       try{
-        renderer.setRenderTarget(display)
+        renderer.setRenderTarget(surface)
         glasses.render(scene,camera,!output&&!still)
-        present.uniforms.image.value=display.texture
-        pass(present,output)
+        if(diffusion)diffusion.draw(scene,camera,surface,settings)
+        else{
+          present.uniforms.image.value=surface.texture
+          pass(present,output)
+        }
       }finally{renderer.setRenderTarget(output)}
       return
     }
     active=true
-    resolve.uniforms.incoming.value=frame.texture
     const {flags:f,post:p,optics:o}=profile
     const [w,h]=renderDimensions(canvas.width*scale,canvas.height*scale,profile,renderer.capabilities.maxTextureSize,still)
     const canAccumulate=f.bTemporalAA&&!camera.userData.dragging&&!pressure&&!still&&w*h<=6000000
@@ -152,12 +162,18 @@ export function qualityPipeline(renderer){
     previous.copy(now)
     const proj=camera.projectionMatrix.elements
     const perspective=!!camera.isPerspectiveCamera
+    const crop=camera.view?.enabled?camera.view:null
+    if(crop)u.gate.value.set(crop.width/crop.fullWidth,crop.height/crop.fullHeight,
+      crop.offsetX/crop.fullWidth,1-(crop.offsetY+crop.height)/crop.fullHeight)
+    else u.gate.value.set(1,1,0,0)
     u.projection.value.set(proj[0],proj[5],proj[10],proj[14])
     u.perspective.value=perspective
     u.indirectLight.value=f.bGlobalIllumination&&pressure<3
     const focus=o.focus>0?o.focus*.01:orbit.getDistance()
-    const focal=.5*proj[0]*.02489
-    const circle=f.bDepthOfField&&perspective&&o.fstop>0?focal*focal*w/(.04978*o.fstop*Math.max(.001,focus-focal)):0
+    // A tiled still keeps the full lens and increases the sampling density.
+    const fraction=u.gate.value.x
+    const focal=.5*proj[0]*fraction*.02489
+    const circle=f.bDepthOfField&&perspective&&o.fstop>0?focal*focal*w/(.04978*fraction*o.fstop*Math.max(.001,focus-focal)):0
     u.lens.value.set(focus,circle,0,0)
     const tone=f.bTonemapper
     // Manual exposure uses a 1/60 s, ISO 100 camera when the physical lens
@@ -192,7 +208,8 @@ export function qualityPipeline(renderer){
         }
         renderer.setRenderTarget(frame)
         glasses.render(scene,camera,!output&&!still)
-        let src=frame.texture
+        let src=diffusion?diffusion.draw(scene,camera,frame,settings):frame.texture
+        resolve.uniforms.incoming.value=src
         if(j){
           resolve.uniforms.history.value=buffer[1-(j&1)].texture
           resolve.uniforms.weight.value=1/(j+1)
@@ -242,8 +259,9 @@ export function qualityPipeline(renderer){
   function dispose(){
     cancel()
     clearTimeout(evict)
+    diffusion?.dispose()
     budget.dispose()
     for(const t of [...full,...fast,display,...buffer,geometry,filter,resolve,composite,present])t.dispose()
   }
-  return {draw,apply,stats,dispose,cancel}
+  return {draw,apply,stats,dispose,cancel,get capture(){return diffusion?.capture}}
 }

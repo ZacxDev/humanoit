@@ -1,68 +1,63 @@
-import {readRuntime} from '../../epic/package-reader.js'
 import {readGLB,readOBJ} from '../../conform/geometry.js'
 import {readEpic} from '../../epic/archive.js'
-import {loadHead} from '../../head/index.js'
-import {previewBody} from '../preview-body.js'
 import {prepare,register,targetSurface} from './surface.js'
 import {fitSurface} from './fit.js'
+import {reviewHeadFit} from './head-review.js'
+import {headOrbit} from './head-orbit.js'
+import {scanGrid} from './head-volume.js'
+import {overview} from './overview.js'
+import {fingerprint} from '../../state/source.js'
 
-// Render the exact registration projection locally. No GLB material or
-// executable content is loaded. The preview canvas belongs to this worker.
-function overview(g){
-  const p=g.attributes.position.array,t=g.index.array
-  const depth=new Float32Array(900*900).fill(-Infinity)
-  const rgba=new Uint8ClampedArray(depth.length*4)
-  for(let i=0;i<t.length;i+=3){
-    const a=t[i]*3,b=t[i+1]*3,c=t[i+2]*3
-    const x=449.5+.9*p[a],y=449.5-.9*p[a+1]
-    const u=.9*(p[b]-p[a]),v=-.9*(p[b+1]-p[a+1]),w=.9*(p[c]-p[a]),h=-.9*(p[c+1]-p[a+1])
-    const det=u*h-v*w
-    if(Math.abs(det)<1e-8)continue
-    const endX=Math.min(899,x+Math.max(0,u,w)),endY=Math.min(899,y+Math.max(0,v,h))
-    const startX=Math.max(0,Math.ceil(x+Math.min(0,u,w))),startY=Math.max(0,Math.ceil(y+Math.min(0,v,h)))
-    for(let j=startY;j<=endY;j++)for(let k=startX;k<=endX;k++){
-      const s=((k-x)*h-(j-y)*w)/det,r=((j-y)*u-(k-x)*v)/det
-      if(s>=0&&r>=0&&s+r<=1){
-        const id=900*j+k,z=p[a+2]*(1-r-s)+p[b+2]*s+p[c+2]*r
-        if(z>depth[id])depth[id]=z
-      }
-    }
-  }
-  for(let i=0;i<depth.length;i++){
-    if(!Number.isFinite(depth[i]))continue
-    const x=depth[i+1]-depth[i-1],y=depth[i+900]-depth[i-900]
-    const lum=80+140*((2+.4*x+.5*y)/Math.hypot(2,x,y)||0)
-    rgba.set([lum,lum,lum,255],4*i)
-  }
-  return rgba
-}
-let g
+let g,sha256
 const say=message=>postMessage({message})
-onmessage=async({data:{file,base,points,doc,turn,direct,fitBite}})=>{
+onmessage=async({data:{file,base,points,doc,turn,direct,fitBite,review,verify,frozen}})=>{
   try{
     if(file){
       globalThis.conformRoot=base
       say('Reading triangles…')
       const bytes=new Uint8Array(await file.arrayBuffer())
+      sha256=globalThis.crypto?.subtle?await fingerprint(bytes):undefined
       g=prepare(bytes[0]===103?readGLB(bytes,{scan:true}):readOBJ(bytes))
     }
-    if(!points){
+    if(!points&&!frozen){
       if(turn){g=prepare({positions:g.attributes.position.array,triangles:g.index.array},turn)}
       const rgba=overview(g)
-      postMessage({rgba},[rgba.buffer])
+      postMessage({rgba,sha256},[rgba.buffer])
       return
     }
     say('Loading the face rig…')
-    const data=await readEpic({bytes:await readRuntime('epic/form-v1.bin')})
-    const head=await loadHead(data,{bytes:await readRuntime('head/model-v1.bin')})
+    // The scan preview works before character packages are installed.
+    const [{loadHead},{previewBody}]=await Promise.all([
+      import('../../head/index.js'),import('../preview-body.js')
+    ])
+    const data=await readEpic()
+    const head=await loadHead(data)
     if(!head.hasIdentity(doc.head.preset))throw Error('Select a built-in identity before fitting.')
     if(direct)await head.enableCreator()
     const positions=doc.restPositions??(doc.previewBody==='asian'?await previewBody(data):data.anchor)
     const pose=settings=>head.apply({positions},settings).positions
-    const registration=await register(g,pose(doc.head),points)
+    // Registration is read-only. Keep the decoded mesh available for a
+    // corrected mark. Once targetSurface runs the original is consumed.
+    const current=pose(doc.head)
+    let registration
+    try{registration=frozen??await register(g,current,points)}
+    catch(error){postMessage({markError:error.message});return}
     say('Indexing the aligned face…')
-    const bvh=targetSurface(g,registration)
-    const fit=fitSurface({data,pose,head:doc.head,bvh,fitBite,rig:head,onStep:entry=>postMessage({entry})})
-    postMessage({fit,rms:registration.rms})
+    if(verify){
+      const bvh=targetSurface(g,registration,true)
+      const {orbit,tiles}=headOrbit(data,bvh,current,null,say)
+      postMessage({orbit,tiles,registration,rms:registration.rms},tiles.map(t=>t.buffer))
+      return
+    }
+    const grid=review?.intensive?scanGrid(g,registration):null
+    const bvh=targetSurface(g,registration,!!grid)
+    const args={data,pose,head:doc.head,bvh,fitBite,rig:head,grid}
+    const fit=fitSurface({...args,onStep:entry=>postMessage({entry})})
+    const result=review?reviewHeadFit(args,fit,review,say):fit
+    if(grid){
+      const base=pose(doc.head).slice()
+      const {orbit,tiles}=headOrbit(data,bvh,pose(result.head),base,say)
+      postMessage({fit:result,orbit,tiles,registration,rms:registration.rms},tiles.map(t=>t.buffer))
+    }else postMessage({fit:result,rms:registration.rms})
   }catch(e){postMessage({error:e.message})}
 }

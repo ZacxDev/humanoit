@@ -2,6 +2,9 @@ import {views,crops} from '../studio/view.js'
 import {routines} from '../motion/routines.js'
 import {controlFinder} from './control-finder.js'
 import {referenceBoard} from './reference-board.js'
+import {activePipeline} from '../studio/preview-pipelines.js'
+import {previewStyle,previewStyles} from './preview-styles.js'
+import {changePreviewMode,pipelineDialog} from './pipeline-dialog.js'
 import {$,attr,button,choose,div,icon,pressed,select,span,tool} from './ui.js'
 
 /**
@@ -55,7 +58,7 @@ function studioPreview(ctx,host){
         ctx.view.orient(angles[e.code.at(-1)][Number(e.shiftKey)])
       }else if(e.key===' '&&!e.target.closest('button,summary,a')){
         e.preventDefault()
-        if(ctx.tab==='Animation'||ctx.tab==='Dynamics'&&ctx.motion.active||ctx.tab==='Pose'&&ctx.sub==='Motion')ctx.motion.play()
+        if(ctx.tab==='Animation'||ctx.tab==='Dynamics'&&ctx.motion.active||ctx.tab==='Feet'&&ctx.motion.feet&&ctx.motion.active||ctx.tab==='Pose'&&ctx.sub==='Motion')ctx.motion.play()
         else spin.click()
       }else return false
       return true
@@ -93,9 +96,14 @@ export function previewToolbar(ctx,stage,viewport,host,rack){
   const readout=button('100%',fit,'','zoom-readout','Fit view')
   const percent=$('span',readout)
   const frame=tool('Scan','Fit view (F)',fit,'puck fit')
-  const modes=[['studio','Studio','Sun'],['clay','Clay','Box'],['wire','Wire','Grid3X3'],['rig','Rig','Bone']]
-  const mat=choose('Viewport material',modes,ctx.s.look.shade,v=>ctx.shade(v),'material floating')
-  for(const [id,label] of modes)attr($('[data-id="'+id+'"]',mat),{'aria-label':label,title:label})
+  const style=()=>previewStyle(ctx.s.look)
+  const changeStyle=id=>changePreviewMode(ctx,id)
+  const settings=attr(tool('SlidersHorizontal','Pipeline settings',()=>pipelineDialog(ctx),'pipeline-button'),{'aria-haspopup':'dialog'})
+  const mat=choose('Viewport mode',previewStyles,style(),changeStyle,'material floating')
+  const buttons=Array.from(mat.children)
+  const compact=select('Preview mode',previewStyles,style(),changeStyle,'material-select')
+  const picker=$('select',compact)
+  mat.append(compact)
   const toggle=attr(button('References',references.openOrClose,'Image','ref-toggle'),{'aria-label':'References'})
   const dynamic=attr(button('Dynamic',event=>{
     if(event.shiftKey)ctx.motion.startRoutine(ctx.motion.dynamic?ctx.motion.time:0,{rebuild:true})
@@ -103,7 +111,7 @@ export function previewToolbar(ctx,stage,viewport,host,rack){
     else ctx.motion.startRoutine()
   },'Activity','dynamic-toggle'),{'aria-label':'Dynamic'})
   const actions=div('floating preview-actions')
-  const bar=div('stage-bottom pg-scene-foot',div('floating zoom',minus,readout,plus),finder.toggle,mat,dynamic,toggle,actions)
+  const bar=div('stage-bottom pg-scene-foot',div('floating zoom',minus,readout,plus),finder.toggle,mat,settings,dynamic,toggle,actions)
   stage.append(bar)
   let mounted
   function mount(){
@@ -148,7 +156,11 @@ export function previewToolbar(ctx,stage,viewport,host,rack){
   }
   function sync(){
     references.sync()
-    for(const b of mat.children)pressed(b,b.dataset.id===ctx.s.look.shade)
+    const active=style()
+    for(const b of buttons)pressed(b,b.dataset.id===active)
+    if(picker.value!==active)picker.value=active
+    const title=activePipeline(ctx.s.look).label+' settings'
+    if(settings.title!==title)attr(settings,{title,'aria-label':title})
   }
   function shortcut(e){
     const key=e.key.toLowerCase(),view=current()

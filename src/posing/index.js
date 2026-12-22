@@ -92,8 +92,16 @@ export function createPoser(data,corrections){
       const supports=poseId==='stride'||poseId==='squat'||poseId==='contrapposto'
       const manual=[]
       if(active&&!options.channels){
-        for(const [id,value] of Object.entries(options.manualAngles??options.angles??{})){
-          if(!/^(upperarm|lowerarm|hand)_[lr]$/.test(id)&&!(supports&&/^(thigh|calf|foot)_[lr]$/.test(id)))continue
+        const edits=options.manualAngles??options.angles??{}
+        // A standing drawing fit authors the whole arm away from the torso.
+        // Solve clearance with the preset gesture too. A curled finger on
+        // the unadjusted arm would otherwise move the fitted shoulder.
+        const fitted=poseId==='relaxed'&&options.fittedArms
+        for(const [id,value] of Object.entries(edits)){
+          if(!/^(upperarm|lowerarm|hand)_[lr]$/.test(id)&&!(supports&&/^(thigh|calf|foot)_[lr]$/.test(id))){
+            if(!fitted||!/^(thumb|index|middle|ring|pinky)_/.test(id))continue
+            if(!edits['upperarm'+id.slice(-2)])continue
+          }
           const i=jointNames.indexOf(id)
           if(i<0)continue
           for(let j=0;j<3;j++)if(value[j]){

@@ -15,6 +15,12 @@ async function request(changes){
   return status
 }
 
+export async function getIntegrationStatus(){
+  if(!web&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname))return null
+  if(!companionEnabled('keys'))return null
+  return request()
+}
+
 // Each integration owns its masked key and permissions. The two pages share
 // one lazy status read and one atomic patch to the local account.
 export function integrationPages(changed){
@@ -72,10 +78,10 @@ export function integrationPages(changed){
     provider('gemini','Nano Banana','Gemini',[
       ['geminiHair','Hair designs','Generate hairstyle concepts and additional views in Hair Studio.'],
       ['geminiLips','Lip textures','Generate a height map from a lip texture.']
-    ],'Use Gemini for image generation. Turning this off also disables Vertex AI requests.'),
+    ],'Use Gemini for New Human previews and image generation. Turning this off also disables Vertex AI requests.'),
     provider('tripo','Tripo','Tripo',[
-      ['tripoSingle','Single-image jobs','Build a 3D hairstyle from one approved image.'],
-      ['tripoMulti','Multi-view jobs','Build a 3D hairstyle from a front view and additional angles.']
+      ['tripoSingle','Single-image jobs','Build a 3D hairstyle or New Human scan from one approved image.'],
+      ['tripoMulti','Multi-view jobs','Build a 3D hairstyle or New Human scan from several angles.']
     ],'Turning this off pauses job checks. Jobs already submitted may still finish and incur charges.')
   ]
   // Search can select an integration page. Only the connect button may

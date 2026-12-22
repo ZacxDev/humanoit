@@ -1,11 +1,14 @@
 import {hasClothing} from '../clothing/visibility.js'
 import {toeOutline} from './toe-outline.js'
+import {footTestsPanel} from './foot-tests.js'
+import {responseDefaults} from '../extremities/foot-response.js'
 import {liftButtons,footStudies,restPanel} from './foot-identity.js'
 import {footDetailPanel,resetFootSurface,copyFootSurface} from './foot-detail-panel.js'
 import {handDetailPanel,resetHandSurface,copyHandSurface} from './hand-detail-panel.js'
 import {handLibrary} from './hand-library.js'
 import {clothingPanel,garmentLibrary} from '../clothing/panel.js'
 import {freeMove} from '../posing/ik.js'
+import {supportLocks} from './support-locks.js'
 import {precisionState} from './precision-panel.js'
 import {boneLabel,writeJoint} from './pose-gizmo.js'
 import {propertyReadout} from './inspector.js'
@@ -17,6 +20,7 @@ import {copyDigitValue,restoreKeys,restoreNailPolish} from './reset.js'
 import {lashPanel} from './dental-panel.js'
 import {makeupPanel} from './makeup-panel.js'
 import {measurePanel} from './digit-measure.js'
+import {contactInspector} from './contact-inspector.js'
 import {texturePanel} from './texture-panel.js'
 import {qualityPanel} from './quality-panel.js'
 import {closeLightPanel} from './close-light-panel.js'
@@ -29,6 +33,7 @@ import {moods,defaultKeyElevation,localLights} from '../studio/rig-light.js'
 import {wardrobeItems} from '../wardrobe/index.js'
 import {digitControls,digitPresets} from '../extremities/index.js'
 import {lookFor,poseChoices,poseLabels} from './models.js'
+import {transferPose} from './transfer-pose.js'
 const hair=['#161618','#352729','#583c35','#7b4731','#975b3d','#ce9c67','#d7c4a7','#d3d1ca']
 const fabric=['#242431','#474e5d','#755a78','#557777','#294a64','#8c374b','#c89e76','#e5dfd7']
 const lipColors=['#be826b','#ae6f62','#af565f','#903b48','#9a2342','#932735','#793641','#744a46']
@@ -187,18 +192,18 @@ export function partsPanel(ctx){
   const surface=area==='Feet'&&!pose&&ctx.s.engine==='epic'
   const hands=area==='Hands'&&!pose&&ctx.s.engine==='epic'
   const nail=hands?'Fingernail':'Toenail',plate=hands?'fingerPlate':'toePlate'
-  const subset=digitControls.filter(x=>x.area===area&&x.kind===kind)
-  const read=id=>ctx.s.digits[ctx.side==='right'?'right':'left']?.[id]??ctx.s.digits[id]??0
+  const subset=digitControls.filter(x=>x.area===area&&(x.kind===kind||surface&&x.kind==='response'))
+  const read=id=>ctx.s.digits[ctx.side==='right'?'right':'left']?.[id]??ctx.s.digits[id]??responseDefaults[id]??0
   const put=(s,id,v)=>{
     const d=s.digits
     if(ctx.side==='both'){
       delete d.left[id];delete d.right[id]
-      if(v===0)delete d[id];else d[id]=v
+      if(v===(responseDefaults[id]??0))delete d[id];else d[id]=v
     }else d[ctx.side][id]=v
   }
   const side=ctx.side
   const active=side==='both'?['left','right']:[side]
-  const saved=(s,id)=>active.map(k=>s.digits[k]?.[id]??s.digits[id]??0)
+  const saved=(s,id)=>active.map(k=>s.digits[k]?.[id]??s.digits[id]??responseDefaults[id]??0)
   const restore=(fields,polish=false)=>ctx.edit(s=>{
     const base=ctx.origin.state
     if(polish)restoreNailPolish(s,base,nail)
@@ -240,6 +245,7 @@ export function partsPanel(ctx){
     for(const {id} of subset)copyDigitValue(s.digits,to,s.digits,ctx.side,id)
   }),'FlipHorizontal2','secondary fill'))
   if(area==='Feet')top.append(liftButtons(ctx))
+  if(area==='Feet'&&ctx.s.engine==='epic')top.append(footTestsPanel(ctx))
   if(surface)top.append(footStudies(ctx))
   if(hands)top.append(handLibrary(ctx))
   if(pose){
@@ -252,13 +258,17 @@ export function partsPanel(ctx){
   }
   panel.append(top)
   if(hands)panel.append(handDetailPanel(ctx))
-  if(surface)panel.append(toeOutline(ctx),restPanel(ctx),footDetailPanel(ctx))
+  if(surface)panel.append(toeOutline(ctx),restPanel(ctx))
   else if(area==='Feet')panel.append(restPanel(ctx))
   if(!pose)panel.append(section(ctx,'Overall size · both sides',overallSizes[area].map(([id,label])=>
     component(ctx,{id,label,min:-100,max:100,step:1,unit:'%'},s=>s.detail,{inspect:true,onSet:s=>s.custom=true})),true))
   const groups=Object.entries(groupBy(subset))
   // Surface the opt-in plate switch before the individual nail parameters.
-  if(!pose)groups.sort(([a],[b])=>Number(b==='Nails')-Number(a==='Nails'))
+  if(!pose){
+    const priority=['Proportions','Toe gaps','Plantar response','Toe springs','Individual springs','Nails']
+    const rank=group=>priority.includes(group)?priority.indexOf(group):priority.length
+    groups.sort(([a],[b])=>rank(a)-rank(b))
+  }
   for(const [group,fields] of groups){
     const reset=tool('RotateCcw','Reset '+group,e=>{
       e.preventDefault();restore(fields,group==='Nails')
@@ -274,7 +284,7 @@ export function partsPanel(ctx){
         const color=nixiePicker(ctx,'Local plate color',current,(hex,phase)=>ctx.edit(s=>{
           paint(s,hex)
           if(!read(c.id))put(s,c.id,40)
-        },phase))
+        },phase),plateOff)
         const amount=slider(ctx,c,()=>read(c.id),(v,phase)=>ctx.edit(s=>{
           if(v&&!read(c.id)&&!channels.some(read))paint(s,current())
           put(s,c.id,v)
@@ -298,6 +308,10 @@ export function partsPanel(ctx){
         title:()=>(c.plate||c.fingerPlate)&&plateOff()?'Enable raised '+nail.toLowerCase()+'s in Nails':group+' · '+c.label
       })
     })
+    if(group==='Plantar response')list.unshift(info('Raise pressure deformation to soften the heel, ball and toe pads under load.'))
+    if(group==='Toe springs')list.unshift(info('Raise spring response to let unloaded toes bend and flatten against the floor. Posed bends stay locked.'))
+    if(group==='Individual springs')list.unshift(info('Each toe scales the resting curvature in Toe springs.'))
+    if(group==='Toe gaps')list.unshift(info('Master and pair adjustments multiply from the resting gaps, limited to 0.25–2×. Contact can change the result.'))
     if(group==='Nails'){
       const scope=creatorOn(ctx.s.look)?hands?'both hands':'both feet':'all fingernails and toenails'
       list.splice(1,0,...polishControls(ctx,nail),info('Polish applies to '+scope+'. '+(hands?
@@ -307,6 +321,7 @@ export function partsPanel(ctx){
     }
     panel.append(section(ctx,group,list,['Gesture','Action','Palm','Sole','Thumb','Big toe','Nails'].includes(group),reset))
   }
+  if(surface)panel.append(footDetailPanel(ctx))
   return panel
 }
 const spineGroups={
@@ -323,6 +338,7 @@ function poseTools(ctx){
   const tools=div('pad stack',div('split',show,mirror))
   if(ctx.sub==='Skeleton')tools.append(button('Joint visibility',()=>ctx.preferences('overlays'),'Settings','link'))
   tools.append(info('Drag a dot to pose. Select a bone, then drag its ring to twist. Shift-drag to edit one side.'))
+  if(ctx.sub==='Skeleton'&&ctx.s.engine==='epic'&&ctx.model?.skin)tools.append(supportLocks(ctx))
   return tools
 }
 function posturePanel(ctx){
@@ -376,15 +392,17 @@ export function posePanel(ctx){
     if(epic)stack.append(component(ctx,{id:'amount',label:'Pose strength',unit:'%',min:0,max:100,step:1,default:100},s=>s))
     stack.append(toggle('Pose correctives',s.correctives,v=>ctx.edit(s=>s.correctives=v)))
     panel.append(stack)
+    if(epic&&ctx.model?.skin)panel.append(transferPose(ctx))
   }
   if(ctx.sub==='Skeleton'){
     const tools=div('pad stack')
     const all=ctx.body.jointNames.map(k=>[k,k.replace(/_/g,' ')])
-    const picker=select('Selected joint',[['','Select a joint'],...all],ctx.joint||'',v=>ctx.selectJoint(v||null))
+    const picker=select('Selected joint',[['','Select a joint'],...all],ctx.joint||'',v=>ctx.selectJoint(v||null),'joint-picker')
     const field=picker.querySelector('select')
     ctx.watch(()=>{if(field.value!==(ctx.joint||''))field.value=ctx.joint||''})
     tools.append(picker)
     panel.append(tools)
+    if(epic&&ctx.model?.skin)panel.append(contactInspector(ctx))
   }
   if(epic){
     const groups={'Spine & neck':choices.slice(0,5),'Left side':choices.slice(5,13),'Right side':choices.slice(13)}
@@ -395,7 +413,7 @@ export function posePanel(ctx){
       onSet(s,value){if(ctx.poseMirror&&other&&other!==id)s.angles[other]=value}
     })
   }),true))
-  panel.append(div('pad',button('Clear pose offsets',()=>ctx.edit(s=>{s.angles={};s.translations={};s.poseOffsets=null;delete s.poseGround;delete s.keepRootHeight},'commit',{panel:true}),'RotateCcw','secondary fill')))
+  panel.append(div('pad',button('Clear pose offsets',()=>ctx.edit(s=>{ctx.supports?.clear();s.angles={};s.translations={};s.poseOffsets=null;delete s.poseGround;delete s.fittedArms;delete s.keepRootHeight;delete s.footContact},'commit',{panel:true}),'RotateCcw','secondary fill')))
   return panel
 }
 export function jointProperties(ctx,id,end=null){
@@ -407,7 +425,7 @@ export function jointProperties(ctx,id,end=null){
       if(ctx.joint!==id||ctx.boneEnd!==end)return
       ctx.joint=ctx.boneEnd=null
       ctx.guides.paint()
-      const picker=ctx.dom.editor.querySelector('[aria-label="Selected joint"]')
+      const picker=ctx.dom.editor.querySelector('.joint-picker select')
       if(picker)picker.value=''
     },
     render(watch){

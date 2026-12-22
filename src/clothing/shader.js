@@ -1,3 +1,5 @@
+import {materialSource} from '../studio/material-variants.js'
+import {packImage} from '../platform/pack-reader.js'
 import {nightDesigns} from './night.js'
 import {surfaceProfile} from './night-surface.js'
 import {textileURL} from './textile-pack.js'
@@ -9,6 +11,7 @@ import {shaderOptions,materialFields,normalizeMaterial,stockingFoldSlot} from '.
 import {installFabric,knitShadowShader} from './shader-glsl.js'
 import {bindTwill} from './shader-twill.js'
 import {bindWool} from './shader-wool.js'
+import {bindTextile} from './shader-textile.js'
 
 export * from './shader-settings.js'
 
@@ -21,7 +24,23 @@ const stockingFolds='/stockings/stocking-folds.png'
 const allFields=new Map(shaderOptions.flatMap(([id])=>materialFields(id,2)).map(f=>[f.key,f]))
 const diagnostics=['none','strain','contact','damage']
 
-export function garmentUniforms(material){return owners.get(material)?.uniforms}
+export function garmentUniforms(material){return owners.get(materialSource(material))?.uniforms}
+
+// Report the binding on the live material. A saved data URI alone does not
+// establish that decoding succeeded, or that the shader is sampling it.
+export function garmentMapStatus(material,key,expectedProjectMap){
+  const state=owners.get(materialSource(material))
+  const binding=state?.images.get(key)
+  const uri=binding?.uri??(allFields.get(key)?.type==='texture'&&state?.settings?.[key])
+  const {ready=false,failed=false,texture}=binding?.resource??{}
+  const status={configured:!!uri,project:typeof uri==='string'&&uri.startsWith('data:'),ready,failed}
+  if(expectedProjectMap!==undefined)status.matches=uri===expectedProjectMap
+  if(ready){
+    status.width=texture.image.naturalWidth
+    status.height=texture.image.naturalHeight
+  }
+  return status
+}
 
 // Fitted preview only. Keep the two lightweight packing variants between
 // grabs. Neither draws while settled and neither is part of the export.
@@ -125,7 +144,8 @@ function newUniforms(){
     g_pullViewport:{value:new T.Vector4()},g_pullCount:{value:0},g_pullFade:{value:0},
     g_builtinWeave:{value:false},g_tearTable:{value:null},g_tearAtlas:{value:null},g_tearRange:{value:new T.Vector2()},
     g_ribbon:{value:false},g_regionFoot:{value:0},g_regionBand:{value:false},g_legOpacity:{value:-1},
-    g_diagnostic:{value:0},g_kind:{value:0},g_woolLoops:{value:null},g_twill:{value:null},g_knitVersion:{value:1}
+    g_diagnostic:{value:0},g_kind:{value:0},g_woolLoops:{value:null},g_twill:{value:null},g_knitVersion:{value:1},
+    g_textile:{value:null}
   }
   for(const [key,field] of allFields){
     const u='g_'+key
@@ -194,14 +214,21 @@ function assignImage(state,key,uri){
     texture.anisotropy=4
     resource={id,texture,listeners:new Set(),ready:false}
     textures.set(id,resource)
-    image.onload=()=>{
-      if(!resource.listeners.size)return
-      if(uri!==stockingFolds&&uri!==stockingWeave&&(image.naturalWidth>512||image.naturalHeight>512))return
-      resource.ready=true
-      texture.needsUpdate=true
-      for(const listener of resource.listeners)listener(true)
-    }
-    image.src=uri
+    resource.loaded=new Promise(resolve=>{
+      image.onerror=()=>{resource.failed=true;resolve()}
+      image.onload=()=>{
+        resolve()
+        if(!resource.listeners.size)return
+        if(uri!==stockingFolds&&uri!==stockingWeave&&(image.naturalWidth>512||image.naturalHeight>512)){
+          resource.failed=true
+          return
+        }
+        resource.ready=true
+        texture.needsUpdate=true
+        for(const listener of resource.listeners)listener(true)
+      }
+    })
+    image.src=uri===stockingFolds||uri===stockingWeave||uri.startsWith('/textiles/')?packImage(uri.slice(1),uri):uri
   }
   const apply=refresh=>{
     state.uniforms['g_'+key].value=resource.texture
@@ -212,6 +239,26 @@ function assignImage(state,key,uri){
   resource.listeners.add(apply)
   state.images.set(key,binding)
   if(resource.ready)apply(false)
+}
+
+// Export may run in the same tick as a fit or a material change. Wait for
+// the same image objects that drive the shader, including their size checks.
+export async function readyGarmentMaps(group){
+  const pending=new Set()
+  group.traverseVisible(obj=>{
+    if(!obj.isMesh)return
+    for(const material of [].concat(obj.material)){
+      const state=owners.get(material)
+      if(state)for(const {resource} of state.images.values()){
+        if(!resource.ready)pending.add(resource)
+      }
+    }
+  })
+  await Promise.all(Array.from(pending,async resource=>{
+    await resource.loaded
+    if(resource.id==='data:'+stockingFolds||resource.id==='data:'+stockingWeave)return
+    if(!resource.ready)throw Error('A garment texture could not load. Check the material maps before exporting.')
+  }))
 }
 
 function changed(state,input){
@@ -280,6 +327,7 @@ export function updateGarmentMaterial(material,input,options={}){
     material.metalness=metalness
     material.opacity=opacity
     uniforms.g_kind.value=shaderOptions.findIndex(([name])=>name===shader)
+    bindTextile(material,uniforms.g_textile,shader,state.precompile)
     bindTwill(material,uniforms.g_twill,state.pleated&&shader==='woven'||state.couture&&['satin','woven','jersey','velvet'].includes(shader),state.couture)
     if(state.precompile&&shader==='wool')material.defines.CLOTH_WOOL=1
     else bindWool(material,uniforms.g_woolLoops,shader==='wool')
@@ -366,6 +414,7 @@ export function createGarmentMaterial(input,options={}){
     if(metal)installMetal(shader)
   }
   material.addEventListener('dispose',()=>{
+    bindTextile(material,state.uniforms.g_textile)
     bindTwill(material,state.uniforms.g_twill,false)
     bindWool(material,state.uniforms.g_woolLoops,false)
     for(const key of state.images.keys())releaseImage(state,key)

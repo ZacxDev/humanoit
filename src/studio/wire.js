@@ -13,15 +13,31 @@ export function createWire(body,mesh){
   const mat=new T.LineBasicMaterial({color:0x26223f,transparent:true,opacity:.6,depthWrite:false})
   const lines=new T.LineSegments(geometry,mat)
   lines.frustumCulled=false;lines.name='Topology guides';lines.renderOrder=3;lines.visible=false
-  let refined,layout
-  function update(visible){
+  let refined,layout,split,seams
+  function update(visible,settings){
     lines.visible=visible
     mesh.material.polygonOffset=visible
     mesh.material.polygonOffsetFactor=1;mesh.material.polygonOffsetUnits=1.5
     if(!visible)return
+    mat.color.set(settings?.color??0x26223f)
+    mat.opacity=(settings?.opacity??60)*.01
+    mat.depthTest=settings?.xray!==true
     const position=mesh.geometry.attributes.position,data=mesh.geometry.userData.contactLayout
     if(!data){
-      lines.geometry=geometry;geometry.setAttribute('position',position);return
+      // The material view can split a vertex at UV seams. The same
+      // geometric edge then uses different position-buffer indices.
+      const map=mesh.geometry.userData.toWelded
+      if(map&&map!==seams){
+        const first=new Uint32Array(map.length)
+        for(let i=map.length-1;i>=0;i--)first[map[i]]=i
+        split?.dispose()
+        split=new T.BufferGeometry()
+        split.setIndex(new T.BufferAttribute(Uint32Array.from(edges,i=>first[i]),1))
+        seams=map
+      }
+      lines.geometry=map?split:geometry
+      lines.geometry.setAttribute('position',position)
+      return
     }
     if(data!==layout){
       const count=data.index.length*2
@@ -43,6 +59,6 @@ export function createWire(body,mesh){
     refined.setAttribute('position',position)
     lines.geometry=refined
   }
-  function dispose(){lines.removeFromParent();refined?.dispose();geometry.dispose();mat.dispose()}
+  function dispose(){lines.removeFromParent();refined?.dispose();split?.dispose();geometry.dispose();mat.dispose()}
   return {lines,update,dispose}
 }

@@ -21,8 +21,8 @@ export function prepareLegs(data){
   const bind=(array,i)=>new Quaternion().fromArray(array,i*4).normalize()
   const euler=new Euler(0,0,0,'ZYX')
   return function support(rest,d,id,feet){
-    const seated=id==='sitting'
-    if(!seated&&id!=='contrapposto'&&id!=='stride'&&id!=='squat')return
+    const seated=id==='sitting',captured=id==='footsie'
+    if(!seated&&!captured&&id!=='contrapposto'&&id!=='stride'&&id!=='squat')return
     const j=rest.joints,r=rest.rotations
     const rotation=i=>new Quaternion().setFromEuler(euler.fromArray([d[9*i+3],d[9*i+4],d[9*i+5],'ZYX']))
     const pelvis=at(j,joint.pelvis)
@@ -51,16 +51,16 @@ export function prepareLegs(data){
       // Seated targets are expressed in millimetres on the reference
       // figure. Slide the ankle back as the heel rises, sharing the bend
       // with the knee and keeping the ankle inside its useful range.
-      const dx=seated?((target?.[0]??s*91)*.001+.038+.0009*angle)*scale-hip.x:s*side*length
-      const dz=seated?l+scale*((target?.[1]??s*14)*.001-.040-.00194*angle):ahead*length
+      const dx=captured?target.ankle.x-hip.x-d[0]:seated?((target?.[0]??s*91)*.001+.038+.0009*angle)*scale-hip.x:s*side*length
+      const dz=captured?target.ankle.z-hip.z-d[2]:seated?l+scale*((target?.[1]??s*14)*.001-.040-.00194*angle):ahead*length
       const yaw=rot(axisY,s*out)
-      const ankleMotion=yaw.clone().multiply(rot(axisX,angle))
+      const ankleMotion=captured?target.rotation:yaw.clone().multiply(rot(axisX,angle))
       if(seated)ankleMotion.multiply(rot(new Vector3(0,0,1),target?.[4]??0)).multiply(rot(axisY,-12*s))
       const toeMotion=angle>0&&!seated?yaw:ankleMotion
       const hinge=toe.clone().sub(c).applyQuaternion(ankleMotion)
       const v=new Vector3()
       let low=Infinity
-      for(const k of soles[+(s<0)]){
+      if(!captured)for(const k of soles[+(s<0)]){
         v.fromArray(rest.positions,k)
         if(!seated&&angle>0&&v.z>toe.z)v.sub(toe).applyQuaternion(toeMotion).add(hinge)
         else v.sub(c).applyQuaternion(ankleMotion)
@@ -75,6 +75,12 @@ export function prepareLegs(data){
         pole.set(-.255-s*.035,0,1).normalize()
         low-=scale*((target?.[24]??0)*.001+.001)
         low-=target?.correction??0
+      }
+      // A registered ankle target supplies both height and orientation.
+      // Its forefoot and toe articulation come from independent capture keys.
+      if(captured){
+        low=-target.ankle.y
+        pole.copy(target.pole)
       }
       const solve=shift=>{
         const span=new Vector3(dx,-low-shift-hip.y,dz)
@@ -95,13 +101,17 @@ export function prepareLegs(data){
         store(thigh,pelvic,thighMotion)
         store(calf,thighMotion,calfMotion)
         store(foot,calfMotion,ankleMotion)
-        if(!seated)store(ball,ankleMotion,toeMotion)
+        if(!seated&&!captured)store(ball,ankleMotion,toeMotion)
       }
+      // Keep a little knee bend and round the switch of support legs so
+      // neither knee snaps straight during a return to double support.
+      if(captured)return {solve,shift:Math.sqrt(Math.max(0,(length*.9985)**2-dx*dx-dz*dz))-low-hip.y}
       return {solve,shift:seated?m+.136*scale-hip.y:targetRise-low-hip.y}
     }
     const left=chain(1),right=chain(-1)
-    const shift=Math.min(left.shift,right.shift)
-    if(seated)d[1]=shift
+    const shift=captured?(left.shift+right.shift-Math.hypot(left.shift-right.shift,.002))/2:
+      Math.min(left.shift,right.shift)
+    if(seated||captured)d[1]=shift
     left.solve(shift);right.solve(shift)
   }
 }

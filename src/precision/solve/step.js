@@ -16,7 +16,7 @@ export function step(cols,rhs,x,params,penalty){
   }
   return d
 }
-export function folded(t,p,q){
+export function folded(t,p,q,vertexCount=24049){
   const normal=(a,i,j,k)=>{
     const x=a[j]-a[i],y=a[j+1]-a[i+1],z=a[j+2]-a[i+2]
     const u=a[k]-a[i],v=a[k+1]-a[i+1],w=a[k+2]-a[i+2]
@@ -24,7 +24,7 @@ export function folded(t,p,q){
   }
   for(let i=0;i<t.length;i+=3){
     const a=3*t[i],b=3*t[i+1],c=3*t[i+2]
-    if(a>=24049*3)continue
+    if(a>=vertexCount*3)continue
     const [x,y,z]=normal(p,a,b,c),[u,v,w]=normal(q,a,b,c)
     const area=x*x+y*y+z*z
     if(area>1e-16&&x*u+y*v+z*w<.07*area)return true

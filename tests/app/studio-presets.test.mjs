@@ -7,21 +7,25 @@ import {designControls} from '../../src/epic/design.js'
 import {poses,presets} from '../../src/epic/index.js'
 import {order,poseChoices,presetsFor,project} from '../../src/app/models.js'
 import {catalog} from '../../src/app/project-catalog.js'
+import {donorsFor} from '../../src/app/studio-presets.js'
 import {labelOf,normalizeProject} from '../../src/app/storage.js'
 
-test('Studio offers only Petite and starts new MetaHuman projects with it',async()=>{
+test('Studio offers Petite and Anime, defaults to Petite, and uses base designs for blending',async()=>{
   const cards=await catalog('templates')
-  assert.deepEqual(cards.map(row=>row.name),['Petite'])
+  assert.deepEqual(cards.map(row=>row.name),['Petite','Anime'])
+  assert.equal(cards[1].thumb,'./thumbs/bodies/anime.webp')
   assert.equal(project().name,'Petite 01')
   assert.equal(labelOf('asian'),'Petite')
-  assert.deepEqual(order,['asian'])
+  assert.deepEqual(order,['asian','anime'])
+  assert.equal(presets.anime,presets.asian)
+  assert.equal(designControls.anime,designControls.asian)
   assert.deepEqual(Object.keys(presets),order)
   assert.deepEqual(Object.keys(designControls),order)
   assert.deepEqual(Object.keys(momentum),[])
   assert.deepEqual(presetsFor('momentum'),[])
-  assert.deepEqual(defaultKeys({presetChoices:()=>order.map(id=>[id,labelOf(id)])}),['asian'])
+  assert.deepEqual(defaultKeys({blendChoices:()=>donorsFor('epic').map(id=>[id,labelOf(id)])}),['asian'])
   assert.equal(stateFor(undefined,'epic').pose,'asianFitted')
-  assert.deepEqual(presetsFor('epic'),['asian'])
+  assert.deepEqual(presetsFor('epic'),order)
   assert.equal(project().preset,'asian')
   assert.equal(project(undefined,'momentum').preset,'neutral')
 })
@@ -67,4 +71,12 @@ test('a fitted profile with its own station grid survives repeated saves without
   for(const broken of [{units:0},{armOffset:100},{rows:[[0,0,0,0],[0,0,0,0]]}]){
     assert.throws(()=>normalizeProject({...input,detail:{sections:{...sections,...broken}}}),/Invalid/)
   }
+})
+
+test('the version 3 Petite project ID migrates once and retains the saved edits',()=>{
+  const state=normalizeProject({...project(),version:3,engine:'epic',preset:'petite',amount:62})
+  assert.equal(state.preset,'asian')
+  assert.equal(state.amount,62)
+  assert.equal(normalizeProject(state).preset,'asian')
+  assert.throws(()=>normalizeProject({version:3,engine:'momentum',preset:'petite'}),/unavailable preset/)
 })

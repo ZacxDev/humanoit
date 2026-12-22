@@ -1,19 +1,54 @@
 import {Matrix3,Vector3} from 'three'
 import {clamp,smooth} from '../math/mesh.js'
 import {HEAD,JOINTS} from './archive.js'
+import {pinnedVertices} from './sculpt.js'
+import {frameVertices} from './projection.js'
 
 export const smoothRegions=['cheeks','chin','forehead']
 const origin=3*JOINTS
 const percent=v=>clamp(Number(v)||0,0,100)
+export const maxRelaxMm=3
+const validOffset=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)&&Math.hypot(...v)<=maxRelaxMm
+const validId=id=>Number.isInteger(+id)&&String(+id)===id&&+id>=0&&+id<HEAD
 
-export function checkSmoothing(layer){
-  if(layer===undefined)return
+// Local edits are a separate, optional head field. Older editors reject
+// unknown regional controls, including on cards in the personal library.
+export function checkSmoothing(layer,local){
   const record=v=>v&&typeof v==='object'&&!Array.isArray(v)
+  if(local!==undefined&&(!record(local)||Object.entries(local).some(([id,v])=>!validId(id)||!validOffset(v))))
+    throw Error('Invalid face smoothing layer')
+  if(layer===undefined)return
   if(!record(layer)||Object.entries(layer).some(([key,value])=>{
     if(key==='paint')return !record(value)||Object.entries(value).some(([id,v])=>
-      !Number.isInteger(+id)||String(+id)!==id||+id<0||+id>=HEAD||!Number.isFinite(v)||Math.abs(v)>100)
+      !validId(id)||!Number.isFinite(v)||Math.abs(v)>100)
     return !smoothRegions.includes(key)||!Number.isFinite(value)||percent(value)!==value
   }))throw Error('Invalid face smoothing layer')
+}
+
+export function smoothingPins(head,settings){
+  const pins=settings.pins?.length?pinnedVertices(head.markers(settings),settings):new Set()
+  if(settings.precision?.strength!==0)for(const [i,v] of Object.entries(settings.precision?.points??{})){
+    if(v?.[0]===0&&v[1]===0&&v[2]===0)pins.add(+i)
+  }
+  return pins
+}
+
+// Skin close to a lip or lid is editable. Keep the opening itself fixed,
+// including the hidden return into the mouth, and leave the frame and neck
+// to their own solvers. Use the bind position so expressions cannot move
+// vertices into or out of these protections.
+export function relaxWeight(anchor,id){
+  if(frameVertices.includes(id))return 0
+  const j=3*id,x=Math.abs(anchor[j])*1000,y=anchor[j+1]*1000-1600,z=anchor[j+2]*1000
+  const throat=smooth(12,64,z),neck=smooth(-58-60*throat,-45-60*throat,y)
+  if(!neck)return 0
+  if(z<58)return neck
+  const eye=Math.hypot((x-32)/18.5,(y-8)/9.5)
+  const seam=Math.abs(y+63.2+1.75*smooth(7,25,x))
+  const lip=Math.hypot(Math.max(x-25.5,0),Math.max(seam-2.5,0))
+  const inside=smooth(96,110,z+.021*x*x)
+  const mouth=Math.max(smooth(.55,5.8,lip)*inside,smooth(26,32,x),smooth(11,17,seam))
+  return neck*smooth(1,1.35,eye)*mouth
 }
 
 // Template coordinates keep the brush attached to the same skin across
@@ -55,7 +90,7 @@ function intercept(a){
   return a[6]
 }
 
-function surface(p,triangles){
+export function surface(p,triangles){
   const n=new Float64Array(p.length),area=new Float64Array(HEAD)
   for(let f=0;f<triangles.length;f+=3){
     const i=3*triangles[f],j=3*triangles[f+1],k=3*triangles[f+2]
@@ -131,6 +166,7 @@ function regionalStrength(layer,{forehead,chin}){
 
 export function smoothingLayer(db,anchor,triangles){
   const m=db.fit
+  const v=new Vector3()
   const inverse=new Matrix3().set(m[0],m[1],m[2],m[4],m[5],m[6],m[8],m[9],m[10]).invert()
   const rows=[]
   for(let i=0;i<HEAD;i++){
@@ -157,14 +193,14 @@ export function smoothingLayer(db,anchor,triangles){
     }
     source=delta;levels=buffers
   }
-  return (delta,layer,pins,fieldState={})=>{
+  function regional(delta,layer,pins,fieldState){
     if(!layer||!smoothRegions.some(k=>percent(layer[k]))&&!layer.paint)return delta
     // During a shape drag transport the settled local offsets on the new
     // surface. Keep this gesture's field even if another view is evaluated.
     // A committed fit always derives its own levels from the final shape.
     if(!fieldState.levels&&delta!==source)prepare(delta)
     const field=fieldState.levels??=levels
-    const out=delta.slice(),v=new Vector3()
+    const out=delta.slice()
     for(const row of rows){
       const {id}=row
       if(pins.has(id))continue
@@ -175,6 +211,22 @@ export function smoothingLayer(db,anchor,triangles){
       const offset=j=>a[j]+(b[j]-a[j])*(t-l)-field[0][j]
       v.set(offset(i),offset(i+1),offset(i+2)).multiplyScalar(.1/db.mask[id]).applyMatrix3(inverse)
       out[origin+i]+=v.x;out[origin+i+1]+=v.y;out[origin+i+2]+=v.z
+    }
+    return out
+  }
+  return (delta,layer,pins,fieldState={},local)=>{
+    let out=regional(delta,layer,pins,fieldState)
+    // Local strokes solve the remaining difference on the assembled head.
+    // Apply it once in the native frame, after the regional filter and before
+    // rigging. Adding a dab never changes the source of the regional field.
+    if(local)for(const [key,d] of Object.entries(local)){
+      const id=+key
+      if(!validId(key)||!validOffset(d))throw Error('Invalid face smoothing layer')
+      if(pins.has(id)||db.mask[id]<.9||!relaxWeight(anchor,id))continue
+      if(out===delta)out=delta.slice()
+      v.fromArray(d).multiplyScalar(.1/db.mask[id]).applyMatrix3(inverse)
+      const i=origin+3*id
+      out[i]+=v.x;out[i+1]+=v.y;out[i+2]+=v.z
     }
     return out
   }

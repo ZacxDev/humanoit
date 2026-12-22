@@ -1,10 +1,10 @@
-import epicTables from '../epic/tables.js'
-const graph=epicTables['portrait/eye-graphs.json']
+import {graph,surfaces} from './eye-materials.js'
 export {graph}
 const names={EyeShell:'M_eye_occlusion_unified',LacrimalFluid:'M_eye_lacrimal_fluid_unified'}
 export function eyeGraph(key,source){
   const name=names[key]
-  if(!name||!source?.parent.endsWith('/'+name+'.'+name))return
+  if(!name||!source)return
+  if(source.parent!==surfaces[key].parent&&!source.parent.endsWith('/'+name+'.'+name))return
   return key==='EyeShell'?graph.shell:graph.tear
 }
 export const graphParameters=(key,source)=>{
@@ -28,8 +28,7 @@ export function graphFields(key,source){
     min:id==='DepthOffset'?-1:0,max:1,unit:id==='DepthOffset'?' cm':'',default:value
   }))
 }
-// Disjoint ramps from the tagged material graph. Channel order follows
-// the original UV masks: outer, top, inner, bottom.
+// Match the shader's edge distances in UV space (outer, top, inner, bottom).
 export function ramps(values){
   const radius=[],hardness=[]
   for(const mask of graph.masks)for(const channel of mask){

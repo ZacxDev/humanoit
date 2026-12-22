@@ -47,7 +47,15 @@ test('missing neutral support fails explicitly instead of attaching a garment to
   assert.throws(()=>bind(geometry,{...shell,support:null}),/unrefined/)
 })
 
-test('report uses actual layer IDs, ignores hidden layers and exposes unsupported modes',()=>{
+test('worn imported GLBs have stable slot IDs and cannot disappear from a neutral rig',()=>{
+  const slots=visibleGarments({look:{bottom:'custom',outer:'none',head:'custom'}})
+  assert.deepEqual(slots.map(item=>item.id),['import:bottom','import:head'])
+  assert.throws(()=>garmentReport(slots,[slots[0]],'neutral'),/Imported head/)
+  assert.equal(garmentReport(slots,slots,'neutral').omitted.length,0)
+  assert.deepEqual(visibleGarments({look:{clothing:false,outer:'custom'}}),[])
+})
+
+test('report uses actual layer IDs, ignores hidden layers and records omissions',()=>{
   const item=createGarment('stocking'),loose=createGarment('skirt'),hidden=createGarment('stocking')
   item.name=loose.name='Teeth'
   hidden.visible=false
@@ -61,7 +69,8 @@ test('report uses actual layer IDs, ignores hidden layers and exposes unsupporte
   assert.equal(included[0].id,item.id)
   assert.equal(included[0].inactiveMarks,2)
   assert.equal(omitted[0].id,loose.id)
-  assert.equal(garmentReport(visible,[],'multi').omitted.length,2)
+  assert.equal(garmentReport(visible,[item,loose],'multi').included.length,2)
+  assert.throws(()=>garmentReport(visible,[],'multi'),/Missing stocking/)
   assert.throws(()=>garmentReport(visible,[],'neutral'),/Missing stocking/)
   assert.throws(()=>garmentReport(visible,[],'posed'),/Missing stocking/)
 })

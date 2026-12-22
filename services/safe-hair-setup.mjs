@@ -2,11 +2,12 @@ import {execFile} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {constants,accessSync,existsSync,readFileSync,statSync} from 'node:fs'
 import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises'
-import {homedir,tmpdir} from 'node:os'
+import {tmpdir} from 'node:os'
 import {dirname,join,resolve} from 'node:path'
 import {createInterface} from 'node:readline'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
+import {humanoitPaths} from './humanoit-home.mjs'
 import {hasHairAssets,installHairAssets} from './safe-hair-assets.mjs'
 import {hairPython,hairPythonUnsupportedReason,installHairPython} from './safe-hair-python.mjs'
 import {hairPackage,packageVerifier,readHairReceipt,templates,writeHairReceipt} from './safe-hair-package.mjs'
@@ -22,9 +23,7 @@ const externalFiles=[
 // Environments contain absolute paths and platform-specific wheels. Keep them
 // outside the signed application so they survive an upgrade or a moved bundle.
 export function managedHairHome(){
-  const data=process.platform==='darwin'?join(homedir(),'Library','Application Support'):
-    process.env.LOCALAPPDATA||join(homedir(),'AppData','Local')
-  return join(data,'Humanoit','safe-hair','v1-'+process.arch)
+  return humanoitPaths().safeHair
 }
 
 function complete(path){

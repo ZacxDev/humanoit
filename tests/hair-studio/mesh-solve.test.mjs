@@ -8,9 +8,10 @@ import {extname} from 'node:path'
 import {build} from 'esbuild'
 import {chromium} from 'playwright-core'
 
-if(process.env.HAIR_BROWSER==='1')test('threaded hair import runs outside the editor and can be cancelled and retried',async t=>{
+if(process.env.HAIR_BROWSER==='1')for(const isolated of [false,true])test(
+  'hair import stays in the editor and can be cancelled and retried, isolated='+isolated,async t=>{
   // Serve only the production worker, solver assets and an in-memory page.
-  // No isolation headers on this host, no model pack or Companion required.
+  // Run both the standard web app and isolated local developer configuration.
   const bundle=async options=>(await build({bundle:true,format:'esm',write:false,...options})).outputFiles[0].contents
   const routes=new Map([
     ['/',Buffer.from('<button disabled>Grow</button><script type="module" src="/run.js"></script>')],
@@ -24,7 +25,8 @@ if(process.env.HAIR_BROWSER==='1')test('threaded hair import runs outside the ed
       const button=document.querySelector('button')
       button.onclick=()=>{
         window.job=new AbortController()
-        window.result=solve(geo,fitDefaults,()=>{},job.signal)
+        window.progress=[]
+        window.result=solve(geo,fitDefaults,p=>progress.push(p),job.signal)
           .then(g=>g.links.length,e=>e.message)
       }
       button.disabled=false
@@ -37,6 +39,10 @@ if(process.env.HAIR_BROWSER==='1')test('threaded hair import runs outside the ed
     const path=req.url.split('?')[0],body=routes.get(path)
     const type={'.js':'text/javascript','.wasm':'application/wasm'}[extname(path)]||'text/html'
     if(!body)return res.writeHead(404).end()
+    if(isolated){
+      res.setHeader('Cross-Origin-Opener-Policy','same-origin')
+      res.setHeader('Cross-Origin-Embedder-Policy','require-corp')
+    }
     res.writeHead(200,{'Content-Type':type}).end(body)
   }).listen(0,'127.0.0.1')
   await once(server,'listening')
@@ -45,29 +51,19 @@ if(process.env.HAIR_BROWSER==='1')test('threaded hair import runs outside the ed
   t.after(()=>browser.close())
   const page=await browser.newPage()
   const errors=[]
-  page.context().on('page',p=>p.on('pageerror',e=>errors.push(e.message)))
+  page.context().on('page',()=>errors.push('Unexpected popup'))
   page.on('pageerror',e=>errors.push(e.message))
   await page.goto('http://127.0.0.1:'+server.address().port)
   await page.waitForFunction(()=>navigator.serviceWorker.controller!==null)
-  assert.equal(await page.evaluate(()=>crossOriginIsolated),false)
-  async function start(){
-    const opened=page.context().waitForEvent('page')
-    await page.getByRole('button',{name:'Grow'}).click()
-    const popup=await opened
-    await popup.getByText(/Growing/).waitFor()
-    assert(await popup.evaluate(()=>crossOriginIsolated&&!window.opener))
-    return popup
-  }
-  const first=await start()
-  await first.getByRole('button',{name:'Cancel solve'}).click()
-  assert.equal(await page.evaluate(()=>window.result),'Solve cancelled')
-  const second=await start()
+  assert.equal(await page.evaluate(()=>crossOriginIsolated),isolated)
+  const grow=page.getByRole('button',{name:'Grow'})
+  await grow.click()
+  await page.waitForFunction(()=>window.progress.length)
   await page.evaluate(()=>window.job.abort())
   assert.equal(await page.evaluate(()=>window.result),'Solve cancelled')
-  if(!second.isClosed())await second.waitForEvent('close')
-  const last=await start()
+  await grow.click()
   assert.equal(await page.evaluate(()=>window.result),20000)
-  if(!last.isClosed())await last.waitForEvent('close')
+  assert(await page.evaluate(()=>progress.includes(16)&&progress.includes(96)))
   assert.equal(page.context().pages().length,1)
   assert.deepEqual(errors,[])
 })

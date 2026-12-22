@@ -35,7 +35,7 @@ function lightRoom(dark=false){
 }
 const studio=lightRoom(),silver=lightRoom(true)
 const shoes=['highTops','boots','buckles','strider']
-const sleeves=['knitCrew','checkShirt','hoodie','longTee','meshTop','tourTee','laceTie']
+const sleeves=['motoJacket','knitCrew','checkShirt','hoodie','longTee','meshTop','tourTee','laceTie']
 function pose(type,p,look){
   const sleeve=sleeves.includes(type),shoe=shoes.includes(type)
   if(!sleeve&&(!shoe||look))return
@@ -44,10 +44,10 @@ function pose(type,p,look){
     if(shoe){p[i+2]+=side*.039;p[i]-=side*.012;continue}
     // Bend along a circular shoulder line, then hang from the tangent.
     // Keep the top line on the shoulder and the cross-section in the cuff.
-    const shirt=type==='checkShirt',wide=type==='knitCrew'||shirt
+    const moto=type==='motoJacket',shirt=type==='checkShirt',wide=type==='knitCrew'||shirt
     const fine=['meshTop','longTee','laceTie'].includes(type)
-    const start=shirt?.151:wide?.112:fine?.094:.091,turn=shirt?.161:wide?.155:fine?.127:.134
-    const angle=(type==='tourTee'?62:shirt?75:wide?81:fine?76:82)*rad
+    const start=moto?.149:shirt?.151:wide?.112:fine?.094:.091,turn=moto?.127:shirt?.161:wide?.155:fine?.127:.134
+    const angle=(type==='tourTee'?62:moto?76:shirt?75:wide?81:fine?76:82)*rad
     const t=min(1,max(0,(x-start)/turn)),a=t*angle
     // Ease the sleeve cap over the stand before turning the arm down.
     const ease=(fine?.24:shirt?.12:0)*smooth(x,.12,.215)*(1-smooth(x,.27,.43))
@@ -55,9 +55,9 @@ function pose(type,p,look){
     const reach=max(0,x-start-turn)
     const upper=max(0,min(x,start))+sin(a)*(r+v)+reach*cos(a)
     const down=1.308+cos(a)*(r+v)-r-reach*sin(a)
-    const band=smooth(y,1.08,1.227)
+    const band=moto?smooth(y,1.19,1.28):smooth(y,1.08,1.227)
     const f=smooth(x,start,start+turn)
-    const fall=shirt?.032:wide?.012:fine?.025:.016
+    const fall=moto?.037:shirt?.032:wide?.012:fine?.025:.016
     p[i]=side*(x+(upper-x+f*fall)*band)
     p[i+1]=y+(down-y)*band-(fine?.023:0)*smooth(x,.062,.29)*band
     p[i+2]=z+band*max(0,x-.452)*(fine?.23:.29)
@@ -148,6 +148,7 @@ function footprint(c,mesh,w,h,r){
 // Azimuth and elevation in degrees. Preserve toe lift and the visible
 // turn of each sole. Show the openings and the inside of hems from above.
 const photo={
+  motoJacket:[-24,7],
   glasses:[-40,16],beanie:[-42,7],boots:[-54,10],buckles:[-54,10],strider:[-54,10],highTops:[-54,10],
   crossChain:[-8,8],pendant:[-7,8],lockChain:[-9,8],hipChain:[-22,16],eyeletBelt:[-28,11],
   choker:[-25,24],velvetBand:[-27,25],checkShirt:[-27,6],plaidMini:[-35,12],plaidInk:[-35,12],

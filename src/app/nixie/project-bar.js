@@ -1,5 +1,6 @@
 // Adapted from NixieFX ProjectTopBar. In Humanoit, open documents can
 // include unnamed drafts, so the switcher also exposes individual tabs.
+import {editorName} from './brand.js'
 import {h,div,span,icon,attr,button,tool} from '../ui.js'
 import {catalog,projectStore} from '../project-catalog.js'
 import {hasNewContent} from '../../platform/content.js'
@@ -45,7 +46,7 @@ export function projectBar(ctx){
   const logo=attr(h('img'),{alt:'',src:'./humanoit.png'})
   const openMenu=e=>ctx.menu(e.currentTarget)
   const brand=attr(button('',openMenu,'','brand','File menu'),{'aria-haspopup':'menu','aria-label':'Humanoit menu'})
-  brand.append(logo,h('strong','pg-brand-name','Humanoit',span('',' Editor')))
+  brand.append(logo,editorName())
   const menu=attr(tool('Menu','Project menu',openMenu,'file-menu'),{'aria-haspopup':'menu',title:'File menu'})
   const name=attr(h('input','project-name'),{'aria-label':'Project name',maxlength:80,spellcheck:false})
   const tabs=attr(div('pg-project-tabs'),{'aria-label':'Open projects',role:'group'})
@@ -76,9 +77,13 @@ export function projectBar(ctx){
   const switcher=div('pg-project-switcher',tabs,picker)
   const settings=attr(button('Settings',()=>ctx.preferences(),'Settings','pg-app-btn'),{'aria-label':'Settings',title:'Settings'})
   const open=attr(button('Open',()=>ctx.files.show(),'FolderOpen','pg-app-btn open-project'),{'aria-label':'Open project',title:'Open project (⌘O)'})
-  const stop=attr(button('MCP',()=>ctx.assistant.disable(),'Unlink','pg-app-btn mcp-stop','Disconnect AI assistant'),
-    {'aria-label':'Disconnect AI assistant'})
-  const sync=()=>{stop.hidden=!ctx.assistant.enabled;stop.title=ctx.assistant.status+' · Disconnect AI assistant'}
+  const mcp=attr(button('MCP',()=>ctx.preferences('mcp'),'Link2','pg-app-btn mcp-settings','AI assistant settings'),
+    {'aria-label':'AI assistant settings'})
+  const sync=()=>{
+    mcp.hidden=!ctx.assistant.enabled
+    mcp.title=ctx.assistant.status+' · Open AI assistant settings'
+    mcp.dataset.connected=String(ctx.assistant.paired)
+  }
   ctx.assistant.changes.addEventListener('change',sync)
   sync()
   const nixie=attr(h('a','pg-app-btn pg-editor-link',icon('Sparkles'),span('','NixieFX',icon('ArrowUpRight'))),
@@ -87,7 +92,9 @@ export function projectBar(ctx){
   const news=attr(button('New content',()=>ctx.preferences('packages'),'Download','pg-app-btn pg-new-content'),
     {'aria-label':'New content',title:'Review new Humanoit content in Packages'})
   news.hidden=true
-  const actions=div('pg-app-actions',nixie,stop,news,settings,open)
+  const wizard=attr(button('Open wizard',()=>ctx.closeWizard?ctx.closeWizard():ctx.newHuman(),'Waypoints','pg-app-btn pg-open-wizard'),
+    {'aria-label':'Open wizard',title:'Open wizard','aria-pressed':false})
+  const actions=div('pg-app-actions',nixie,mcp,news,wizard,settings,open)
   let reviewed=false
   const hideNews=()=>{reviewed=true;news.hidden=true}
   window.addEventListener('humanoit-library-seen',hideNews,{once:true})

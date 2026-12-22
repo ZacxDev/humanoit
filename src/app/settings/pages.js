@@ -1,10 +1,12 @@
 import {packagesPage} from './packages.js'
+import {locales} from '../i18n/locales.js'
 import {attr,button,choose,div,fmt,h,info,pressed,select,span,titleRow,toggle} from '../ui.js'
 import {captureSizes,textureSizes,units} from '../preferences.js'
 import {companionPage} from './companion.js'
 import {mcpPage} from './mcp.js'
 import {web} from '../../platform/host.js'
 import {cameraPanel} from '../camera-panel.js'
+import {pipelinePicker} from '../pipeline-dialog.js'
 import {bindColors} from '../nixie/color.js'
 import {routines} from '../../motion/routines.js'
 import {defaultTint} from '../../studio/base-layer.js'
@@ -36,7 +38,10 @@ function editor(ctx,draft,change){
     reset.lastChild.textContent='Default widths'
   },'RotateCcw','secondary')
   reset.disabled=!draft.toolsleftWidth&&!draft.propertiesrightWidth
+  const languagePicker=select('Language',locales.map(locale=>[locale.id,locale.label]),draft.language,value=>change('language',value))
+  languagePicker.querySelector('select').translate=false
   return div('settings-editor',h('h3','','Measurement units'),buttons,sample,
+    option('Language',languagePicker,'Interface language for the editor. Saved in this browser.'),
     check('Show slider limits',draft.showEnds,v=>change('showEnds',v),
       'Show minimum and maximum values below body sliders.'),
     option('Workspace',reset,'Character editor and Properties panels.'),
@@ -66,7 +71,7 @@ function fabric(ctx,draft,change,studio){
   const name=studio?'Studio one-piece':'Base layer'
   const color=attr(h('input'),{type:'color','aria-label':name+' color'})
   const hex=attr(h('input','base-hex'),{type:'text','aria-label':name+' hex color',maxlength:7,spellcheck:false})
-  const opacity=attr(h('input'),{type:'range',min:0,max:100,step:1,'aria-label':'Tint opacity'})
+  const opacity=attr(h('input'),{type:'range',min:0,max:100,step:1,'aria-label':'Fabric opacity'})
   const percent=h('output')
   function refresh(){
     color.value=studio?draft.studioOnePiece.color:draft.baseLayerColor??ctx.s.look.skin
@@ -93,8 +98,8 @@ function fabric(ctx,draft,change,studio){
   const panel=div('base-layer-settings',titleRow(studio?'Fabric tint':'Export base layer',
     button(studio?'Reset tint':'Reset color',()=>apply(null),'RotateCcw','link')),
     div('split',span('',studio?'Tint color':'Top and shorts'),div('swatches',h('label','add-color',color),hex)),
-    studio&&div('split tint-opacity',span('','Tint opacity'),opacity,percent),
-    info(studio?'Turn off Show clothing in Studio to see the tint over the opaque fabric.':
+    studio&&div('split tint-opacity',span('','Fabric opacity'),opacity,percent),
+    info(studio?'At 0%, the Studio one-piece disappears. Wardrobe items and exports stay unchanged.':
       'Applies to the fitted layer in texture exports. Reset to follow each character’s skin color.'))
   bindColors(panel)
   return panel
@@ -128,19 +133,29 @@ export function settingsPages(ctx,session,integrations,changed){
   const size=(key,label,choices)=>select(label,choices,draft[key],v=>change(key,+v))
   return [
     {title:'General',icon:'SlidersHorizontal',pages:[
-      {id:'editor',title:'Editor',fields:['units','showEnds','toolsCollapsed','toolsleftWidth','propertiesrightWidth'],aliases:'measurements cm mm in inches centimeters millimeters range limits',
+      {id:'editor',title:'Editor',fields:['language','units','showEnds','toolsCollapsed','toolsleftWidth','propertiesrightWidth'],aliases:'measurements cm mm in inches centimeters millimeters range limits',
         content:editor(ctx,draft,change)},
       epic&&{id:'ranges',title:'Body ranges',fields:['ranges'],project:true,aliases:'pins bounds',
         content:bodyRanges(draft,change)}
     ]},
-    {title:'Viewport',icon:'Monitor',pages:viewportPages(ctx,draft,change)},
+    {title:'Viewport',icon:'Monitor',pages:[
+      {id:'advanced',title:'Advanced',fields:['fill'],project:true,aliases:'preview full fill render pipeline realistic anime face rig shader',
+        content:pipelinePicker(ctx,fn=>fn(),{draft,change})},
+      ...viewportPages(ctx,draft,change)
+    ]},
     {title:'Export',icon:'Download',pages:[
+      {id:'usage',title:'Asset use',fields:['hideResearchHair'],aliases:'license terms commercial SAFE-Hair research',
+        content:div('',flag('hideResearchHair','Hide research-only hair',
+          'Hide SAFE-Hair fitting and its saved styles. Existing projects keep their hair. Remove or replace it before exporting a model.'),
+          div('setting-row',div('',h('h3','','Commercial projects'),
+            info('Check the rights for character data, clothing and imported assets separately.'),
+            attr(h('a','asset-credits','Licenses and credits'),{href:'./licenses/index.html#exports',target:'_blank',rel:'noopener'}))))},
       {id:'capture',title:'Image capture',fields:['captureSize','transparentPNG'],aliases:'screenshot snapshot',
         content:div('',option('PNG resolution',size('captureSize','PNG resolution',captureSizes),'Size of the longest edge.'),
           flag('transparentPNG','Transparent background','Hide the backdrop and floor in captured images.'))},
       {id:'textures',title:'Textures',fields:['textureSize','baseLayerColor'],aliases:'resolution maps glb colour',
         content:div('',option('Texture size per tile',size('textureSize','Texture size',textureSizes)),fabric(ctx,draft,change,false))}
     ]},
-    {title:'Integrations',icon:'LockKeyhole',pages:[packagesPage(),web&&companionPage(session,change),mcpPage(ctx.assistant),...integrations.pages]}
+    {title:'Integrations',icon:'LockKeyhole',pages:[packagesPage(),web&&companionPage(session,change),mcpPage(ctx.assistant,ctx.wizardHandoff),...integrations.pages]}
   ].map(group=>({...group,pages:group.pages.filter(Boolean)}))
 }

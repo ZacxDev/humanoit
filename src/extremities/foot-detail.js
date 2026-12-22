@@ -34,7 +34,7 @@ export const footFields=[
   ['knuckleWarmth','Toe knuckles',0,-100,100],['cuticleWarmth','Nail folds',0,-100,100],['soleWarmth','Sole warmth',0,-100,100],
   ['nailOcclusion','Nail fold occlusion',0,0,100],['toeOcclusion','Shadows between toes',0,0,100],
   ['toeShadowRange','Toe shadow reach',10.5,4,10.5,'mm'],
-  ['pigment','Pigment variation',77],['matte','Matte finish',0,0,100],
+  ['studySkin','Fitted complexion',0,0,100],['pigment','Pigment variation',77],['matte','Matte finish',0,0,100],
   ['toeMatte','Matte toes',0,0,100],['rose','Rosy instep',0,-100,100],
   ['wrinkles','Flexion lines',88],['roughness','Local roughness',64],
   ...toeTone,...toeJoints,
@@ -42,6 +42,26 @@ export const footFields=[
 ].map(([id,label,value,min=0,max=150,unit='%'])=>({id,label,value,min,max,unit,step:unit==='s'?.01:id==='toeShadowRange'?.5:1}))
 const preset=Object.fromEntries(footFields.map(f=>[f.id,f.value]))
 export const sourceFootDetail={left:{...preset,trunk:-3,arch:3},right:{...preset,trunk:3,arch:-4,veins:58}}
+
+// Apply the extra tissue cover to both geometric relief and the finer
+// shader slopes. The artist's independent cushion setting remains intact.
+// An explicit side value of zero overrides a shared fat adjustment.
+export function coveredFootDetail(settings,digits){
+  if(!settings||!digits)return settings
+  let result=settings
+  for(const side of ['left','right']){
+    const source=settings[side]
+    const value=digits[side]?.footFat??digits.footFat??0
+    if(!source||!Number.isFinite(value)||!value)continue
+    const fat=Math.max(-1,Math.min(1,value*.01))
+    const base=source.cushion??0
+    const cushion=fat<0?base*(1+fat):base+fat*(100-base)
+    if(cushion===base)continue
+    if(result===settings)result={...settings}
+    result[side]={...source,cushion}
+  }
+  return result
+}
 
 export function checkedFootDetail(input){
   const result={}

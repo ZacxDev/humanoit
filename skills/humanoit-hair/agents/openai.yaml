@@ -1,0 +1,4 @@
+interface:
+  display_name: "Humanoit Hair"
+  short_description: "Fit editable hairstyles to front and profile views"
+  default_prompt: "Use $humanoit-hair to match this hairstyle in Humanoit and check the front and profile together."

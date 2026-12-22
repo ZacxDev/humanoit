@@ -102,10 +102,11 @@ test('a canceled lock preparation cannot acquire a worker even when the same sty
     return job.promise
   },bakeInput(m,settings){return {settings}}}
   const {model,body}=example()
-  Object.assign(body,{parents:[],regions:{},head:{previewState(){},motionTables(){}}})
+  Object.assign(body,{parents:[-1],jointNames:['root'],jointBase:new Float32Array(3),
+    jointRotation:Float32Array.of(0,0,0,1),regions:{},head:{previewState(){},motionTables(){}}})
   model.rest={}
   const ctx={model,runtime:{root:body},clothing:{previewSnapshot:()=>[]},stage:{figure:{studio}},
-    s:{look:{hair:'studio',showHair:false,groom:{cut:'bob',width:40}},attachments:{}},
+    s:{look:{hair:'studio',showHair:false,groom:{cut:'custom',width:40}},attachments:{}},
     dom:{host:{parentElement:{append(){}}}}}
   const baker=previewBake(ctx,()=>{},e=>errors.push(e))
   globalThis.document={baseURI:'http://localhost/',createElement:()=>({append(){},setAttribute(){},remove(){}})}
@@ -128,6 +129,8 @@ test('a canceled lock preparation cannot acquire a worker even when the same sty
   await Promise.resolve()
   assert.equal(workers.length,1)
   assert.equal(workers[0].input.groom.settings.width,70)
+  assert.deepEqual(workers[0].input.body.jointBase,body.jointBase)
+  assert.deepEqual(workers[0].input.body.jointRotation,body.jointRotation)
   assert.equal(workers[0].input.rebuild,true)
   ctx.s.look.showHair=true
   ctx.s.look.groom.width=90

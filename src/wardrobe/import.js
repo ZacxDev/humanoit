@@ -127,7 +127,7 @@ function fitGeometry(body,geo,search,anchorNormals,auto){
     v.sub(near)
     samples.push({ids,coeff,x:v.dot(tangent),y:v.dot(binormal),z:auto?max(.004,v.dot(normal)):v.dot(normal)})
   }
-  return (m,ease)=>{
+  function fit(m,ease){
     const scale=m.stature/174
     for(let i=0;i<n;i++){
       const s=samples[i],o=frame(m.positions,m.normals,s.ids,s.coeff)
@@ -138,6 +138,7 @@ function fitGeometry(body,geo,search,anchorNormals,auto){
     geo.computeVertexNormals()
     geo.computeBoundingBox();geo.computeBoundingSphere()
   }
+  return {fit,samples}
 }
 
 export async function loadGarment(body,bytes,{slot='outer',fit='auto'}={}){
@@ -145,6 +146,7 @@ export async function loadGarment(body,bytes,{slot='outer',fit='auto'}={}){
   if(!['auto','anchor'].includes(fit))throw Error('Choose auto or anchor fitting.')
   const scene=await readLocalGLB(bytes),group=new T.Group(),pieces=[]
   group.name='Imported '+slot
+  group.userData.ultrahumanGarment={id:'import:'+slot,type:'import',name:group.name}
   const dispose=()=>{for(const piece of pieces)release(piece.mesh);group.clear();group.removeFromParent()}
   try{
     scene.traverse(node=>{
@@ -174,6 +176,8 @@ export async function loadGarment(body,bytes,{slot='outer',fit='auto'}={}){
       }
       geo.morphAttributes={}
       geo.deleteAttribute('tangent')
+      // Never mix extra weight sets from the source rig with the fitted palette.
+      for(const key of Object.keys(geo.attributes))if(/^(joints|weights)_\d+$/i.test(key))geo.deleteAttribute(key)
       const mats=(Array.isArray(node.material)?node.material:[node.material]).map(m=>m.clone())
       const mesh=draw(node.name||'Garment panel',geo,mats.length===1?mats[0]:mats)
       pieces.push({mesh,mats,original:mats.map(m=>m.color?.clone())})
@@ -185,7 +189,9 @@ export async function loadGarment(body,bytes,{slot='outer',fit='auto'}={}){
     let vertices=0
     for(const item of pieces){
       vertices+=item.mesh.geometry.attributes.position.count
-      item.fit=fitGeometry(body,item.mesh.geometry,search,n,fit==='auto')
+      const {fit:apply,samples}=fitGeometry(body,item.mesh.geometry,search,n,fit==='auto')
+      item.fit=apply
+      item.mesh.fitSamples=samples
     }
     function update(m,look){
       const amount=slot==='outer'?look.outerFit:slot==='bottom'?look.bottomFit:0

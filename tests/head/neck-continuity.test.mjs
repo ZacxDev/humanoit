@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {rig,read} from '../../scripts/qa/shape.mjs'
+import {referenceFitDocument} from '../../src/app/precision-reference.js'
 import {stateFor} from '../../src/app/runtime.js'
 import {calculate,faceSettings} from '../../src/app/models.js'
 import {folded} from '../../src/precision/solve/fit.js'
@@ -60,4 +61,43 @@ test('face neck fit moves the skull rigidly and fades along the nape before reac
   }
   delete s.head.neckFit
   assert.deepEqual(calculate(body,s).restPositions,initial)
+})
+
+test('surface fitting starts on the edited body and applies the current face exactly once',()=>{
+  const s=stateFor('asian','epic')
+  s.head.values.cheekVolume=21
+  s.head.expression={smile:.24}
+  s.head.smoothing={cheeks:42}
+  s.head.precision={version:1,strength:1,points:{5111:[.2,.15,.1,12]}}
+  for(const neckFit of [undefined,{length:-25,width:-12},{length:16,width:8}]){
+    s.head.neckFit=neckFit
+    const model=calculate(body,s),baseline=model.restBodyPositions.slice()
+    const doc=referenceFitDocument({s,model})
+    assert.notEqual(doc.restPositions.buffer,model.restBodyPositions.buffer)
+    assert.deepEqual(doc.restPositions,baseline)
+    // The worker assembles from positions alone. Exercise another trial
+    // and make sure it cannot affect the next evaluation or the editor.
+    const pose=()=>body.head.apply({positions:doc.restPositions},doc.head).positions
+    assert.deepEqual(pose(),model.restPositions)
+    doc.head.values.cheekVolume=50
+    assert.notDeepEqual(pose(),model.restPositions)
+    doc.head.values.cheekVolume=21
+    assert.deepEqual(pose(),model.restPositions)
+    assert.deepEqual(doc.restPositions,baseline)
+    assert.deepEqual(model.restBodyPositions,baseline)
+    assert.notEqual(doc.head.values,s.head.values)
+  }
+})
+
+test('a file evaluator without a pre-face buffer restores its shared arrays after the snapshot',()=>{
+  const s=stateFor('asian','epic'),positions=new Float32Array([1,2,3])
+  const ctx={s,model:{},fitIdentity(follow,state){
+    assert.equal(state.head,null)
+    assert.equal(follow,false)
+    return {restPositions:positions}
+  },draw(){positions.fill(0)}}
+  const doc=referenceFitDocument(ctx)
+  assert.deepEqual([...doc.restPositions],[1,2,3])
+  assert.deepEqual([...positions],[0,0,0])
+  assert.ok(s.head)
 })

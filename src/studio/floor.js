@@ -1,23 +1,8 @@
 import * as T from 'three'
-import {templates} from '../clothing/definitions.js'
+import {garmentMeshes} from './garment-meshes.js'
 
-// Live layers are children of the figure. Decoded playback replaces them
-// with one group of meshes carrying their original garment IDs.
 export function footwear(group,preview){
-  const shoes=[]
-  for(const layer of group.children){
-    if(!layer.visible)continue
-    if(layer===preview?.group){
-      for(const mesh of layer.children){
-        if(!mesh.visible)continue
-        const item=preview.items.find(i=>i.id===mesh.userData.previewGarmentId)
-        if(templates[item?.type]?.slot==='feet')shoes.push(mesh.geometry)
-      }
-    }else if(templates[layer.userData.ultrahumanGarment?.type]?.slot==='feet'){
-      for(const mesh of layer.children)if(mesh.visible&&mesh.isMesh)shoes.push(mesh.geometry)
-    }
-  }
-  return shoes
+  return garmentMeshes(group,preview,'feet').map(mesh=>mesh.geometry)
 }
 
 // Orthographic silhouette with exponential height rejection. Short and long
@@ -72,6 +57,7 @@ export function createFloor(renderer,scene,{closeUp=false,key}={}) {
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),blur)
   const surface=new T.ShaderMaterial({
     uniforms:{nearMap:{value:tight.texture},farMap:{value:loose.texture},deep:{value:1},guides:{value:1},
+      contactMap:{value:source.texture},contactDetail:{value:0},matteFloor:{value:0},
       shoes:{value:false},keyShadow:{value:0},center:{value:new T.Vector2()},radius:{value:new T.Vector2()}},
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:1,
     // A flat receiver has zero projected area in front and side elevation.
@@ -101,12 +87,23 @@ export function createFloor(renderer,scene,{closeUp=false,key}={}) {
       varying float sweep;
       varying float fade;
       uniform sampler2D nearMap,farMap;uniform float deep,guides,keyShadow;
+      uniform sampler2D contactMap;
+      uniform float contactDetail,matteFloor;
       void main(){
         vec2 p=(v-.5)*${side};
         float r=length(p);
         vec4 t=texture2D(nearMap,v);
         vec4 f=texture2D(farMap,v);
         float shadow=clamp(${closeUp?".61*t.r+.19*t.b+.14*f.g":".84*t.r+.34*t.b+.59*f.g"},0.,.97);
+        if(contactDetail>0.){
+          // Reuse the original projection before its two blur kernels.
+          // Squaring the height falloff keeps the darkest band under
+          // touching pads and opens space beneath an elevated heel.
+          float local=texture2D(contactMap,v).r;
+          float close=.38*local*local+.49*t.r*t.r;
+          float focused=min(.97,close+.20*t.b+.34*f.g);
+          shadow=mix(shadow,focused,contactDetail);
+        }
         if(sweep>0.){
           // At grazing angles many centimetres of ground collapse into a
           // pixel. Filter along that axis. The ratio of height falloffs
@@ -124,6 +121,11 @@ export function createFloor(renderer,scene,{closeUp=false,key}={}) {
         vec3 lit=mix(vec3(.92,.94,.98),vec3(.71,.76,.84),deep);
         float a=exp(-dot(p,p)*mix(1.95,1.6,deep))*(.4+.36*deep);
         vec3 base=mix(dark,lit,glow);
+        if(matteFloor>0.){
+          float pool=.19+.105*exp(-12.*dot(p-vec2(.17,.04),p-vec2(.17,.04)));
+          base=mix(base,vec3(1.,.92,.86)*pool,matteFloor);
+          a=mix(a,.99,matteFloor);
+        }
         float grid=1.-smoothstep(0.,.6*fwidth(r)+.0005,abs(r-.676));
         float ring=guides*(1.-sweep)*.22*grid;
         float opacity=1.-(1.-a)*(1.-ring)*(1.-shadow);

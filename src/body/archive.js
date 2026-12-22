@@ -1,3 +1,4 @@
+import {packFetch} from '../platform/pack-reader.js'
 // Humanoit v1. An aligned, compressed set of typed arrays. See scripts/body/pack.py.
 const classes = { u8: Uint8Array, i16: Int16Array, u16: Uint16Array, u32: Uint32Array, f32: Float32Array }
 
@@ -45,7 +46,7 @@ export async function readArchive({ url, onProgress, signal, bytes } = {}) {
   if (bytes) {
     source = new Response(bytes).body
   } else {
-    const response = await fetch(url ?? new URL('body/momentum.fmr', document.baseURI), { signal })
+    const response = url ? await fetch(url, { signal }) : await packFetch(new URL('body/momentum.fmr', document.baseURI), { signal })
     if (!url && response.status===404) throw Error('This project requires the Momentum Human Rig package. See Settings → Packages.')
     if (!response.ok) throw new Error('Model unavailable (HTTP ' + response.status + ')')
     const total = Number(response.headers.get('Content-Length')) || 42592437

@@ -242,3 +242,14 @@ dialog.pg-project-modal.pg-coffee-modal {
   .pg-coffee-modal .pg-dialog-foot { padding-inline: 10px; flex-wrap: wrap; }
   .pg-coffee-modal .pg-dialog-foot .pg-btn { padding-inline: 9px; }
 }
+
+.pg-coffee-custom {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pg-coffee-bright);
+  font-size: 13px;
+  text-underline-offset: 3px;
+}
+.pg-coffee-custom .ic { width: 14px; height: 14px; }

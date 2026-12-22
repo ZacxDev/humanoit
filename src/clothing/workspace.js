@@ -8,8 +8,10 @@ import {garmentProperties} from './properties.js'
 import {fittedBandKeys} from './contact.js'
 import {fittedOutfit} from '../hair-studio/outfit.js'
 import {createLayerLight} from './layer-light.js'
-import {restQueue,waitForEditor} from './rest-fit.js'
+import {restQueue,samePose} from './rest-fit.js'
+import {bakeProjectDrape} from './project-bake.js'
 import {canAutoFit} from './cloth-host.js'
+import {currentCompanion} from '../platform/companion.js'
 import {settlePattern} from './nedo.js'
 import {solveDrape,packDrape} from './drape.js'
 import {createLayer,underLayer} from './layers.js'
@@ -91,7 +93,7 @@ export function clothingWorkspace(ctx){
     status:()=>ctx.repaint(),
     failed(error,item){console.warn('NeDO preview · '+item.name,error)}
   })
-  async function solveStill(item,snapshot,signal,{rebuild=false,interactive=true}={}){
+  async function solveStill(item,snapshot,signal,{rebuild=false,interactive=true,report}={}){
     // Show the job that owns the solver, independent of the inspector selection.
     const label=span('','Queued'),percent=span()
     const bar=attr(h('progress'),{max:100,'aria-label':'Baking '+item.name})
@@ -103,8 +105,14 @@ export function clothingWorkspace(ctx){
       bar.value=Math.min(99,Math.round(value*100))
       label.textContent=value>=1?'Finishing cloth':'Baking cloth'
       percent.textContent=bar.value+'%'
+      report?.(bar.value)
     }
     try{
+      if(!interactive&&item.pattern&&!canAutoFit(item)){
+        await currentCompanion()?.checkNative(signal,['garment'])
+        signal.throwIfAborted()
+        if(!canAutoFit(item))throw Error('Connect Humanoit Companion and check the garment solver.')
+      }
       return await (item.pattern?
         settlePattern(snapshot.input,signal,snapshot.base,progress,rebuild,interactive):
         solveDrape(snapshot.input,signal,progress,rebuild,interactive))
@@ -117,32 +125,37 @@ export function clothingWorkspace(ctx){
     bake?.controller.abort()
     bake=null
   }
-  async function bakeDrape(){
-    if(bake)return
-    const item=selected(),project=ctx.s,instance=records.get(item?.id)?.instance
-    if(!shown()||!item?.visible||!instance?.bakeInput)return
-    if(ctx.motion.active||ctx.motion.dynamic)return ctx.notify('Stop animation before baking the current pose.',true)
+  async function bakeDrape(item=selected(),request){
+    const instance=records.get(item?.id)?.instance
+    if(bake||!shown()||!item?.visible||!instance?.bakeInput)return {status:'error'}
+    if(ctx.motion.active||ctx.motion.dynamic){
+      ctx.notify('Stop animation before baking the current pose.',true)
+      return {status:'error'}
+    }
     gestures?.cancel()
     resting.stop()
     const job=bake={id:item.id,controller:new AbortController()}
+    const abort=()=>{if(bake===job)ui.cancelBake()}
+    request?.signal.addEventListener('abort',abort,{once:true})
     try{
-      const snapshot=instance.bakeInput()
-      ctx.panel(true)
-      const {positions,stats}=await solveStill(item,snapshot,job.controller.signal,{rebuild:true})
-      await waitForEditor(()=>ctx.loading,job.controller.signal)
-      if(bake!==job)return
-      if(project!==ctx.s||ctx.pending||ctx.motion.active||!shown()||!item.visible||
-        !ctx.s.wardrobe?.items.includes(item)||records.get(item.id)?.instance!==instance||!snapshot.valid()){
+      if(request?.signal.aborted)return {status:'cancelled'}
+      const result=await bakeProjectDrape(ctx,item,instance,{
+        signal:job.controller.signal,solve:solveStill,interactive:!request,progress:request?.progress,
+        valid:()=>bake===job&&shown()&&records.get(item.id)?.instance===instance&&(!request||request.valid())
+      })
+      if(result.status==='stale'){
         ctx.notify('The garment or pose changed. Bake again to fit the current pose.',true)
-        return
+        return result
       }
-      const drape=packDrape(snapshot,positions)
-      instance.reset()
-      ctx.edit(()=>{item.drape=drape},'commit')
+      const {stats}=result
       ctx.notify(item.name+' · NeDO · '+(stats.device||'CPU')+' · '+(stats.cached?'Cached':stats.seconds+' s')+' · '+stats.meanMovementMm.toFixed(1)+' mm average movement')
+      return result
     }catch(e){
-      if(!job.controller.signal.aborted&&e.name!=='AbortError')ctx.notify(e.message||'Could not bake this garment.',true)
+      if(job.controller.signal.aborted||e.name==='AbortError')return {status:'cancelled'}
+      ctx.notify(e.message||'Could not bake this garment.',true)
+      return {status:'error'}
     }finally{
+      request?.signal.removeEventListener('abort',abort)
       if(bake===job){
         bake=null
         resting.schedule()
@@ -773,7 +786,8 @@ export function clothingWorkspace(ctx){
       }
     }catch(e){ctx.error(e)}
   }
-  const ui={attach,clear,sync,prepareCard:library.connect,instances,previewSurface,bakeDrape,ribbonHeight,committed,animateGrip,
+  const ui={attach,clear,sync,prepareCard:library.connect,instances,previewSurface,ribbonHeight,committed,animateGrip,
+    bakeDrape:()=>bakeDrape(),bakeGarment:bakeDrape,
     hasDraft:tests.hasDraft,confirmReplace:tests.confirmReplace,clearTests:tests.clearTests,
     damageStatus:tests.damageStatus,bakeDamage:tests.bakeDamage,restoreIntact:tests.restoreIntact,
     contactLayer(id){
@@ -806,7 +820,11 @@ export function clothingWorkspace(ctx){
     },
     restError(id){return records.get(id)?.instance.rest?.failure?.message},
     clearRest(id){records.get(id)?.instance.rest?.skip()},
-    baked(id){return records.get(id)?.instance.baked},section:'Fit',draftSelection:null,
+    baked(id,{currentPose=false}={}){
+      const {instance,item}=records.get(id)??{}
+      return instance?.baked&&(!currentPose||samePose(instance.rest?.snapshot().pose,item.drape.rotations))
+    },
+    section:'Fit',draftSelection:null,
     get pattern(){return split},togglePattern,resetTest,saveGarment,importGarment,
     get overlay(){return overlay},set overlay(value){overlay=value;refresh()},
     showOutfit(){

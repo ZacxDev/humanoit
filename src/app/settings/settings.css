@@ -96,6 +96,9 @@
 .mcp-page,.mcp-pair{display:grid;gap:14px;min-width:0}
 .mcp-page .setting-check{padding-top:0}
 .mcp-page .mcp-status{display:block;margin-top:4px;color:var(--pg-accent-2)}
+.mcp-page .mcp-status.error{color:#ffab98}
+.mcp-page button[aria-busy] .ic{animation:rotate .85s linear infinite}
+.mcp-page .setting-check:has(input:disabled){opacity:.55}
 .mcp-pair{background:var(--pg-app);border-radius:6px;padding:16px;gap:9px}
 .mcp-pair button{justify-self:start}
 .mcp-pair textarea{width:100%;min-height:70px;resize:vertical;font:12px var(--mono)}

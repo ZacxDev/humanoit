@@ -4,7 +4,7 @@ import {shapeStroke,commitShape} from './shape-stroke.js'
 
 // Use the guide texture for provisional edits. Refit and rerun contact only
 // on release, so tracing a large lock does not rebuild its followers per event.
-function preview(studio,stroke){
+export function previewShape(studio,stroke){
   const {view,styled}=studio,delta=view.motion.image.data
   const guides=view.guides.visible?styled.out.slice():null
   delta.fill(0)
@@ -80,7 +80,7 @@ export function shapeTool(ctx,ui,makeStroke=shapeStroke){
     g.fillStyle='#73ffdd'
     for(const hit of hits)g.fillRect(hit.x-2,hit.y-2,4,4)
     if(points.length>1){
-      preview(studio,trace(points))
+      previewShape(studio,trace(points))
       stage.render()
     }
   }

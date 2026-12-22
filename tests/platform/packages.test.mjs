@@ -8,12 +8,34 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {packageHandler} from '../../services/package-service.mjs'
 import {modelRoot,readModel,readPackFile,availableFiles,validate} from '../../services/package-store.mjs'
-import {models,managed,modelRoute,packageBase,packageRoutes,inventory,entries,expectedHash} from '../../services/package-catalog.mjs'
+import {models,managed,modelRoute,packageBase,packageRoutes,inventory,entries,expectedHash,matchesHash} from '../../services/package-catalog.mjs'
+import {mountPackages,missingPackageFile} from '../../src/platform/packages.js'
+import {loadAthleticBody} from '../../src/epic/definition.js'
+import {acquireBodyDetail} from '../../src/skin/body-detail.js'
 import {parseTable} from '../../src/platform/table.js'
 import {downloadVerified} from '../../services/safe-hair-assets.mjs'
 import {importPack} from '../../scripts/packages.mjs'
 import runtime from '../../services/epic-runtime.json' with {type:'json'}
 import tables from '../../services/epic-tables.json' with {type:'json'}
+
+test('a partial workspace skips absent optional body files and reads installed tiles',async t=>{
+  const tile='Skin/surface-2-2048.bin'
+  assert.equal(missingPackageFile('skin',tile),false)
+  mountPackages([tile],true)
+  const request=t.mock.method(globalThis,'fetch',async()=>new Response(new Uint8Array(2048*2048*4)))
+  const warn=t.mock.method(console,'warn',()=>{})
+  assert.equal(await loadAthleticBody({}),null)
+  assert.equal(await acquireBodyDetail(1),null)
+  assert.equal(request.mock.callCount(),0)
+  assert.equal(warn.mock.callCount(),0)
+  const detail=await acquireBodyDetail(2)
+  assert.equal(detail.index,2)
+  detail.release()
+  assert.equal(request.mock.callCount(),1)
+  mountPackages(['BodySources/Athletic.body'],true)
+  assert.equal(missingPackageFile('athletic','BodySources/Athletic.body'),false)
+  assert.equal(await acquireBodyDetail(2),null)
+})
 
 async function temp(t){
   const root=await mkdtemp(join(tmpdir(),'humanoit-packs-'))
@@ -91,12 +113,38 @@ test('failed, oversized and cancelled downloads retain the original and remove a
 test('missing core, linked models and existing imports fail closed',async t=>{
   const root=await temp(t),old=join(root,'original')
   await writeFile(old,'unchanged')
-  await symlink(old,join(root,models.pose.path),'file')
-  await assert.rejects(readModel('pose',root),/link/)
+  let linked=false
+  try{await symlink(old,join(root,models.pose.path),'file');linked=true}
+  catch(error){if(process.platform!=='win32'||error.code!=='EPERM')throw error}
+  if(linked)await assert.rejects(readModel('pose',root),/link/)
   assert.deepEqual(await availableFiles(root),[])
   await assert.rejects(importPack(root,join(root,'new')),/Runtime or Tables/)
   await assert.rejects(importPack(root,old),/already exists/)
   assert.equal(await readFile(old,'utf8'),'unchanged')
+})
+
+test('existing face models verify after retiring the obsolete texture inventory',()=>{
+  assert.ok(!entries.some(([key])=>key==='Tables/portrait/head-textures.json'))
+  const record=entries.find(([name])=>name==='Runtime/head/model-v1.bin')[1]
+  for(const size of [29897790,30087637]){
+    const hash=expectedHash(record,size)
+    assert.match(hash,/^[a-f0-9]{64}$/)
+    assert.ok(matchesHash(record,size,hash))
+    assert.ok(!matchesHash(record,size,record.sha256))
+    assert.ok(!matchesHash(record,record.bytes,hash))
+  }
+})
+
+test('multiple legacy records with matching lengths verify only complete pinned pairs',()=>{
+  const buffers=['now','old','older','prev','also'].map(text=>Buffer.from(text))
+  const [current,legacy,original,...previous]=buffers.map(bytes=>({
+    bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')
+  }))
+  const record={...current,legacy,original,previous}
+  for(const bytes of buffers)assert.equal(validate(bytes,record),bytes)
+  assert.throws(()=>validate(Buffer.from('fake'),record),/checksum/)
+  previous[0].bytes++
+  assert.throws(()=>validate(buffers[3],record),/checksum/)
 })
 
 test('current and legacy literal tables accept only their two pinned size and digest pairs',()=>{

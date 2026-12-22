@@ -1,8 +1,8 @@
 import {attr,button,choose,div,info,pressed,readFile,section,slider,span,tool} from '../app/ui.js'
 import './reference.css'
 
-// Keep the picture outside project snapshots and the renderer. Reopening a
-// brush or undoing a stroke in this project retains the same registration.
+// Each open document keeps its own origin object across undo, save and tab
+// switches. A copied project can share the same history ID but not its photos.
 const sessions=new WeakMap()
 const initial=()=>({size:100,x:0,y:0,angle:0})
 const bounds={size:[1,800],x:[-500,500],y:[-500,500],angle:[-180,180]}
@@ -46,12 +46,48 @@ async function photo(file,signal){
   }
 }
 
+// Save the literal orbit, including its distance (the stage uses that for
+// orthographic zoom too). Refocusing on the hair would change the comparison.
+export function saveReferenceView(ctx){
+  const {crop,side,s,stage,view}=ctx
+  view.stop()
+  const point=view.save(crop,crop==='eyes'?ctx.eyeSelection||'both':side)
+  return {point,ortho:!!stage.camera.isOrthographicCamera,fov:s.camera?.fov,
+    focal:s.camera?.focal,vertical:stage.camera.fov}
+}
+
+export function restoreReferenceView(ctx,saved){
+  const {stage,view,s}=ctx,{point,ortho,fov,focal}=saved
+  view.stop()
+  const lensChanged=s.camera?.fov!==fov||s.camera?.focal!==focal
+  if(lensChanged||!!stage.camera.isOrthographicCamera!==ortho){
+    // Follow the viewport's projection toggle. Keep current clipping and
+    // navigation preferences. The slot and image never enter project state.
+    const camera={...s.camera,ortho}
+    if(fov===undefined)delete camera.fov
+    else camera.fov=fov
+    if(focal===undefined)delete camera.focal
+    else camera.focal=focal
+    s.camera=camera
+    if(lensChanged)stage.setOptics(camera)
+    stage.setProjection(ortho)
+    ctx.inspector.refresh()
+  }
+  ctx.crop=point.crop
+  if(point.crop==='eyes')ctx.eyeSelection=point.side
+  else ctx.side=point.side
+  view.restore(point)
+  ctx.updateView()
+  // The same horizontal lens may now occupy a taller or shorter viewport.
+  return Math.tan(saved.vertical*Math.PI/360)/Math.tan(stage.camera.fov*Math.PI/360)
+}
+
 export function referenceTools(ctx,ui,area){
-  const scope=ctx.s.hairHistoryId??ui
-  let state=sessions.get(ctx)
-  if(state?.scope!==scope){
-    state={scope,part:'whole',placements:{},opacity:50,visible:true}
-    sessions.set(ctx,state)
+  const scope=ctx.origin??ctx.s
+  let state=sessions.get(scope)
+  if(!state){
+    state={part:'whole',placements:{},opacity:50,visible:true,slots:{}}
+    sessions.set(scope,state)
   }
   const canvas=ctx.stage.renderer.domElement
   const clip=div('hair-reference-crop')
@@ -135,7 +171,7 @@ export function referenceTools(ctx,ui,area){
 
   const open=button('Open photo',async()=>{
     const request=loading=new AbortController()
-    mark.disabled=open.disabled=true
+    refresh()
     try{
       const file=await readFile('image/png,image/jpeg,image/webp')
       if(!file||request.signal.aborted)return
@@ -181,8 +217,38 @@ export function referenceTools(ctx,ui,area){
     info('Pick two points on the photo, then match them on the model. Esc cancels.'),
     field('Size','size',.1),field('Horizontal','x',.1),field('Vertical','y',.1),field('Rotation','angle',.1))
   const actions=div('groom-row hair-reference-actions',open,remove)
-  const note=info('Private to this session. The photo stays out of saved projects and exports.')
-  const box=section(ctx,'Photo overlay',[actions,controls,cancel,note],false,div('hair-reference-visibility',hide,show))
+  const views=div('hair-reference-views')
+  function slot(name){
+    const label=name.toLowerCase()
+    function save(){
+      const {image,part,opacity,visible}=state
+      state.slots[name]={camera:saveReferenceView(ctx),image,part,opacity,visible,placement:image&&{...view()}}
+      refresh()
+    }
+    function recall(){
+      const saved=state.slots[name]
+      const scale=restoreReferenceView(ctx,saved.camera)
+      const {image,part,opacity,visible,placement}=saved
+      if(state.image!==image)state.placements={}
+      Object.assign(state,{image,part,opacity,visible})
+      if(image)state.placements[part]={size:placement.size*scale,x:placement.x*scale,
+        y:placement.y*scale,angle:placement.angle}
+      refresh()
+    }
+    const store=button('Save '+label,save,'Camera','secondary')
+    const load=button(name,recall,'','secondary','Recall '+label+' camera and overlay')
+    const replace=tool('RefreshCw','Update '+label+' view',save)
+    const clear=tool('X','Clear '+label+' view',()=>{delete state.slots[name];refresh()})
+    views.append(div('hair-reference-view',store,load,replace,clear))
+    return ()=>{
+      store.hidden=!!state.slots[name]
+      load.hidden=replace.hidden=clear.hidden=!store.hidden
+      store.disabled=load.disabled=replace.disabled=clear.disabled=!!loading
+    }
+  }
+  const slots=[slot('Front'),slot('Profile')]
+  const note=info('Save the current camera and overlay for each view. Photos and view slots stay in this session.')
+  const box=section(ctx,'Photo overlay',[actions,views,controls,cancel,note],false,div('hair-reference-visibility',hide,show))
   box.addEventListener('toggle',()=>{if(!box.open&&points)align(null)})
   area.append(box)
   const resize=new ResizeObserver(place)
@@ -193,7 +259,8 @@ export function referenceTools(ctx,ui,area){
   function refresh(){
     if(disposed)return
     visibility()
-    actions.hidden=!!points
+    actions.hidden=views.hidden=!!points
+    slots.forEach(update=>update())
     cancel.hidden=!points
     mark.disabled=open.disabled=!!loading
     open.querySelector('span').textContent=state.image?'Replace photo':'Open photo'

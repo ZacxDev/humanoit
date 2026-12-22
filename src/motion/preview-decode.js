@@ -107,6 +107,7 @@ export function previewDecoder(body,samples,layouts,stride,track,first=0,items){
     const contact=a.contact&&new Uint8Array(buffer,size*4,a.contactSize)
     const out={index,id,buffer,positions,strain,knit,motion,contact,joints:a.joints.slice(),rotations:a.rotations.slice(),raw:a.raw.slice()}
     interpolate(out,a,next,blend,a.joinContacts?.[step])
+    if(a.feet)out.feet=a.feet
     if(light){
       out.layerKey=light.key
       out.layerShadow=new Uint8Array(buffer,lightOffset,light.size)

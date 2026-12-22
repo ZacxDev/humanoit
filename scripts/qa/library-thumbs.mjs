@@ -19,8 +19,6 @@ try{
     const {stateFor}=await import('/src/app/runtime.js')
     const {prepareEyeSurfaces}=await import('/src/portrait/eye-accessories.js')
     const {prepareMakeup}=await import('/src/portrait/makeup-material.js')
-    const {prepareHeadMaterials}=await import('/src/portrait/head-material.js')
-    await prepareHeadMaterials()
     const {prepareLookEyes}=await import('/src/portrait/eye-atlas.js')
     const library=await loadEpicPresets(b)
     window.renderOne=async k=>{

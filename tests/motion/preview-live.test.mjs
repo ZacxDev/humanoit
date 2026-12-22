@@ -4,7 +4,6 @@ import {liveRoutine} from '../../src/motion/preview-live.js'
 import {previewBake} from '../../src/app/preview-bake.js'
 import {rig,read} from '../../scripts/qa/shape.mjs'
 import {calculate,project} from '../../src/app/models.js'
-import {readClip} from '../../src/motion/clip.js'
 import {loadRoutine} from '../../src/motion/routines.js'
 import {createDynamics} from '../../src/dynamics/engine.js'
 import {createGarment} from '../../src/clothing/wardrobe.js'
@@ -68,8 +67,7 @@ test('real Standard drives fitted skin and a bound sweater without modifying the
   sweater.update(model,item,0)
   const fitted=sweater.positions
   const ctx={model,s,runtime:{root},dynamics:{update:(source,time)=>body.step(source,s.dynamics,{},time)}}
-  const get=async id=>readClip(id,await read('public/motion/'+id+'.fmo'))
-  const playing=await liveRoutine(ctx,'standard',(id,_,names)=>loadRoutine(id,get,names))
+  const playing=await liveRoutine(ctx,'standard',loadRoutine)
   const first=playing.pose(0)
   sweater.update(first,item,0)
   const start=fitted.slice()

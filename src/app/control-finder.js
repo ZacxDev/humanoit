@@ -71,13 +71,13 @@ export function controlFinder(ctx,viewport,surface){
     const cell=view.element.getBoundingClientRect()
     if(!cell.width||!cell.height)return close()
     const rect=viewport.getBoundingClientRect(),x=clientX-rect.left,y=clientY-rect.top
-    const {figure}=ctx.stage
+    const mesh=view.mesh??ctx.stage.figure.mesh
     ray.setFromCamera({x:2*(clientX-cell.left)/cell.width-1,y:1-2*(clientY-cell.top)/cell.height},view.camera)
-    const hit=ray.intersectObject(figure.mesh,false)[0]
+    const hit=ray.intersectObject(mesh,false)[0]
     if(!hit)return close()
     const {face,barycoord:w}=hit
     const index=w.x>=w.y&&w.x>=w.z?face.a:w.y>=w.z?face.b:face.c
-    const vertex=figure.mesh.geometry.userData.toWelded?.[index]??index
+    const vertex=mesh.geometry.userData.toWelded?.[index]??index
     const key=surfaceRegion(ctx.body,vertex)
     if(!lock&&!menu.hidden&&menu.dataset.key===key&&Math.hypot(x-origin.x,y-origin.y)<24)return
     const {title,items}=regionControls(ctx,key,catalog)

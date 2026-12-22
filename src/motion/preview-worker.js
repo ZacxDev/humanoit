@@ -1,4 +1,3 @@
-import {readRuntime} from '../epic/package-reader.js'
 import tables from '../epic/tables.js'
 import {streamSitting} from './sitting-stream.js'
 import {garmentKey,rememberBackend,pulloverKey,rememberOptimizer,solvedOptimizer} from '../clothing/cloth-host.js'
@@ -152,12 +151,10 @@ async function prepare(input,{rawKey,identity,patternKey,fps,count,stride,keys})
 }
 
 async function bakeBody(input,fps,stride,keys,identity){
-  const {body,template,base}=input
+  const {body}=input
   self.postMessage({progress:0})
   const parts=Math.max(1,Math.min(6,Math.floor((navigator.hardwareConcurrency||4)/2)))
   const overlap=3,warm=3
-  const tracks={}
-  tracks.Idle=(await readRuntime('motion/Idle.fmo',{root:base})).buffer
   const workers=[]
   const clothEnd=input.groom?78:99
   const sweaters=input.items.filter(item=>isPullover(item.type))
@@ -190,7 +187,7 @@ async function bakeBody(input,fps,stride,keys,identity){
         worker.terminate()
         resolve(data)
       }
-      worker.postMessage({...input,groom:undefined,tables,tracks,overlap,warm,fps:fps/stride,
+      worker.postMessage({...input,groom:undefined,tables,overlap,warm,fps:fps/stride,
         start:Math.floor(i*keys/parts),end:Math.floor((i+1)*keys/parts)})
     })
   }

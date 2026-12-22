@@ -8,17 +8,14 @@ import files from './pack-files.json' with {type:'json'}
 const unreal='https://www.unrealengine.com/eula/unrealengine'
 const epic={publisher:'Epic Games',terms:unreal,license:'Unreal Engine EULA · 5.9'}
 export const groups={
-  character:{...epic,title:'Character editor',use:'Body, head, rig, materials, DNA, Idle and generated tables.'},
+  character:{...epic,title:'Character editor',use:'Body, head, rig, DNA and generated tables.'},
   skin:{...epic,title:'Skin detail',use:'Nine optional 2K normal and cavity maps in Skin.'},
   ...Object.fromEntries(contentItems.map(item=>[item.id,item])),
   athletic:{...epic,title:'Athletic shape',use:'Optional body source in BodySources.'},
-  grooms:{...epic,title:'Studio hairstyles',use:'Bob Straight and Short Casual with previews in Runtime/epic/grooms.'},
   momentum:{title:'Momentum Human Rig',publisher:'Meta',license:'Apache 2.0',terms:'./body/NOTICE.txt',
     use:'Legacy body rig and studio shading. Repack the v1.2.2 rig locally.'},
   anatomy:{title:'Facial anatomy',publisher:'BodyParts3D',license:'CC BY 4.0',terms:'./licenses/BodyParts3D.txt',
     use:'Skull geometry for tissue simulation. Run the atlas converter locally.'},
-  lips:{title:'Lip relief',publisher:'Lee Perry-Smith',license:'CC BY 3.0',terms:'./licenses/LipScan.txt',
-    use:'Filtered displacement from the Infinite scan. Run the lip converter locally.'},
   textiles:{title:'After Hours textile detail',publisher:'Humanoit · private authoring',revision:'after-hours-textiles-v1',
     license:'Local use only · distribution pending review',terms:'https://ai.google.dev/gemini-api/terms',
     source:'Local material swatches generated with Google Nano Banana from user-supplied references',
@@ -26,23 +23,24 @@ export const groups={
   stockings:{title:'Stocking detail',publisher:'Sakura Rabbit',license:'Rights review pending',
     use:'Fold, weave and tear maps. Only use locally converted files from a source you have permission to use.'}
 }
-// Size alone is useful for discovery but cannot distinguish two versions
-// of a fixed-width groom. Validate both fields together on every read.
+// Verify size and digest together, including supported earlier versions.
+export function fileVersions(record){
+  return [record,record.legacy,record.original,...(record.previous??[])].filter(Boolean)
+}
 export function expectedHash(record,size){
-  if(record.bytes===size)return record.sha256
-  if(record.legacy?.bytes===size)return record.legacy.sha256
+  return fileVersions(record).find(pin=>pin.bytes===size)?.sha256
 }
 export function matchesHash(record,size,hash){
-  return Number.isSafeInteger(size)&&typeof hash==='string'&&(
-    (record.bytes===size&&record.sha256===hash)||
-    (record.legacy?.bytes===size&&record.legacy.sha256===hash))
+  return Number.isSafeInteger(size)&&typeof hash==='string'&&
+    fileVersions(record).some(pin=>pin.bytes===size&&pin.sha256===hash)
 }
 export const entries=Object.entries(files)
+export const footsieKeys=entries.filter(([,record])=>record.group==='footsie2'||record.group==='footsie2-profile').map(([key])=>key)
 export const textileKeys=entries.filter(([,record])=>record.group==='textiles').map(([key])=>key)
 export const packageBase='/api/humanoit/packages'
 export const fileRoute=key=>packageBase+'/file/'+key
 export const modelRoute=id=>packageBase+'/model/'+id
-export const models={
+const mediapipe={
   face:{title:'Face landmarks',use:'Find facial features in a reference photo.',bytes:3758596,
     url:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
     sha256:'64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff'},
@@ -59,19 +57,33 @@ export const models={
     url:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite',
     sha256:'c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0',path:'segment.tflite'}
 }
-for(const [id,file] of Object.entries(models))Object.freeze(Object.assign(file,{
+for(const [id,file] of Object.entries(mediapipe))Object.freeze(Object.assign(file,{
   publisher:'Google MediaPipe',license:'Apache 2.0',terms:'./licenses/MediaPipe.txt',
   revision:'mediapipe-v1-'+file.sha256,path:file.path??id+'.task'
 }))
-Object.freeze(models)
+// The photo match's nose fit (src/app/match-image/nose/): three landmark networks, randomly initialised and trained
+// only on synthetic renders (see the notice). MIT; release assets on the fork's nose-models-v1 release.
+const noseRelease='https://github.com/ZacxDev/humanoit/releases/download/nose-models-v1/'
+const nose={
+  'nose-face':{title:'Nose fit · face landmarks',use:'Fit the nose shape to a dropped front photo (whole face).',bytes:89118443,
+    sha256:'de7fff1f3552e608ef68fe6d16530a2712f9d70381fc1c60e3712b42c6944672'},
+  'nose-crop':{title:'Nose fit · nose landmarks',use:'Fit the nose shape to a dropped front photo (nose detail).',bytes:89118443,
+    sha256:'a5f0d2867ae14311b0fec703a29da9b4765179b481a02b3f0a363a8b873e1228'},
+  'nose-chin':{title:'Nose fit · chin landmarks',use:'Fit the nose shape to a dropped front photo (face height).',bytes:89118443,
+    sha256:'7e6d844a70ecd65c631584e5873b784426e0cef533f1aa3d816c4be17b8afa50'}
+}
+for(const [id,file] of Object.entries(nose))Object.freeze(Object.assign(file,{
+  url:noseRelease+id+'.onnx',publisher:'Humanoit contributors',license:'MIT',
+  terms:'./licenses/Humanoit-nose-fit.txt',revision:'nose-models-v1-'+file.sha256,path:id+'.onnx'
+}))
+export const models=Object.freeze({...mediapipe,...nose})
+// A Companion that knows the nose-fit models says so; older ones reject unknown routes and end the session.
+export const noseModelsProtocol=1
+const noseRoutes=new Set(Object.keys(nose).map(id=>modelRoute(id)))
 export const conversions={
   anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
     url:anatomyArchive.url,
-    use:'Download selected skull surfaces and simplify them locally for tissue simulation.'},
-  lips:{...groups.lips,bytes:43603192,key:'Addons/portrait/lip-scan/height.r8',path:'height.r8',
-    url:'https://casual-effects.com/g3d/data10/research/model/lpshead/lpshead.zip',
-    sha256:'cc683bb006de4c1770ffbf0ec6da64c02df0173398001013b3782814b6d619ca',
-    use:'Extract lip surface detail locally from the Infinite scan. Reopen the project to apply it.'}
+    use:'Download selected skull surfaces and simplify them locally for tissue simulation.'}
 }
 for(const [id,item] of Object.entries(conversions))Object.freeze(Object.assign(item,{
   revision:id+'-v1-'+files[item.key].sha256
@@ -90,20 +102,31 @@ export const packageRoutes=new Map([
 // look like a network failure and disconnect the entire editor session.
 export function supportsPackageRoute(path,service){
   if(path===libraryRoute||path===libraryStatusRoute)return service?.library===libraryProtocol
+  if(noseRoutes.has(path))return service?.noseModels===noseModelsProtocol
   return packageRoutes.has(path)
+}
+
+// The catalogued models the editor-files download should fetch, and those it withholds because the connected
+// Companion cannot serve their routes (an unknown route ends its session; it needs an update). `service`: the
+// Companion's packages record, or undefined without one (desktop, development: every route is local).
+export function setupModels(installed,service,{referenceOnly=false}={}){
+  const wanted=Object.entries(managed).map(([id,item])=>({...item,id,route:modelRoute(id)}))
+    .filter(item=>!(referenceOnly&&item.key)&&!installed.includes(item.id))
+  const served=item=>!service||supportsPackageRoute(item.route,service)
+  return {models:wanted.filter(served),withheld:wanted.filter(item=>!served(item))}
 }
 
 export function inventory(present){
   const found=new Set(present)
   return Object.fromEntries(Object.keys(groups).map(id=>{
-    const list=id==='character'?requiredKeys:entries.filter(([,record])=>record.group===id).map(([key])=>key)
+    const list=id==='character'?requiredKeys:groups[id].keys??entries.filter(([,record])=>record.group===id).map(([key])=>key)
     const missing=list.filter(key=>!found.has(key))
     return [id,{count:list.length,bytes:list.reduce((n,key)=>n+files[key].bytes,0),missing}]
   }))
 }
 
 // Only these add-ons can be requested by their legacy asset URLs.
-export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&(!/\.(txt|json)$/.test(key)||key.startsWith('Addons/accessories/')))
+export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&(!/\.(txt|json)$/.test(key)||key.startsWith('Addons/accessories/')||footsieKeys.includes(key)))
   .map(([key])=>[key.slice('Addons/'.length),key]))
 export const atlasKey='Addons/anatomy/atlas.json'
 export const contactKey='Addons/stockings/contact.txt'

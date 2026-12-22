@@ -1,12 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {notices} from '../../scripts/licenses.mjs'
+import {notices,sameNotice} from '../../scripts/licenses.mjs'
 
 const read=file=>readFileSync(new URL('../../'+file,import.meta.url),'utf8')
+test('notice checks allow CRLF but still detect changed text',()=>{
+  assert.ok(sameNotice('author\r\nterms\r\n','author\nterms\n'))
+  assert.ok(!sameNotice('author\r\n','author\nterms\n'))
+})
+
 test('generated notices match installed runtime packages and scoped license',()=>{
   for(const [file,expected] of Object.entries(notices())){
-    assert.ok(read('public/licenses/'+file)===expected,file+' is stale. Run npm run licenses:generate.')
+    assert.ok(sameNotice(read('public/licenses/'+file),expected),file+' is stale. Run npm run licenses:generate.')
   }
   const deps=read('public/licenses/Dependencies.txt')
   for(const pkg of Object.keys(JSON.parse(read('package.json')).dependencies)){
@@ -27,7 +32,8 @@ test('Editor notices link to local credits and distinguish separately installed 
   assert.match(read('src/app/about.js'),/licenses\/index\.html/)
   const credits=read('public/licenses/index.html')
   for(const [,href] of credits.matchAll(/href="([^"]+)"/g)){
-    if(!href.startsWith('https://'))assert.ok(read('public/licenses/'+href).length>0,href)
+    if(href.startsWith('#'))assert.ok(credits.includes('id="'+href.slice(1)+'"'),href)
+    else if(!href.startsWith('https://'))assert.ok(read('public/licenses/'+href).length>0,href)
   }
   assert.ok(credits.includes('href="NixieFX.txt"'))
   const nixie=read('public/licenses/NixieFX.txt')
@@ -98,4 +104,55 @@ test('covered downloads require agreement, reuse it for one revision and fail cl
   assert.equal(await reloaded.download('fixture','b.glb'),true)
   assert.equal(dialogs.length,3)
   assert.deepEqual(downloads,['view.png','my-preset.json','a.obj','b.glb'])
+})
+
+test('export disclosures describe the selected format and never interpolate project input',async t=>{
+  const {createExportConsent}=await import('../../src/epic/export-terms.js')
+  const prompts=[]
+  const old=Object.getOwnPropertyDescriptor(globalThis,'document')
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{
+    body:{append(){}},createElement(){return {
+      setAttribute(){},remove(){},showModal(){prompts.push(this.innerHTML);queueMicrotask(()=>this.onclose())}
+    }}
+  }})
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'document',old);else delete globalThis.document})
+  const ask=createExportConsent()
+  for(const [key,expected] of [['obj',/OBJ.*topology/],['game',/reduced skeleton/],['maps',/textures/],['<img src=x>',/Character exports/]]){
+    assert.equal(await ask(key),false)
+    assert.match(prompts.at(-1),expected)
+    assert.doesNotMatch(prompts.at(-1),/<img/)
+  }
+})
+
+// Native-Web.txt is written by hand. Its ONNX Runtime Web section names the
+// package version (heading, npm and source links, cmake/deps.txt tag) and the
+// SHA-256 of each shipped file under "Input files". Tie both to what is pinned
+// and installed, so an ORT bump cannot ship with a stale notice.
+function ortNoticeProblems(notice,{pinned,installed,sha}){
+  const problems=[]
+  const versions=[...notice.matchAll(/ONNX Runtime Web (\S+)\n|onnxruntime-web\/v\/(\S+)|microsoft\/onnxruntime\/tree\/v(\S+)|microsoft\/onnxruntime\/v([^/\s]+)\/|cmake\/deps\.txt at v([^:\s]+):/g)]
+    .map(m=>m.slice(1).find(Boolean))
+  if(versions.length!==5)problems.push('expected 5 ONNX Runtime version references, found '+versions.length)
+  for(const v of versions){
+    if(v!==pinned)problems.push('notice names ORT '+v+', package.json pins '+pinned)
+    if(v!==installed)problems.push('notice names ORT '+v+', node_modules has '+installed)
+  }
+  const files=[...notice.matchAll(/^([0-9a-f]{64})  onnxruntime-web\/(\S+)$/gm)]
+  if(files.length!==2)problems.push('expected 2 onnxruntime-web input files, found '+files.length)
+  for(const [,hash,file] of files)if(hash!==sha(file))problems.push(file+' SHA-256 differs from the notice')
+  return problems
+}
+
+test('the ONNX Runtime notice names the pinned, installed version and the shipped files\' SHA-256',async()=>{
+  const {createHash}=await import('node:crypto')
+  const notice=read('public/licenses/Native-Web.txt')
+  const sha=file=>createHash('sha256').update(readFileSync(new URL('../../node_modules/onnxruntime-web/'+file,import.meta.url))).digest('hex')
+  const real={pinned:JSON.parse(read('package.json')).dependencies['onnxruntime-web'],
+    installed:JSON.parse(read('node_modules/onnxruntime-web/package.json')).version,sha}
+  assert.match(real.pinned,/^\d+\.\d+\.\d+$/,'onnxruntime-web is pinned to an exact version')
+  assert.deepEqual(ortNoticeProblems(notice,real),[])
+  // The check can fail: a bumped pin, a different install, a rebuilt wasm.
+  assert.equal(ortNoticeProblems(notice,{...real,pinned:'1.32.0'}).length,5)
+  assert.equal(ortNoticeProblems(notice,{...real,installed:'1.32.0'}).length,5)
+  assert.deepEqual(ortNoticeProblems(notice,{...real,sha:f=>f.endsWith('.wasm')?'0'.repeat(64):sha(f)}),['dist/ort-wasm-simd-threaded.wasm SHA-256 differs from the notice'])
 })
