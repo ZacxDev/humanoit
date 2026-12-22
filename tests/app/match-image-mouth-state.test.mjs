@@ -95,7 +95,7 @@ test('appearance: inside the inner contour, brightness against the parser anchor
   // Row 2 (y 84.4..88.8) is mostly outside the inner contour, which curves
   // down toward the corners: there the missed teeth stay lips.
   assert.deepEqual(rows(a.teeth),[0,0,0,1,1,1,0,0,0,0,0,0])
-  // Teeth only 15 luma brighter than the lips (under LIGHT 20), which the parser
+  // Teeth only 15 luma brighter than the lips, which the parser
   // marks in the middle columns only: the rest are brighter than halfway to
   // that teeth anchor, so they are teeth too.
   const FAINT=[190,98,106]

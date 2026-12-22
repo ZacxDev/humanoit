@@ -59,7 +59,10 @@ export function faceCrop(pixels,points,size){
 // below the lips is cavity; anything else is lips (a closed seam). Outside
 // the inner contour the parser's lips and teeth are used, and the rest of the
 // outer contour counts as lips.
-export const LIGHT=20,DARK=20,ANCHOR=20
+// LIGHT 10, DARK 10: round-3 stage 1 on the derivation photos with the
+// BiSeNetV2 parser (27 photos; ordered pairs 292.5 vs 289 at 20/20; LIGHT
+// does not change the pairs, the grid's first index is kept).
+export const LIGHT=10,DARK=10,ANCHOR=20
 const luma=(rgba,i)=>.299*rgba[4*i]+.587*rgba[4*i+1]+.114*rgba[4*i+2]
 const median=a=>{const s=Float64Array.from(a).sort();return s.length?s[s.length>>1]:NaN}
 
