@@ -12,7 +12,13 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 
 ## State now
 - Remotes: `fork` = git@github.com:ZacxDev/humanoit.git (ALL pushes/PRs, `gh pr create -R ZacxDev/humanoit --base main`); `origin` = azakhary upstream (NEVER). `handoff_doc.py --push` pushes to `origin` → it is refused (no access); push the commit to `fork` by hand.
-- **fork/main @ ca0e1d2 (2026-12-22).** Merged 2026-12-21/22, each after audit rounds and the operator's OK:
+- **fork/main @ 008a8b9 (2026-12-22).** Merged 2026-12-22: **#39** (008a8b9), audit follow-ups. It covers four items:
+  - a draft sweep: the asset bytes of unreferenced, locked photo drafts are deleted at page start, at most once a day, within a 3 s budget; registry records are kept;
+  - the cropped-hair scanner warning shown as a toast;
+  - a nose-fit skip on WebGL context loss;
+  - a test tying the ORT version and notice to package.json.
+  - Its follow-up (a library too large to read in 3 s is never swept) was PR #40, a resumable sweep with a write guard on every library save. **Closed unmerged 2026-12-22 (operator decision):** the case has never been observed, #39 fails safe (running out of time deletes nothing), and the guard cost every save an extra read. Branch `feat/draft-sweep-resumable` kept for reference.
+- **Before that, fork/main @ ca0e1d2.** Merged 2026-12-21/22, each after audit rounds and the operator's OK:
   - **#30** (b3bc220): handoff doc.
   - **#31** (2dc3ced): real merge of upstream Humanoit 1.2 (b995bd4). It brings upstream's wizard, skills, MCP, companion and precision solvers.
     - **Hair:** the photo drop drafts hair with upstream's portrait tools (`match-image/hair-draft.js`, a JS port of `scripts/fit/photo-hair.py`). Refused scans fall back to a library style without a fringe, or leave the hair unchanged. Non-MetaHuman characters skip the hairstyle.
@@ -82,11 +88,18 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
   - P3d trained a lighting-invariant reading (lighting-pair consistency loss, homelab cluster). It still missed bar A, but the operator shipped the fitter as an improvement: #34.
   - **Operator decision:** if wingFlare alone fails, drop it from the photo fit and keep the slider manual.
   - Code: `feat/nose-synth`. Outputs: `/tmp/hd-nose-synth/p3/`; archive: `~/workspace/nose-train/archive/p3/`.
-- **Mouth (2026-12-20), PARKED until the upstream merge lands** (upstream changed the lip and teeth rendering).
+- **Mouth (2026-12-20; rounds 3–4 after the upstream merge).**
   - **Rig:** both a closed smile and a bite are reachable. The bite needs raw channels `upperLip .5` + lower-lip roll-in + `jawBack 1`.
   - **Round 1 (draft #29):** a render-candidate mouth-state step. Bites 1/4. Closed smiles 8 → 9.
   - **Round 2 (`feat/match-mouth-r2` a050aad):** EasyPortrait Fast-SCNN parser (CC BY-SA-style licence; every parser that also separates upper lip, lower lip and inner mouth is non-commercial) plus a brightness-rank teeth rule. Bites 3/8 against a bar of 4. Gate 32/33.
-  - Levers and criteria: `/tmp/hd-mouth/criteria.md` ("Parked").
+  - **Round 3 (`feat/match-mouth-r3`, pushed, not merged): FAILED.**
+    - The BiSeNetV2 EasyPortrait parser was ported, pixel-exact against PyTorch.
+    - Its row-share teeth/lip profile can't tell a bite from an upper smile: at most 1/5 derivation bites were picked at any of 135 settings.
+    - Held-out bites rendered as bites 2/8, against a bar of 4/8.
+    - The parser costs ~3.6 s per call, called ~10 times per photo.
+  - **Round 4 (`feat/match-mouth-r4` 6e56a54, pushed, not merged): FAILED.** Feature F2 (visible lower lip below the teeth ÷ upper-lip height, `BITE_RATIO` 1.4835) separates bites on derivation (8/11 bites, 18/22 non-bites kept). Held-out bites now render as a bite 5/8 (bar met), but mouth distance improves only 3/8 (bar 6/8), two closed rows (blondegirl, ginsburg-face) turned into bites, and judged agreement fell 15 → 12/22. Cause: the bite is forced by the photo reading alone, and near-closed glossy lips and open laughs also read as "little lower lip below the teeth".
+  - **Round 5: in progress.** F2 as a filter only (no bite unless the photo reads as one), a minimum mouth opening before a photo can read as a bite, and the bite must still beat the baseline on mouth distance.
+  - Levers and criteria: `/tmp/hd-mouth/criteria.md`.
 - **Lid-rim runaway: PARKED.** On 6/86 rows `skinLidRed` ends at ±100. A step cap missed the redder-rim bar (18 against ≤ 16). Cap + rim term in the shared loss missed 4 bars. Untried: choose the lid control separately from the skin best-pass. Branch `feat/match-lid-runaway` d32c4ee; notes in `/tmp/hd-rim/criteria-runaway.md`.
 - **Nose: PARKED after P2e (2026-12-19).** P2e added expression-paired training (neutral + smiling renders of the same face, consistency loss, λ 0.1 chosen on held-out pairs). Gate 3 still fails: M2 0.329, M3 0.230, M4 0.20003 vs < 0.2. At equal length the loss moves gate 3 by only −0.01 to −0.02 of a step; M2 does not respond. P2e code is on `feat/nose-synth` (ae11b95 and later); its outputs are in `~/workspace/nose-train/archive/p2e/`. Before P2e: branch `feat/nose-synth` @ f38f1f0 on fork. Criteria, results and parked notes are in the criteria file archived at `~/workspace/nose-train/archive/`. It is a synthetic-trained dense 607-vertex landmark net (stage 1 whole face, stage 2 native nose crop, stage 3 native chin crop). Gates 1, 2, 4 and 5 pass (held-out 0.40% IOD, slopes ~1.0). Gate 3 (smile consistency) fails: M2 0.332, M3 0.256, M4 0.238 vs a 0.20 limit. Training ran on the homelab cluster GPU (ad hoc namespace; stt-nemotron scaled down during jobs and restored).
 - **Open PRs (2026-12-19):** #12 `feat/match-pose-eval` (pose agent), #15 DRAFT `feat/match-pose-arms`, #16 DRAFT parked `feat/match-pose-seed-arms`, #7 DRAFT parked `feat/match-nose-vlm`. #7 is the vision-model nose fit (Civitai orchestrator, `google/gemini-3.6-flash`); it failed 4 rounds of pre-registered criteria, 874 Buzz spent, and its plumbing + results are in the PR body. `feat/match-nose` @ 152e02e is an earlier landmark attempt, not accepted.
@@ -99,15 +112,15 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 - **Nothing is serving.** The 5848 editor + 5868 Companion (run from `humanoit-drop`) are down. Not verified in the browser since PR #6.
 
 ## Next steps (ranked)
-1. humanoit: pose agent (#12 `feat/match-pose-eval`, drafts #15/#16), from Dec 22. Merge fork/main (ca0e1d2, upstream 1.2 + nose fit) into it first and re-run its eval. forcing: user
+1. humanoit: pose agent (#12 `feat/match-pose-eval`, drafts #15/#16), from Dec 22. Merge fork/main (now 008a8b9; upstream 1.2 + nose fit since ca0e1d2) into it first and re-run its eval. forcing: user
 2. humanoit: measure the nose step's real drop time and memory in a GPU browser (only GPU-less headless figures exist), plus a visual check of a few public faces before/after the nose fit. forcing: none
-3. humanoit: open follow-ups from the audits:
-   - #31: the strand asset stays stored after undo/redo (~6 MB per draft); the cropped-hair scanner warning is discarded; no JS↔Python `scanHair` parity test (needs MediaPipe for Python).
-   - #34: WebGL context loss mid-fit is not detected; the Native-Web ORT version and sha are not tied to package.json by a test.
-   - #32: registry entries are never removed.
+3. ~~humanoit: open follow-ups from the audits (#31 undo leak + cropped-hair warning, #34 WebGL context loss + ORT version tie, #32 registry growth).~~ **DONE in #39 (008a8b9).**
+   - Registry growth was deferred by design: records are ~60 B and are the only provenance of a draft saved to disk.
+   - #39's own follow-up, the resumable sweep, was PR #40: closed unmerged (not worth its cost; see State now).
+   - Still not done: the JS↔Python `scanHair` parity test from #31 (it needs MediaPipe for Python).
    forcing: none
 4. humanoit: close superseded drafts: #7 (VLM nose, superseded by #34) and #29 (mouth round 1, kept for reference). Ask the operator first. forcing: user
-5. humanoit: mouth round 3 on the merged main. First re-run the rig reachability grid, then BiSeNetV2 EasyPortrait (same licence) or more bite derivation. Training needs the operator's OK. forcing: none
+5. humanoit: mouth. Round 3 (BiSeNetV2 EasyPortrait) FAILED (see State now; `feat/match-mouth-r3` pushed, not merged). Round 4 (bite-shape feature F2, `feat/match-mouth-r4`) FAILED: bites render 5/8 but distance improves 3/8 and two closed rows became bites. Round 5 (F2 as a filter + minimum opening + distance check) in progress. Training needs the operator's OK. forcing: none
 6. humanoit: lid-rim runaway, separate lid-control selection (parked; 6/86 rows). forcing: none
 7. humanoit: nose accuracy beyond P3d. The oracle gap is per-photo lighting/degradation estimation, and the next lever is an estimator on the nose's own shading. Research code is on `feat/nose-synth`, archive in `~/workspace/nose-train/archive/p3/`. forcing: none
 8. humanoit: skin drift, open ideas: set the target light level from the render's studio light; mask beard in the eval's skinLab (this re-baselines every bar). Write criteria first; paste the gate output in the PR. forcing: none
