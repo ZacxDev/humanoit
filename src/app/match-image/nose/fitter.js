@@ -1,12 +1,13 @@
 // The closed-loop nose fit (port of feat/nose-synth scripts/synth/fit/fitter.py, constants unchanged).
 //
-// x = (noseWidth, noseLength, tipAngle, wingFlare) in slider units. Per iteration (at most MAX_ITERS): the residual
+// x = (noseWidth, noseLength, tipAngle) in slider units: wingFlare is not fitted (it stays at the look's value and its
+// slider stays manual), though the residual still reads all four measures, alar flare included. Per iteration (at most MAX_ITERS): the residual
 // r = target - reading(x); a forward-difference Jacobian with PROBE units per slider (toward the interior at a
 // bound); u = argmin |r - J u|^2 + MU |u|^2 (u in steps, dx = UNIT u, rounded); |dx| <= MAX_DX, x within the slider
 // range and within TRAVEL of the start. The step must pass `valid` (the face-control protections) and lower |r| when
 // re-read, else it is halved (at most HALVINGS times) or the fit stops; it also stops when the accepted max |dx|
 // < MIN_DX. evaluate(xs) -> readings (Promise), valid(x) -> boolean (Promise allowed).
-export const SLIDERS=['noseWidth','noseLength','tipAngle','wingFlare']
+export const SLIDERS=['noseWidth','noseLength','tipAngle']
 export const UNIT=50
 export const PROBE=25,MU=0.02,MAX_ITERS=4,MAX_DX=40,TRAVEL=55,HALVINGS=2,MIN_DX=2,LO=-100,HI=100
 // Most evaluations fitNose can request: the start, then per iteration one probe per slider and up to HALVINGS + 1 tries.

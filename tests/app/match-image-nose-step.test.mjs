@@ -83,14 +83,14 @@ test('nose fit: Escape during the fit cancels the whole match and commits nothin
   const escape=()=>{const e=new Event('keydown');Object.defineProperty(e,'key',{value:'Escape'});window.dispatchEvent(e)}
   const seen=[]
   const {deps:d}=deps(async(c,state,cam,image,face,progress)=>{
-    await progress('Fitting the nose shape · 1/29',true)
+    await progress('Fitting the nose shape · 1/25',true)
     seen.push(ctx.dom.busy.textContent)
     escape()
-    await progress('Fitting the nose shape · 2/29',true)
+    await progress('Fitting the nose shape · 2/25',true)
     return {dx:[7,0,0,0]}
   })
   await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
-  assert.deepEqual(seen,['Fitting the nose shape · 1/29 · Esc to cancel'])
+  assert.deepEqual(seen,['Fitting the nose shape · 1/25 · Esc to cancel'])
   assert.equal(log.edits,0)
   assert.equal(ctx.s.head.values.noseWidth,5)
   assert.equal(ctx.s.look.skin,'#a')

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {POINTS,VERTEX,NOSE_STAGE,CHIN_STAGE,STEPS,noseMeasures,inSteps} from '../../src/app/match-image/nose/points.js'
 import {cropMatrix,frameMatrix,noseFrame,noseMatrix,boxMatrix,apply,invert} from '../../src/app/match-image/nose/frame.js'
 import {warpCrop} from '../../src/app/match-image/nose/warp.js'
-import {probeDeltas,solveStep,boundStep,halve,roundHalfEven,fitNose,SLIDERS} from '../../src/app/match-image/nose/fitter.js'
+import {probeDeltas,solveStep,boundStep,halve,roundHalfEven,fitNose,SLIDERS,MAX_EVALUATIONS} from '../../src/app/match-image/nose/fitter.js'
 import {decode,merge,faceBox,readPhoto,readView,createNet} from '../../src/app/match-image/nose/reader.js'
 import {noseParams,applyNose} from '../../src/app/match-image/nose/apply.js'
 import {viewSquare,toView,toFrame,PAIRS,NATIVE} from '../../src/app/match-image/nose/probe.js'
@@ -102,7 +102,10 @@ test('fitter pieces: probe direction, ridge step, bounds, halving, numpy roundin
   assert.deepEqual(boundStep([60,0,0,0],[20,0,0,0],[0,0,0,0],100),[20,0,0,0])
   assert.deepEqual(halve([9,-9,1,0]),[4,-4,0,0])
   assert.deepEqual([2.5,3.5,-2.5,-3.5,0.4,-0.6].map(roundHalfEven),[2,4,-2,-4,0,-1])
-  assert.deepEqual(SLIDERS,['noseWidth','noseLength','tipAngle','wingFlare'])
+  // wingFlare is not fitted (it stays at the look's value; its slider stays manual).
+  assert.deepEqual(SLIDERS,['noseWidth','noseLength','tipAngle'])
+  // The start, then per iteration 3 probes and up to 3 tries, 4 iterations.
+  assert.equal(MAX_EVALUATIONS,25)
 })
 
 const A=[[1,0,0,.3],[0,2,.2,0],[0,.1,1,0],[.2,0,0,1.5]]
@@ -221,16 +224,16 @@ test('probe framing: native view square and coordinate round trip',()=>{
   close(toFrame(v,sq)[1],[416,346],1e-9)
 })
 
-test('apply: the four nose sliders and their current values; the change goes through the setters',()=>{
+test('apply: the three fitted nose sliders and their current values; the change goes through the setters; wingFlare is never written',()=>{
   const head={values:{noseWidth:12,noseLength:-30},anatomy:{left:{wingFlare:-20},right:{wingFlare:-20}}}
   const n=noseParams(head)
-  assert.deepEqual(n.params.map(p=>p.key),['noseWidth','noseLength','tipAngle','wingFlare'])
-  assert.deepEqual(n.x0,[12,-30,0,-20])
-  const s=applyNose({head:structuredClone(head)},{dx:[8,0,-15,25]})
+  assert.deepEqual(n.params.map(p=>p.key),['noseWidth','noseLength','tipAngle'])
+  assert.deepEqual(n.x0,[12,-30,0])
+  const s=applyNose({head:structuredClone(head)},{dx:[8,0,-15]})
   assert.equal(s.head.values.noseWidth,20)
   assert.equal(s.head.values.noseLength,-30)
   assert.equal(s.head.values.tipAngle,-15)
-  assert.deepEqual([s.head.anatomy.left.wingFlare,s.head.anatomy.right.wingFlare],[5,5])
+  assert.deepEqual([s.head.anatomy.left.wingFlare,s.head.anatomy.right.wingFlare],[-20,-20])
 })
 
 // A minimal editor: fitIdentity returns the nose geometry implied by the state's nose sliders.
@@ -249,7 +252,8 @@ function geometry(x){
 // `motion`: the rig's posed triangle reverses when wingFlare < 5 (motionGuard).
 const triangle=flip=>[0,0,0, 1,0,0, 0,flip?-1:1,0]
 function editorFor(head,{fold=false,motion=false}={}){
-  const nose=h=>{const n=noseParams(h);return n.x0}
+  // The geometry depends on all four nose sliders; the fit moves only the first three.
+  const nose=h=>[...noseParams(h).x0,h.anatomy?.left?.wingFlare??0]
   const anchor=x=>Float32Array.from([...triangle(fold&&x[2]>0),.01*x[0],0,0])
   const rig=motion?{markers:()=>[],apply:(_,h)=>({head:{anchor:Float32Array.from([...triangle(nose(h)[3]<5),0,0,0])}})}:null
   const ctx={body:{head:rig,anchor:new Float32Array(12),triangles:Uint32Array.from([0,1,2])},
@@ -262,7 +266,8 @@ function editorFor(head,{fold=false,motion=false}={}){
 }
 
 test('step: fits the nose of a known geometry from the face fit start, within the travel cap',async()=>{
-  const truthX=[30,-20,25,-10]
+  // The photo's wingFlare equals the start's (15): the three fitted sliders can then reach the truth.
+  const truthX=[30,-20,25,15]
   const {ctx,state,probe}=editorFor({values:{noseWidth:0,noseLength:10,tipAngle:-5},anatomy:{left:{wingFlare:15},right:{wingFlare:15}}})
   const face={points:[{x:-.2,y:.25},{x:.2,y:-.25}]}
   const photo={rgba:null,w:800,h:800,truth:geometry(truthX)}
@@ -272,10 +277,22 @@ test('step: fits the nose of a known geometry from the face fit start, within th
   const net=async(id,image,M)=>{const xy=await echo(id,image,M);if(id==='nose-chin')xy[2*POINTS.chin+1]+=5;return xy}
   const r=await fitNoseToPhoto(ctx,state,{},{},face,{net,probe,pixels:()=>photo,now:()=>t++})
   assert.ok(r.dx,'a change')
-  assert.deepEqual(r.start,[0,10,-5,15])
+  assert.deepEqual(r.start,[0,10,-5])
+  assert.equal(r.x.length,3)
   r.x.forEach((v,i)=>assert.ok(Math.abs(v-truthX[i])<=2,`slider ${i}: ${v} vs ${truthX[i]}`))
   assert.deepEqual(r.dx,r.x.map((v,i)=>v-r.start[i]))
   assert.deepEqual(Object.keys(r.ms),['models','photo','chin','renders','reads','total'])
+})
+
+test('step: wingFlare stays at the look\'s value when the photo\'s flare differs; only the three sliders move',async()=>{
+  const {ctx,state,probe}=editorFor({values:{noseWidth:0,noseLength:10,tipAngle:-5},anatomy:{left:{wingFlare:15},right:{wingFlare:15}}})
+  const photo={rgba:null,w:800,h:800,truth:geometry([30,-20,25,-40])}
+  const r=await fitNoseToPhoto(ctx,state,{},{},{points:[{x:-.2,y:.25},{x:.2,y:-.25}]},{net:echo,probe,pixels:()=>photo})
+  assert.equal(r.dx.length,3)
+  assert.deepEqual(r.start,[0,10,-5])
+  const s=applyNose({head:structuredClone(state.head)},r)
+  assert.deepEqual([s.head.anatomy.left.wingFlare,s.head.anatomy.right.wingFlare],[15,15])
+  assert.notDeepEqual([s.head.values.noseWidth,s.head.values.noseLength,s.head.values.tipAngle],[0,10,-5])
 })
 
 test('step: skips without a face, for a face crop, and without installed models (no throw, no render)',async()=>{
@@ -305,9 +322,11 @@ test('step: the protections hold through the fit (pinned point, folded triangle,
   // tipAngle above 0 reverses the fit's triangle: the fit stops at or below 0 (unguarded it reaches ~25).
   const fold=await run(start(),{fold:true})
   assert.ok(fold.x[2]<=0,`tipAngle ${fold.x[2]}`)
-  // wingFlare under 5 reverses the posed triangle: the fit stays at or above 5 (unguarded it reaches ~-10).
-  const motion=await run(start(),{motion:true})
-  assert.ok(motion.x[3]>=5,`wingFlare ${motion.x[3]}`)
+  // wingFlare under 5 would reverse the posed triangle, but the fit no longer moves wingFlare: guarded or not, the
+  // result is the same, and wingFlare stays at the start's 15.
+  const motion=await run(start(),{motion:true}),free=await run(start())
+  assert.deepEqual(motion.x,free.x)
+  assert.equal(motion.x.length,3)
 })
 
 test('step: a mirrored retry reads the photo with the face box mirrored back',async()=>{
@@ -322,7 +341,7 @@ test('step: a mirrored retry reads the photo with the face box mirrored back',as
   close([centres[0],centres[3]],[560,240],1e-9)
 })
 
-test('step: progress at the model load, the photo read and the chin read, then per candidate render, k of 29',async()=>{
+test('step: progress at the model load, the photo read and the chin read, then per candidate render, k of 25',async()=>{
   const {ctx,state,probe}=editorFor({values:{noseWidth:0,noseLength:10,tipAngle:-5},anatomy:{left:{wingFlare:15},right:{wingFlare:15}}})
   let noseRenders=0
   const counting=(...a)=>{const p=probe(...a);return {...p,render:async(m,kind)=>{if(kind==='nose')noseRenders++;return p.render(m,kind)}}}
@@ -333,7 +352,7 @@ test('step: progress at the model load, the photo read and the chin read, then p
   assert.deepEqual(texts.slice(0,3),[['Loading the nose models',true],["Reading the photo's nose",true],['Fitting the nose shape',true]])
   const ks=texts.slice(3).map(([t,force])=>{
     assert.equal(force,true)
-    const m=/^Fitting the nose shape · (\d+)\/29$/.exec(t)
+    const m=/^Fitting the nose shape · (\d+)\/25$/.exec(t)
     assert.ok(m,t)
     return +m[1]
   })
