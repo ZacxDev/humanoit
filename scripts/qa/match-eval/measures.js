@@ -201,11 +201,13 @@ export function isReliable(measure,flags){
   return !flags.some(f=>FLAG_MEASURES[f]?.some(m=>m===measure||m==='faceRatios'&&measure in RATIOS))
 }
 
+import {poseScore,poseAggregate,poseMarkdown} from './pose.js'
+
 // ---- Scoring ----
 // One row of errors for an image. photo/render: {points, matrix, retry,
 // skin, hair}. Ratios and eye opening as relative error (%); angles in
 // degrees (render - photo); colours as labDelta.
-export function score({photo,render,expected,got}){
+export function score({photo,render,expected,got,pose}){
   const set=got.regionSet??null
   const row={region:{expected:expected.region,got:set?set.join('+')||'skip':got.region,ok:set?regionOk(expected.region,set):expected.region===got.region,
     single:got.region,singleOk:expected.region===got.region}}
@@ -214,6 +216,9 @@ export function score({photo,render,expected,got}){
     styleOk:got.hairLength?.style==null?null:got.hairLength.style===expected.hairLength}
   if(expected.freckles!=null&&got.freckles!==undefined)row.freckles={expected:expected.freckles,count:got.freckles??0,
     ok:expected.freckles==='none'?!(got.freckles>0):got.freckles>0}
+  // Pose: body images, independent of the face render (pose.js).
+  const limbs=pose?poseScore(pose.photo,pose.render):null
+  if(limbs)row.pose=limbs
   if(!photo?.points||!render?.points)return row
   const rel=(r,p)=>p>0&&Number.isFinite(r)?+(100*(r-p)/p).toFixed(2):null
   const pr=faceRatios(photo.points),rr=faceRatios(render.points)
@@ -264,6 +269,7 @@ export function aggregate(rows){
   out.hairLengthPhoto=count(s=>s.hairLength?.photoOk)
   out.hairLengthStyle=count(s=>s.hairLength?.styleOk)
   out.freckles=count(s=>s.freckles?.ok)
+  out.pose=poseAggregate(rows)
   return out
 }
 
@@ -295,7 +301,7 @@ export function markdown({sha,rows,summary,noise}){
       SCALARS.map(([k,get])=>{const v=get(s);return v==null?'–':(isReliable(family(k),r.flags)?v:'('+v+')')}).join(' | ')+
       ` | ${h?[h.expected,h.photo??'–',h.style??'–'].join('/'):'–'} | ${s.freckles?s.freckles.expected+'/'+s.freckles.count:'–'} | ${r.notes??''} |`)
   }
-  return lines.join('\n')+'\n'
+  return lines.join('\n')+'\n'+(summary.pose?poseMarkdown(rows,summary.pose):'')
 }
 
 // A report row from one saved run.mjs image result.
@@ -307,7 +313,15 @@ export function rowOf(result){
     hairLength:result.steps?{photo:hair?.measure?.length??null,style:hair?.style?.length??null}:null,
     freckles:result.steps?.find(s=>s.region==='appearance')?.freckles?.count}
   const photo=result.found?.face&&result.photo?{...result.found.face,...result.photo}:null
+  // Pose: the photo's pose read vs the read of the body render (page.js).
+  const pr=result.poseRender
+  const pose=result.found?.pose?.points&&pr?.points?{photo:{points:result.found.pose.points,head:headAngles(result.found.face)},
+    render:{points:pr.points,head:headAngles(pr.face)}}:null
+  // The pose render's read-back count, and whether it never settled
+  // (stableRead gave up): such a row is scored but kept out of the pose
+  // medians (pose.js poseAggregate). Runs before page.js saved them: null/false.
   return {key:image.key,private:!!image.private,flags:unreliable(image.labels,result.found?.face),seconds:result.seconds,
-    notes:[result.error,...errors.slice(0,1),result.render?.error&&'render: '+result.render.error].filter(Boolean).join('; '),
-    score:scoreView(score({photo,render:result.render?.points?result.render:null,expected:image.expect,got}),result.viewHair??{})}
+    poseDraws:pr?.draws??null,poseUnstable:pr?.unstable===true,
+    notes:[result.error,...errors.slice(0,1),result.render?.error&&'render: '+result.render.error,result.poseRender?.error&&'pose render: '+result.poseRender.error].filter(Boolean).join('; '),
+    score:scoreView(score({photo,render:result.render?.points?result.render:null,expected:image.expect,got,pose}),result.viewHair??{})}
 }
