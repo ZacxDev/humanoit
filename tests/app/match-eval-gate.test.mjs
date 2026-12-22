@@ -212,6 +212,14 @@ test('auditChange: a renderer re-baseline resets every face from one run and kee
     ['alpha: a re-baseline sets bar = best from the one run at 9d7450b, got bar 2.74@9d7450b best 1.5@bbb2222'])
   assert.deepEqual(auditChange(base,{...head,faces:{...head.faces,beta:{bar:4.1,sha:'1234567',best:4.1,bestSha:'1234567'}}},[old],[old]),
     ['beta: a re-baseline sets bar = best from the one run at 9d7450b, got bar 4.1@1234567 best 4.1@1234567'])
+  // Each part of "from the one run" on its own: bar ≠ best, then only sha, then only bestSha off the run.
+  const one=beta=>auditChange(base,{...head,faces:{...head.faces,beta}},[old],[old])
+  assert.deepEqual(one({bar:4.1,sha:'9d7450b',best:3.9,bestSha:'9d7450b'}),
+    ['beta: a re-baseline sets bar = best from the one run at 9d7450b, got bar 4.1@9d7450b best 3.9@9d7450b'])
+  assert.deepEqual(one({bar:4.1,sha:'7654321',best:4.1,bestSha:'9d7450b'}),
+    ['beta: a re-baseline sets bar = best from the one run at 9d7450b, got bar 4.1@7654321 best 4.1@9d7450b'])
+  assert.deepEqual(one({bar:4.1,sha:'9d7450b',best:4.1,bestSha:'7654321'}),
+    ['beta: a re-baseline sets bar = best from the one run at 9d7450b, got bar 4.1@9d7450b best 4.1@7654321'])
   assert.deepEqual(auditChange(base,{...head,faces:{alpha:head.faces.alpha}},[old],[old]),['beta: removed from the bar file'])
   // The record survives: fields may be added, none changed or dropped.
   assert.deepEqual(auditChange(base,head,[old],[{...old,renderer:SW,reason:'edited'}]),['accepted beta 3 → 5 removed or edited'])

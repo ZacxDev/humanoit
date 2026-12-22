@@ -1,205 +1,213 @@
 {
- "about": "Per-face skinRaw.dE bar for scripts/qa/match-eval/gate.mjs (see its README.md). bar/sha = the current bar and the main sha it was measured at. best/bestSha = the lowest value main has measured. gate.mjs --update lowers bars (and best) when a run beats them; a bar above best is a recorded trade-off in match-eval-skin-accepted.json. Seeded from full match-eval runs of the first-parent merges bb60c26, cf16d91, efc1feb, ee1a90f, 042a409 and 6834546 (the 6834546 run was made on a58da4c, tree-identical); the derivation rows were first run at efc1feb. Public manifest rows only. scoring = gate.mjs scoringVersion() of the scoring code that measured the bars; the gate refuses a mismatch.",
+ "about": "Per-face skinRaw.dE bar for scripts/qa/match-eval/gate.mjs (see its README.md). bar/sha = the current bar and the main sha it was measured at. best/bestSha = the lowest value main has measured. gate.mjs --update lowers bars (and best) when a run beats them; a bar above best is a recorded trade-off in match-eval-skin-accepted.json. Seeded from full match-eval runs of the first-parent merges bb60c26, cf16d91, efc1feb, ee1a90f, 042a409 and 6834546 (the 6834546 run was made on a58da4c, tree-identical); the derivation rows were first run at efc1feb. Public manifest rows only. renderer = the WebGL renderer (UNMASKED_RENDERER_WEBGL) every bar was measured on; gate.mjs refuses a run on another one. rebaseline = the last renderer re-baseline: all bars and bests reset from ONE clean run (sha, run) on that renderer, because the old renderer's values are not comparable. scoring = gate.mjs scoringVersion() of the scoring code that measured the bars; the gate refuses a mismatch.",
  "measure": "skinRaw.dE",
  "scoring": "7aa73a719ada",
+ "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)",
+ "rebaseline": {
+  "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)",
+  "sha": "9d7450b",
+  "run": "33-row match-eval, clean tree, no overrides, run.mjs default (GPU), --jobs 1",
+  "reason": "renderer re-baseline (GPU/OpenGL), no code change",
+  "from": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+ },
  "faces": {
   "andykim": {
-   "bar": 3.16,
-   "sha": "efc1feb",
-   "best": 3.16,
-   "bestSha": "efc1feb"
+   "bar": 2.54,
+   "sha": "9d7450b",
+   "best": 2.54,
+   "bestSha": "9d7450b"
   },
   "biden": {
-   "bar": 1.99,
-   "sha": "cf16d91",
-   "best": 1.99,
-   "bestSha": "cf16d91"
+   "bar": 1.9,
+   "sha": "9d7450b",
+   "best": 1.9,
+   "bestSha": "9d7450b"
   },
   "blondegirl": {
-   "bar": 8.62,
-   "sha": "efc1feb",
-   "best": 8.62,
-   "bestSha": "efc1feb"
+   "bar": 7.97,
+   "sha": "9d7450b",
+   "best": 7.97,
+   "bestSha": "9d7450b"
   },
   "bonanni": {
-   "bar": 4.39,
-   "sha": "efc1feb",
-   "best": 4.39,
-   "bestSha": "efc1feb"
+   "bar": 4.19,
+   "sha": "9d7450b",
+   "best": 4.19,
+   "bestSha": "9d7450b"
   },
   "bursche": {
-   "bar": 3.43,
-   "sha": "efc1feb",
-   "best": 3.43,
-   "bestSha": "efc1feb"
+   "bar": 3.26,
+   "sha": "9d7450b",
+   "best": 3.26,
+   "bestSha": "9d7450b"
   },
   "canterbury": {
-   "bar": 3.43,
-   "sha": "efc1feb",
-   "best": 3.43,
-   "bestSha": "efc1feb"
+   "bar": 2.95,
+   "sha": "9d7450b",
+   "best": 2.95,
+   "bestSha": "9d7450b"
   },
   "chari-face": {
-   "bar": 3.05,
-   "sha": "efc1feb",
-   "best": 1.56,
-   "bestSha": "cf16d91"
+   "bar": 3.23,
+   "sha": "9d7450b",
+   "best": 3.23,
+   "bestSha": "9d7450b"
   },
   "chawla-face": {
-   "bar": 12.12,
-   "sha": "efc1feb",
-   "best": 12.12,
-   "bestSha": "efc1feb"
+   "bar": 10.93,
+   "sha": "9d7450b",
+   "best": 10.93,
+   "bestSha": "9d7450b"
   },
   "curlysenior-face": {
-   "bar": 3.75,
-   "sha": "4274860",
-   "best": 2.39,
-   "bestSha": "efc1feb"
+   "bar": 4.12,
+   "sha": "9d7450b",
+   "best": 4.12,
+   "bestSha": "9d7450b"
   },
   "duddridge": {
-   "bar": 7.84,
-   "sha": "efc1feb",
-   "best": 5.44,
-   "bestSha": "cf16d91"
+   "bar": 8.01,
+   "sha": "9d7450b",
+   "best": 8.01,
+   "bestSha": "9d7450b"
   },
   "gambian": {
-   "bar": 2.37,
-   "sha": "efc1feb",
-   "best": 2.37,
-   "bestSha": "efc1feb"
+   "bar": 2.74,
+   "sha": "9d7450b",
+   "best": 2.74,
+   "bestSha": "9d7450b"
   },
   "ginsburg-face": {
-   "bar": 5.18,
-   "sha": "efc1feb",
-   "best": 5.18,
-   "bestSha": "efc1feb"
+   "bar": 5.07,
+   "sha": "9d7450b",
+   "best": 5.07,
+   "bestSha": "9d7450b"
   },
   "harris": {
-   "bar": 2.23,
-   "sha": "efc1feb",
-   "best": 2.23,
-   "bestSha": "efc1feb"
+   "bar": 2.74,
+   "sha": "9d7450b",
+   "best": 2.74,
+   "bestSha": "9d7450b"
   },
   "hirono": {
-   "bar": 2.22,
-   "sha": "efc1feb",
-   "best": 2.22,
-   "bestSha": "efc1feb"
+   "bar": 2.05,
+   "sha": "9d7450b",
+   "best": 2.05,
+   "bestSha": "9d7450b"
   },
   "horsford": {
-   "bar": 7.18,
-   "sha": "efc1feb",
-   "best": 5.82,
-   "bestSha": "cf16d91"
+   "bar": 7.13,
+   "sha": "9d7450b",
+   "best": 7.13,
+   "bestSha": "9d7450b"
   },
   "jemison-face": {
-   "bar": 5.47,
-   "sha": "efc1feb",
-   "best": 2.66,
-   "bestSha": "cf16d91"
+   "bar": 5.22,
+   "sha": "9d7450b",
+   "best": 5.22,
+   "bestSha": "9d7450b"
   },
   "khanna": {
-   "bar": 2.38,
-   "sha": "efc1feb",
-   "best": 2.38,
-   "bestSha": "efc1feb"
+   "bar": 2.57,
+   "sha": "9d7450b",
+   "best": 2.57,
+   "bestSha": "9d7450b"
   },
   "laoboy": {
-   "bar": 1.8,
-   "sha": "efc1feb",
-   "best": 1.8,
-   "bestSha": "efc1feb"
+   "bar": 1.56,
+   "sha": "9d7450b",
+   "best": 1.56,
+   "bestSha": "9d7450b"
   },
   "laughboy": {
-   "bar": 6.48,
-   "sha": "cf16d91",
-   "best": 6.48,
-   "bestSha": "cf16d91"
+   "bar": 6.66,
+   "sha": "9d7450b",
+   "best": 6.66,
+   "bestSha": "9d7450b"
   },
   "n_ascalon": {
-   "bar": 2.68,
-   "sha": "4274860",
-   "best": 2.16,
-   "bestSha": "efc1feb"
+   "bar": 2.42,
+   "sha": "9d7450b",
+   "best": 2.42,
+   "bestSha": "9d7450b"
   },
   "n_levandowski": {
-   "bar": 7.51,
-   "sha": "ee1a90f",
-   "best": 7.51,
-   "bestSha": "ee1a90f"
+   "bar": 8.11,
+   "sha": "9d7450b",
+   "best": 8.11,
+   "bestSha": "9d7450b"
   },
   "n_zacatecas": {
-   "bar": 3.1,
-   "sha": "efc1feb",
-   "best": 3.1,
-   "bestSha": "efc1feb"
+   "bar": 3.34,
+   "sha": "9d7450b",
+   "best": 3.34,
+   "bestSha": "9d7450b"
   },
   "obama-face": {
-   "bar": 3.61,
-   "sha": "efc1feb",
-   "best": 3.61,
-   "bestSha": "efc1feb"
+   "bar": 3.36,
+   "sha": "9d7450b",
+   "best": 3.36,
+   "bestSha": "9d7450b"
   },
   "redelf": {
-   "bar": 9.93,
-   "sha": "efc1feb",
-   "best": 9.93,
-   "bestSha": "efc1feb"
+   "bar": 4.25,
+   "sha": "9d7450b",
+   "best": 4.25,
+   "bestSha": "9d7450b"
   },
   "redhead": {
-   "bar": 1.96,
-   "sha": "ee1a90f",
-   "best": 1.96,
-   "bestSha": "ee1a90f"
+   "bar": 1.88,
+   "sha": "9d7450b",
+   "best": 1.88,
+   "bestSha": "9d7450b"
   },
   "smilefreck": {
-   "bar": 3.24,
-   "sha": "efc1feb",
-   "best": 3.24,
-   "bestSha": "efc1feb"
+   "bar": 3.3,
+   "sha": "9d7450b",
+   "best": 3.3,
+   "bestSha": "9d7450b"
   },
   "smilingmodel": {
-   "bar": 1.61,
-   "sha": "efc1feb",
-   "best": 1.61,
-   "bestSha": "efc1feb"
+   "bar": 1.84,
+   "sha": "9d7450b",
+   "best": 1.84,
+   "bestSha": "9d7450b"
   },
   "smithlake": {
-   "bar": 7.49,
-   "sha": "efc1feb",
-   "best": 7.49,
-   "bestSha": "efc1feb"
+   "bar": 5.07,
+   "sha": "9d7450b",
+   "best": 5.07,
+   "bestSha": "9d7450b"
   },
   "sotomayor-face": {
-   "bar": 7.22,
-   "sha": "ee1a90f",
-   "best": 5.03,
-   "bestSha": "cf16d91"
+   "bar": 6.37,
+   "sha": "9d7450b",
+   "best": 6.37,
+   "bestSha": "9d7450b"
   },
   "teenboy": {
-   "bar": 4.12,
-   "sha": "efc1feb",
-   "best": 2.92,
-   "bestSha": "cf16d91"
+   "bar": 4.38,
+   "sha": "9d7450b",
+   "best": 4.38,
+   "bestSha": "9d7450b"
   },
   "venezuelan94": {
-   "bar": 3.22,
-   "sha": "4274860",
-   "best": 1.84,
-   "bestSha": "efc1feb"
+   "bar": 3.05,
+   "sha": "9d7450b",
+   "best": 3.05,
+   "bestSha": "9d7450b"
   },
   "watkins-face": {
-   "bar": 6.41,
-   "sha": "efc1feb",
-   "best": 1.84,
-   "bestSha": "bb60c26"
+   "bar": 6.29,
+   "sha": "9d7450b",
+   "best": 6.29,
+   "bestSha": "9d7450b"
   },
   "yellowscarf": {
-   "bar": 2.59,
-   "sha": "efc1feb",
-   "best": 2.59,
-   "bestSha": "efc1feb"
+   "bar": 2.25,
+   "sha": "9d7450b",
+   "best": 2.25,
+   "bestSha": "9d7450b"
   }
  }
 }

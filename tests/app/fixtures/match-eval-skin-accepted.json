@@ -1,27 +1,103 @@
 {
- "about": "Accepted skinRaw.dE regressions: the history of why a bar in match-eval-skin-best.json was raised above its face's best. gate.mjs does not read this file. Raising a bar is a hand edit of best.json plus a new entry here {face, from, to, pr, reason}; tests/app/match-eval-gate.test.mjs fails when a bar above its best has no entry with to >= that bar. PR numbers are ZacxDev/humanoit. The seed entries are the PR #17/#18 drift: each is accepted as a trade-off measured in the drift diagnosis, not judged good.",
+ "about": "Accepted skinRaw.dE regressions: the history of why a bar in match-eval-skin-best.json was raised above its face's best. gate.mjs does not read this file. Raising a bar is a hand edit of best.json plus a new entry here {face, from, to, pr, reason}; tests/app/match-eval-gate.test.mjs fails when a bar above its best has no entry with to >= that bar. PR numbers are ZacxDev/humanoit. The seed entries are the PR #17/#18 drift: each is accepted as a trade-off measured in the drift diagnosis, not judged good. Each entry records the renderer it was measured on (renderer); entries made before the GPU re-baseline are SwiftShader measurements, and the latest per face notes its GPU bar (rebaselined).",
  "accepted": [
-  {"face": "watkins-face", "from": 1.84, "to": 5.01, "pr": "#17",
-   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #17's lit-zone target and chroma moved the skin off the photo's eval sites. Measured at cf16d91 (main after #17; #13 merged in the same window)."},
-  {"face": "watkins-face", "from": 5.01, "to": 6.41, "pr": "#18",
-   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's lit set and chroma drifted it further (efc1feb)."},
-  {"face": "horsford", "from": 5.82, "to": 7.18, "pr": "#18",
-   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's glare cap drops the bright texels that match this photo's eval sites."},
-  {"face": "duddridge", "from": 5.44, "to": 7.84, "pr": "#18",
-   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. The beard covers eval discs, so #18's lit-set target lands away from what the discs read."},
-  {"face": "teenboy", "from": 2.92, "to": 4.12, "pr": "#18",
-   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's hue floor pulls this face's hue away from the photo."},
-  {"face": "chari-face", "from": 1.56, "to": 3.05, "pr": "#18",
-   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's lit set samples brighter skin than the eval sites."},
-  {"face": "jemison-face", "from": 2.66, "to": 5.47, "pr": "#18",
-   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. Strong side light: #18's lit set takes the lit side, the eval sites average both."},
-  {"face": "sotomayor-face", "from": 5.03, "to": 7.22, "pr": "#18",
-   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's LIT_FRACTION took 7.44 at efc1feb; 7.22 is the best on main since (ee1a90f)."},
-  {"face": "curlysenior-face", "from": 2.39, "to": 3.75, "pr": "#31",
-   "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. Upstream's portrait scanner (scripts/fit/photo-hair.py, ported unchanged) refuses this photo as not upright/frontal, and the retired MetaHuman cut base used is gone, so the hairstyle is left as it was (a fringed fallback cost two other faces). Measured at 4274860 (round 4 of the 1.2 merge eval)."},
-  {"face": "venezuelan94", "from": 1.84, "to": 3.22, "pr": "#31",
-   "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. The drafted cut that replaces the retired Bob Straight raises this face's skin reading (1.66 -> 3.22 vs the base run). Measured at 4274860 (round 4 of the 1.2 merge eval)."},
-  {"face": "n_ascalon", "from": 2.16, "to": 2.68, "pr": "#31",
-   "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. Derivation row; drafted cut in place of the retired Short Casual, 0.02 over tol. Measured at 4274860 (round 4 of the 1.2 merge eval)."}
+  {
+   "face": "watkins-face",
+   "from": 1.84,
+   "to": 5.01,
+   "pr": "#17",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #17's lit-zone target and chroma moved the skin off the photo's eval sites. Measured at cf16d91 (main after #17; #13 merged in the same window).",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+  },
+  {
+   "face": "watkins-face",
+   "from": 5.01,
+   "to": 6.41,
+   "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's lit set and chroma drifted it further (efc1feb).",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 6.41 (SwiftShader) → 6.29 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "horsford",
+   "from": 5.82,
+   "to": 7.18,
+   "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's glare cap drops the bright texels that match this photo's eval sites.",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 7.18 (SwiftShader) → 7.13 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "duddridge",
+   "from": 5.44,
+   "to": 7.84,
+   "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. The beard covers eval discs, so #18's lit-set target lands away from what the discs read.",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 7.84 (SwiftShader) → 8.01 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "teenboy",
+   "from": 2.92,
+   "to": 4.12,
+   "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's hue floor pulls this face's hue away from the photo.",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 4.12 (SwiftShader) → 4.38 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "chari-face",
+   "from": 1.56,
+   "to": 3.05,
+   "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's lit set samples brighter skin than the eval sites.",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 3.05 (SwiftShader) → 3.23 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "jemison-face",
+   "from": 2.66,
+   "to": 5.47,
+   "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. Strong side light: #18's lit set takes the lit side, the eval sites average both.",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 5.47 (SwiftShader) → 5.22 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "sotomayor-face",
+   "from": 5.03,
+   "to": 7.22,
+   "pr": "#18",
+   "reason": "Accepted as a trade-off measured in the drift diagnosis, not judged good. #18's LIT_FRACTION took 7.44 at efc1feb; 7.22 is the best on main since (ee1a90f).",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 7.22 (SwiftShader) → 6.37 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "curlysenior-face",
+   "from": 2.39,
+   "to": 3.75,
+   "pr": "#31",
+   "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. Upstream's portrait scanner (scripts/fit/photo-hair.py, ported unchanged) refuses this photo as not upright/frontal, and the retired MetaHuman cut base used is gone, so the hairstyle is left as it was (a fringed fallback cost two other faces). Measured at 4274860 (round 4 of the 1.2 merge eval).",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 3.75 (SwiftShader) → 4.12 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "venezuelan94",
+   "from": 1.84,
+   "to": 3.22,
+   "pr": "#31",
+   "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. The drafted cut that replaces the retired Bob Straight raises this face's skin reading (1.66 -> 3.22 vs the base run). Measured at 4274860 (round 4 of the 1.2 merge eval).",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 3.22 (SwiftShader) → 3.05 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "n_ascalon",
+   "from": 2.16,
+   "to": 2.68,
+   "pr": "#31",
+   "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. Derivation row; drafted cut in place of the retired Short Casual, 0.02 over tol. Measured at 4274860 (round 4 of the 1.2 merge eval).",
+   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+   "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 2.68 (SwiftShader) → 2.42 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  }
  ]
 }
