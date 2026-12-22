@@ -125,7 +125,9 @@ export function mouthAppearance(pixels,points,parse,size=384,{light=LIGHT,dark=D
     const [i,j]=crop.toCrop([mx+s*span*ex[0]+d*ey[0],my+s*span*ex[1]+d*ey[1]]).map(Math.round)
     return i<0||j<0||i>=size||j>=size?1:classify(i,j)
   }
-  return {teeth,lips,cavity,anchors:{lips:+lipsAt.toFixed(1),teeth:teethAt==null?null:+teethAt.toFixed(1)},...summary(teeth,lips,cavity),...biteShape(sample)}
+  const gap=Math.hypot(points[13].x-points[14].x,points[13].y-points[14].y),corners=Math.hypot(points[61].x-points[291].x,points[61].y-points[291].y)
+  return {teeth,lips,cavity,anchors:{lips:+lipsAt.toFixed(1),teeth:teethAt==null?null:+teethAt.toFixed(1)},...summary(teeth,lips,cavity),...biteShape(sample),
+    opening:+(gap/corners).toFixed(4)}
 }
 
 // A bite hides the lower lip under the upper teeth; an upper-teeth smile
@@ -160,6 +162,17 @@ export function biteShape(sample){
 // most of the 11 bites as a bite while keeping >= 18 of the 22 others not).
 export const BITE_RATIO=1.4835
 export const readsAsBite=a=>!!a&&a.teethCols>0&&a.lowerLipRatio!=null&&a.lowerLipRatio<BITE_RATIO
+
+// A photo reads as a bite when its shape does and its lips are apart by
+// OPEN_MIN..OPEN_MAX corner spans (opening: the inner-lip gap, landmarks 13
+// to 14, over the corner span, 61 to 291; parser-free). The shape alone also
+// reads near-closed lips with a few teeth-coloured samples and wide-open
+// laughs as "little lower lip under the teeth" (round 4: 2 closed and 2 open
+// held-out rows rendered as bites). OPEN_MIN .0036, OPEN_MAX .2113: round-5
+// stage 1 on the same 33 derivation photos (6 of 11 bites read as a bite, 21
+// of 22 others not, every closed and open one among them).
+export const OPEN_MIN=.0036,OPEN_MAX=.2113
+export const photoReadsAsBite=a=>readsAsBite(a)&&a.opening>=OPEN_MIN&&a.opening<=OPEN_MAX
 
 // Scalar readouts: teeth above and below the middle of the lip height, lower
 // lip left showing below the teeth, cavity, all as shares of rows.
@@ -262,35 +275,26 @@ export async function chooseMouthState(target,expression,measure,weights={}){
   const base=await run(first)
   if(!base.read?.appearance||!base.read.geometry)return null
   base.score=stateScore(target,base.read,base.read,weights)
-  // The bite is decided by its shape, not the row profiles (which read a
-  // bite much like an upper-teeth smile): offered only for a photo that reads
-  // as a bite, and taken when its render reads as one too.
-  const bitten=readsAsBite(target),rest=all.filter(c=>c.name!=='bite')
-  if(bitten){
-    const bite=await run(all.find(c=>c.name==='bite'))
-    bite.score=bite.read?stateScore(target,bite.read,base.read,weights):null
-    if(bite.score!=null&&readsAsBite(bite.read.appearance)){
-      let best=bite
-      for(const c of refinements(bite)){
-        const r=await run(c)
-        r.score=r.read?stateScore(target,r.read,base.read,weights):null
-        if(r.score!=null&&r.score<best.score&&readsAsBite(r.read.appearance))best=r
-      }
-      return {kept:best.name,name:best.name,expression:best.expression,raw:best.raw,before:base.score,after:best.score,tried}
-    }
-  }
+  // The row profiles read a bite much like an upper-teeth smile, so the bite
+  // is offered only for a photo whose shape reads as one (photoReadsAsBite),
+  // and a bite render counts only while it reads as one too. It is never
+  // forced: it competes on the score like any state. (A state that beats the
+  // baseline's score is also nearer on mouthDistance: the baseline scores its
+  // own distance, the others add the geometry penalty.)
+  const offered=photoReadsAsBite(target)?all:all.filter(c=>c.name!=='bite')
+  const counts=r=>r.score!=null&&(!r.name.startsWith('bite')||readsAsBite(r.read.appearance))
   let best=base
-  for(const c of rest){
+  for(const c of offered){
     const r=await run(c)
     r.score=r.read?stateScore(target,r.read,base.read,weights):null
-    if(r.score!=null&&r.score<best.score)best=r
+    if(counts(r)&&r.score<best.score)best=r
   }
   const keep=b=>b!==base&&b.score<base.score-margin
   if(!keep(best))return {kept:'baseline',before:base.score,tried}
   for(const c of refinements(best)){
     const r=await run(c)
     r.score=r.read?stateScore(target,r.read,base.read,weights):null
-    if(r.score!=null&&r.score<best.score)best=r
+    if(counts(r)&&r.score<best.score)best=r
   }
   return {kept:best.name,name:best.name,expression:best.expression,raw:best.raw,before:base.score,after:best.score,tried}
 }
