@@ -184,7 +184,7 @@ export function summary(teeth,lips,cavity){
 // Distance between two appearances: mean absolute row difference of the
 // teeth profile, plus LIP_WEIGHT times that of the lips and CAVITY_WEIGHT
 // times that of the cavity.
-export const LIP_WEIGHT=1,CAVITY_WEIGHT=0
+export const LIP_WEIGHT=1,CAVITY_WEIGHT=.5
 export function mouthDistance(a,b,{lip=LIP_WEIGHT,cavity=CAVITY_WEIGHT}={}){
   if(!a||!b)return null
   let s=0
@@ -242,11 +242,12 @@ export function refinements(c){
 // render (smile curvature in corner spans, eye opening relative). The corner
 // span is not scored here: the width step that follows refits it to the
 // photo's (mouth.js), and the choice is re-checked at the new width.
-// LIP_WEIGHT 1, CAVITY_WEIGHT 0, GEOMETRY_WEIGHT 2, KEEP_MARGIN .05:
-// chosen on the derivation rows of the match eval (round 3, BiSeNetV2
-// parser: replaying every logged candidate read of 25 rows over a weight
-// grid; 19 of 25 end in their labelled mouth state; numbers in the commit).
-export const GEOMETRY_WEIGHT=2,KEEP_MARGIN=.05
+// LIP_WEIGHT 1, CAVITY_WEIGHT .5, GEOMETRY_WEIGHT .5, KEEP_MARGIN .05:
+// chosen on the derivation rows of the match eval (round 5, BiSeNetV2
+// parser, the bite offered by photoReadsAsBite: replaying every logged
+// candidate read of 29 rows over a weight grid; 21 of 29 end in their
+// labelled mouth state; numbers in the commit).
+export const GEOMETRY_WEIGHT=.5,KEEP_MARGIN=.05
 export function stateScore(target,read,base,weights={}){
   const {geometry=GEOMETRY_WEIGHT}=weights
   const d=mouthDistance(target,read.appearance,weights)
