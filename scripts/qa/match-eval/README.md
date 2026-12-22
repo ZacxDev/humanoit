@@ -29,9 +29,14 @@ tree, and any `--overrides`. `gate.mjs` checks such a run against each face's sk
 - **`gate.mjs` refuses (exit 2) a run whose renderer differs from the bar file's `renderer`**, or that
   has no recorded renderer. `--allow-renderer-mismatch` gates anyway with a WARNING line, which an
   audit rejects. `--update` is refused regardless.
-- **GPU renders are not byte-identical run to run:** 2–12 pixels per image differ by 1–2 levels. Every
-  scored measure, the fitted sliders and the hair result are identical (repeats on 3 rows at 9d7450b and
-  18fe430). Compare scores, not PNG bytes.
+- **GPU renders are not byte-identical run to run:** 2–12 pixels per image differ by 1–2 levels.
+  Comparing two full 33-row runs at 9d7450b, these were identical on every row:
+  - skinRaw.dE (the gate's value),
+  - the fitted nose sliders,
+  - the hair result.
+
+  Landmark-based measures moved on a few rows, by up to 0.03 (redelf upperLip by 0.25), and no median
+  moved. Compare scores, not PNG bytes.
 
 ## Why
 PRs #9–#21 lowered the median judged skin error (skinRaw.dE) from 11.8 to 3.2, but 7 faces got
@@ -39,7 +44,7 @@ worse past tol, mostly in PR #18 (watkins also in #17). laughboy also drifted (6
 That is under tol, so its bar stayed at 6.48 and it has 0.04 of headroom left. Each PR was gated on
 "no judged face worse than this PR's base", so a face could get a little worse in each PR and every PR
 still passed. Score noise is zero (skinRaw.dE was identical on 176/176 row pairs across same-code
-SwiftShader reruns, and every measure was identical on the GPU repeats), so a fixed bar with a small
+SwiftShader reruns, and on 33/33 faces across two same-code GPU runs), so a fixed bar with a small
 tolerance doesn't flake.
 
 ## Files
