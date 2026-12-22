@@ -58,7 +58,8 @@ ZacxDev/humanoit `feat/nose-synth` (`scripts/synth/fit/`, `scripts/synth/train/`
 
 ## What it fits
 
-- noseWidth, noseLength, tipAngle, wingFlare (research sliders). Fitter unchanged from P3: forward-difference Jacobian
+- noseWidth, noseLength, tipAngle (research sliders; wingFlare was dropped from the fit in `feat/nose-no-wingflare`
+  after the GPU eval, and stays manual). Fitter unchanged from P3: forward-difference Jacobian
   (25 units), ridge 0.02, step ≤ 40 per slider, at most 4 iterations, travel cap 55 from the face fit's values, slider
   range ±100, accepted only if the re-rendered reading improves.
 - Protections as faceControls: no pinned point displaced, no folded triangle against the start, motion guard (blink,

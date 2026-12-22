@@ -4,9 +4,9 @@ import {sliders,adjusted} from '../../../precision/solve/parameters.js'
 import {SLIDERS} from './fitter.js'
 
 
-// The nose sliders of a head (parameters.js sliders(), non-split), in SLIDERS order, with their current values:
-// set(head, d) writes initial + d, and lo = -100 - initial for a single-valued control (wingFlare: both sides, which
-// the setter keeps equal).
+// The fitted nose sliders of a head (parameters.js sliders(), non-split), in SLIDERS order, with their current values:
+// set(head, d) writes initial + d, and lo = -100 - initial for a single-valued control. wingFlare is not among them:
+// the fit never writes it.
 export function noseParams(head){
   const all=sliders(head)
   const params=SLIDERS.map(k=>all.find(p=>p.key===k))

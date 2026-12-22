@@ -1,6 +1,6 @@
 // The photo match's nose fit (claudedocs/plan-match-nose-fit.md): after the front face fit, fit noseWidth,
-// noseLength, tipAngle and wingFlare so the networks read the same nose measures on a render of the character as on
-// the photo. Returns {dx, ...report} for match-image/index.js to apply, or {skipped: reason}. Never throws for a
+// noseLength and tipAngle so the networks read the same nose measures on a render of the character as on the photo.
+// wingFlare stays at the look's value (its slider stays manual). Returns {dx, ...report} for match-image/index.js to apply, or {skipped: reason}. Never throws for a
 // missing model, an unreachable Companion or a failed render: the match continues with the nose unchanged.
 import {fitNose,MAX_EVALUATIONS} from './fitter.js'
 import {noseParams} from './apply.js'
