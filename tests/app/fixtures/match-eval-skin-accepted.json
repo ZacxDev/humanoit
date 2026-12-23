@@ -103,7 +103,7 @@
    "face": "jemison-face",
    "from": 5.22,
    "to": 6.42,
-   "pr": "#TBD",
+   "pr": "#45",
    "reason": "Accepted by the operator as a measured trade-off of the signed smile fit, not judged good. The old scale search cut this smile to 25% (.16); the fit keeps the mapped smile (.63) and lifts the corners. Visible-skin dE on common-visible sites (4/4) at 182a13c: current 5.78, no lift 5.61, smile off 4.93, hair hidden 5.75; skinRaw.dE current 6.42, smile off 5.83. Hiding hair changes little. With the smile off it is still .61 above the old bar: the same smile-off pose scored 5.11 at the parent, so the residual is in the rest of the fit. At scale 1 the trace shows two differences: the appearance step made no cheek-contrast change (6 cheek changes at the parent) and the mouth width went to -40 instead of 6; which of them carries the .61 is not separated. Measured at 182a13c (35-row public match-eval, GPU).",
    "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)"
   },
@@ -111,7 +111,7 @@
    "face": "n_levandowski",
    "from": 8.11,
    "to": 9.1,
-   "pr": "#TBD",
+   "pr": "#45",
    "reason": "Accepted by the operator as a measured trade-off of the signed smile fit, not judged good. The old scale search halved this closed smile (.33); the fit keeps the mapped smile (.65) with an asymmetric corner lift. Visible-skin dE on common-visible sites (4/4) at 182a13c: current 11.43, no lift 11.00, smile off 8.92, hair hidden 11.30; skinRaw.dE current 9.10, smile off 7.29. The smile-off variant restores (and beats) the old 8.11 bar; hiding hair changes little. Measured at 182a13c (35-row public match-eval, GPU).",
    "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)"
   },
@@ -119,7 +119,7 @@
    "face": "smilingmodel",
    "from": 1.84,
    "to": 2.94,
-   "pr": "#TBD",
+   "pr": "#45",
    "reason": "Accepted by the operator as a measured trade-off of the signed smile fit, not judged good. The old scale search cut this smile to 75% (.70); the fit keeps it (.94) and lifts both corners (.75). Visible-skin dE on common-visible sites (4/4) at 182a13c: current 3.95, no lift 3.43, smile off 1.69, hair hidden 3.92; skinRaw.dE current 2.94, smile off 0.66. The smile-off variant restores (and beats) the old 1.84 bar; hiding hair changes little. Known open item on this face: full pull plus lift pinches the corner. Measured at 182a13c (35-row public match-eval, GPU).",
    "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)"
   }
