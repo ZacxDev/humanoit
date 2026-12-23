@@ -166,17 +166,12 @@ export function biteShape(sample){
 export const BITE_RATIO=1.4835
 export const readsAsBite=a=>!!a&&a.teethCols>0&&a.lowerLipRatio!=null&&a.lowerLipRatio<BITE_RATIO
 
-// Historical round-5 diagnostic only. The old photo gate required
-// both a bite shape and lips apart by
-// OPEN_MIN..OPEN_MAX corner spans (opening: the inner-lip gap, landmarks 13
-// to 14, over the corner span, 61 to 291; parser-free). The shape alone also
-// reads near-closed lips with a few teeth-coloured samples and wide-open
-// laughs as "little lower lip under the teeth" (round 4: 2 closed and 2 open
-// held-out rows rendered as bites). OPEN_MIN .0036, OPEN_MAX .2113: round-5
-// stage 1 on the same 33 derivation photos (6 of 11 bites read as a bite, 21
-// of 22 others not, every closed and open one among them).
-export const OPEN_MIN=.0036,OPEN_MAX=.2113
-export const photoReadsAsBite=a=>readsAsBite(a)&&a.opening>=OPEN_MIN&&a.opening<=OPEN_MAX
+// A wide laugh can look tucked when brightness fill misses part of the
+// teeth. Allow a wide opening only with little cavity: a tall continuous
+// tooth band can still be a bite. Keep near-seams out of the bite search.
+export const OPEN_MIN=.0036,OPEN_MAX=.2113,MAX_WIDE_CAVITY=.05
+export const photoReadsAsBite=a=>readsAsBite(a)&&a.opening>=OPEN_MIN&&
+  (a.opening<=OPEN_MAX||(a.cavityArea!=null&&a.cavityArea<=MAX_WIDE_CAVITY))
 
 // Scalar readouts: teeth above and below the middle of the lip height, lower
 // lip left showing below the teeth, cavity, all as shares of rows.
@@ -298,10 +293,29 @@ export function refinements(c){
     const lifts=[step('upperLip',-REFINE_STEP),step('upperLip',REFINE_STEP)]
     if(c.name==='upper')return lifts
     const pressure=(name,l,r)=>({...c,name,raw:{...c.raw,mouthLowerLipBiteL:l,mouthLowerLipBiteR:r}})
-    return [...lifts,pressure('biteHalf',.5,.5),pressure('biteL',1,0),pressure('biteR',0,1)]
+    return [...lifts,pressure('biteL',1,0),pressure('biteR',0,1)]
   }
   if(c.name==='open')return [step('jawOpen',-REFINE_STEP),step('jawOpen',REFINE_STEP)]
   return []
+}
+
+// Preserve the exposure of a close detected pose, or soften a one-sided
+// bite toward a competing upper smile. These probes still have to win.
+function lightBites(target,base,ordinary,side,margin){
+  const half={mouthLowerLipBiteL:.5,mouthLowerLipBiteR:.5}
+  if(ordinary===base){
+    const a=base.read.appearance
+    if(!base.expression.upperLip||!a.teethCols||!(a.lowerLipRatio>target.lowerLipRatio))return []
+    return [{name:'bitePose',expression:{...base.expression},raw:half}]
+  }
+  if(!ordinary.name.startsWith('upper'))return []
+  const lift=upperLip=>({...ordinary.expression,upperLip})
+  const out=[{name:'biteLight',expression:lift(round(BITE_UPPER_LIP-REFINE_STEP)),raw:half}]
+  if(side&&Math.abs(side.score-ordinary.score)<=margin){
+    const raw={mouthLowerLipBiteL:side.raw.mouthLowerLipBiteL/2,mouthLowerLipBiteR:side.raw.mouthLowerLipBiteR/2}
+    out.push({name:'biteBlend',expression:lift(round((ordinary.expression.upperLip+side.expression.upperLip)/2)),raw})
+  }
+  return out
 }
 
 // A nearly shut baseline eye makes relative motion very expensive.
@@ -346,14 +360,16 @@ export async function chooseMouthState(target,expression,measure,weights={}){
     r.score=r.read?stateScore(target,r.read,base.read,weights):null
     return r
   }
-  // Compare against the ordinary search including its winning refinements.
-  // Probe the canonical bite on every front photo, even outside the old
-  // F2/opening gate. A weak canonical read must not hide a better variant.
+  // The canonical pose can lose by a large margin even when a lift
+  // refinement wins. Prune by photo evidence before paying for any probes.
   let best=base,bite=null
   for(const c of all){
+    if(c.name==='bite'){
+      if(photoReadsAsBite(target))bite=await score(c)
+      continue
+    }
     const r=await score(c)
-    if(c.name==='bite')bite=r
-    else if(r.score!=null&&r.score<best.score)best=r
+    if(r.score!=null&&r.score<best.score)best=r
   }
   if(best.score<base.score-margin){
     for(const c of refinements(best)){
@@ -361,14 +377,22 @@ export async function chooseMouthState(target,expression,measure,weights={}){
       if(r.score!=null&&r.score<best.score)best=r
     }
   }
-  // The absolute margin consumed most of the available gain for close
-  // tooth matches. Keep it as a ceiling on the relative bite margin.
-  const limit=base.score-Math.min(margin,margin*base.score)
-  const consider=r=>{
-    if(r.score!=null&&r.score<limit&&r.score<best.score&&readsAsBite(r.read.appearance))best=r
+  const ordinary=best.score<base.score-margin?best:base
+  if(bite){
+    const limit=base.score-Math.min(margin,margin*base.score)
+    let side=null
+    const consider=r=>{
+      if(r.score==null||!readsAsBite(r.read.appearance))return
+      if((r.name==='biteL'||r.name==='biteR')&&(!side||r.score<side.score))side=r
+      if(r.score<limit&&r.score<best.score)best=r
+    }
+    consider(bite)
+    for(const c of refinements(bite))consider(await score(c))
+    if(best===ordinary){
+      for(const c of lightBites(target,base,ordinary,side,margin))consider(await score(c))
+    }
   }
-  consider(bite)
-  if(target.teethCols>0)for(const c of refinements(bite))consider(await score(c))
-  if(!best.name.startsWith('bite')&&best.score>=base.score-margin)return {kept:'baseline',before:base.score,tried}
+  if(!best.name.startsWith('bite'))best=ordinary
+  if(best===base)return {kept:'baseline',before:base.score,tried}
   return {kept:best.name,name:best.name,expression:best.expression,raw:best.raw,before:base.score,after:best.score,tried}
 }

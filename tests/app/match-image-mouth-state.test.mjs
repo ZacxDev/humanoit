@@ -128,14 +128,14 @@ test('candidates: the states change only the lip-parting channels and keep the s
     {name:'open',expression:{smile:.17,stretch:.37,upperLip:.25,browInner:.2,jawOpen:.3,lowerLip:.3},raw:{}}])
   // Nothing parts the lips: no separate closed state.
   assert.deepEqual(mouthCandidates({smile:.5}).map(c=>c.name),['baseline','upper','bite','open'])
-  assert.deepEqual(refinements(mouthCandidates({smile:.5})[2]).map(c=>[c.name,c.expression.upperLip]),[['bite-',.35],['bite+',.65],['biteHalf',.5],['biteL',.5],['biteR',.5]])
+  assert.deepEqual(refinements(mouthCandidates({smile:.5})[2]).map(c=>[c.name,c.expression.upperLip]),[['bite-',.35],['bite+',.65],['biteL',.5],['biteR',.5]])
   assert.deepEqual(refinements(mouthCandidates({smile:.5})[3]).map(c=>[c.name,c.expression.jawOpen]),[['open-',.15],['open+',.45]])
 })
 
 // A profile with teeth in `teeth` rows and cavity in `cavity` rows.
 const prof=(teeth=[],cavity=[])=>({teeth:Array.from({length:12},(_,i)=>teeth.includes(i)?1:0),lips:Array(12).fill(0),cavity:Array.from({length:12},(_,i)=>cavity.includes(i)?1:0)})
 const geometry={curve:.05,eye:.3,span:.7}
-const biteSteps=['bite-','bite+','biteHalf','biteL','biteR']
+const biteSteps=['bite-','bite+','biteL','biteR']
 
 // The bite shape: teeth in `cols` columns, lower lip below them `ratio` upper-lip heights (bite below 1.4835).
 const shaped=(p,ratio,cols=20,opening=.14)=>({...p,teethCols:cols,lowerLipRatio:ratio,opening})
@@ -184,11 +184,11 @@ test('chooser: a bite render that does not read as a bite falls back to the othe
     bite:shaped(prof([2,3,4]),2),'upper-':prof([2]),'upper+':prof([2,3,4,5])}
   const seen=[]
   const r=await chooseMouthState(photo,{smile:.17,stretch:.37,upperLip:.25},async c=>{seen.push(c.name);return {appearance:reads[c.name],geometry}})
-  assert.deepEqual(seen,['baseline','closed','upper','bite','open','upper-','upper+',...biteSteps])
+  assert.deepEqual(seen,['baseline','closed','upper','bite','open','upper-','upper+',...biteSteps,'biteLight'])
   assert.equal(r.name,'upper')
 })
 
-test('chooser: the historical gate no longer blocks the canonical bite, but toothless photos skip extra probes',async()=>{
+test('chooser: skip all bite probes without sufficient photo evidence',async()=>{
   // Teeth over a full lower lip (2 upper-lip heights): the bite render matches the profile exactly.
   // Also the bite shape with the lips nearly closed (.003) or wide open (.25).
   for(const photo of [shaped(prof([2,3,4]),2),prof([2,3,4]),shaped(prof([2,3,4]),1,0),shaped(prof([2,3,4]),1,20,.003),shaped(prof([2,3,4]),1,20,.25)]){
@@ -196,8 +196,8 @@ test('chooser: the historical gate no longer blocks the canonical bite, but toot
       'upper-':prof([2]),'upper+':prof([2,3,4,5])}
     const seen=[]
     const r=await chooseMouthState(photo,{smile:.17,stretch:.37,upperLip:.25},async c=>{seen.push(c.name);return {appearance:reads[c.name],geometry}})
-    assert.deepEqual(seen,['baseline','closed','upper','bite','open','upper-','upper+',...(photo.teethCols?biteSteps:[])])
-    assert.equal(r.name,'bite')
+    assert.deepEqual(seen,['baseline','closed','upper','open','upper-','upper+'])
+    assert.equal(r.name,'upper')
   }
 })
 
@@ -336,8 +336,8 @@ test('geometry charges worsening per feature and normalizes eye error by the pho
   assert.equal(score(.34,.18),.11)
 })
 
-test('ungated search probes both sides and intensity before rejecting a losing canonical bite',async()=>{
-  const photo=shaped(mapped([4,8,7],[4,9,6]),2,1,.26)
+test('eligible search probes both sides before rejecting a losing canonical bite',async()=>{
+  const photo=shaped(mapped([4,8,7],[4,9,6]),1,1,.2)
   const seen=[]
   const pick=await chooseMouthState(photo,{smile:.4,blinkL:.35,stretch:.2},async c=>{
     if(c.name.startsWith('bite'))seen.push([c.name,c.expression.upperLip,c.raw.mouthLowerLipBiteL,c.raw.mouthLowerLipBiteR])
@@ -345,7 +345,7 @@ test('ungated search probes both sides and intensity before rejecting a losing c
     return {geometry,appearance}
   })
   assert.deepEqual(seen,[['bite',.5,1,1],['bite-',.35,1,1],['bite+',.65,1,1],
-    ['biteHalf',.5,.5,.5],['biteL',.5,1,0],['biteR',.5,0,1]])
+    ['biteL',.5,1,0],['biteR',.5,0,1]])
   assert.equal(pick.name,'biteR')
   assert.deepEqual(pick.expression,{smile:.4,blinkL:.35,upperLip:.5})
   assert.deepEqual(pick.raw,{mouthLowerLipBiteL:0,mouthLowerLipBiteR:1})
@@ -358,4 +358,70 @@ test('a bite needs a strict five percent gain even when the absolute score is sm
     :{appearance:{...photo,teeth:Array(12).fill(.1)},geometry})
   assert.equal((await check(.24)).kept,'baseline')
   assert.equal((await check(.2398)).kept,'bite')
+})
+
+test('wide openings need low cavity, moderate bites do not',async()=>{
+  const offers=async(opening,cavityArea)=>{
+    const seen=[]
+    await chooseMouthState({...shaped(prof([3]),1,20,opening),cavityArea},{},async c=>{
+      if(c.name.startsWith('bite'))seen.push(c.name)
+      return {appearance:prof([3]),geometry}
+    })
+    return seen
+  }
+  const all=['bite','bite-','bite+','biteL','biteR']
+  assert.deepEqual(await offers(.2113,.15),all)
+  assert.deepEqual(await offers(.2114,.051),[])
+  assert.deepEqual(await offers(.28,.05),all)
+  assert.deepEqual(await offers(.28,undefined),[])
+  assert.deepEqual(await offers(.0035,0),[])
+  assert.deepEqual(await offers(.0036,0),all)
+})
+
+test('a light bite can preserve the detected lift, jaw and stretch on a close baseline',async()=>{
+  const expression={upperLip:.68,jawOpen:.1,stretch:.2,smile:.9}
+  const target=shaped(prof([3]),1)
+  const pick=await chooseMouthState(target,expression,async c=>({
+    appearance:c.name==='bitePose'?target:shaped(prof([3,4]),1.4),geometry
+  }))
+  assert.equal(pick.name,'bitePose')
+  assert.deepEqual(pick.expression,expression)
+  assert.deepEqual(pick.raw,{mouthLowerLipBiteL:.5,mouthLowerLipBiteR:.5})
+})
+
+test('interpolate only a close eligible unilateral runner-up with the winning upper lift',async()=>{
+  const target=shaped(prof([3]),1)
+  const run=async sideCost=>{
+    const seen=[]
+    const pick=await chooseMouthState(target,{smile:.4},async c=>{
+      seen.push(c)
+      const a=shaped(prof([3]),c.name==='biteR'?2:1)
+      a.teeth[4]=({'upper+':.12,upper:.6,biteL:sideCost,biteR:0,biteBlend:0})[c.name]??1
+      if(c.name==='baseline')a.teeth[5]=1
+      return {appearance:a,geometry}
+    })
+    const light=seen.find(c=>c.name==='biteLight')
+    assert.deepEqual(light.expression,{smile:.4,upperLip:.35})
+    assert.deepEqual(light.raw,{mouthLowerLipBiteL:.5,mouthLowerLipBiteR:.5})
+    return pick
+  }
+  const r=await run(.6)
+  assert.equal(r.name,'biteBlend')
+  assert.deepEqual(r.expression,{smile:.4,upperLip:.53})
+  assert.deepEqual(r.raw,{mouthLowerLipBiteL:.5,mouthLowerLipBiteR:0})
+  assert.equal((await run(.9)).name,'upper+')
+})
+
+test('do not add pressure to a fallback baseline when open was closer',async()=>{
+  const photo={...shaped(prof(),1,27,.23),cavityArea:.03}
+  const seen=[]
+  const r=await chooseMouthState(photo,{upperLip:.2,jawOpen:.2},async c=>{
+    seen.push(c.name)
+    const appearance=shaped(prof([3,4]),1.6)
+    if(c.name==='open')appearance.teeth[4]=.5
+    return {appearance,geometry}
+  })
+  assert.equal(r.kept,'baseline')
+  assert.ok(seen.includes('bite'))
+  assert.ok(!seen.includes('bitePose'))
 })
