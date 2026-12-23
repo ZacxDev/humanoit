@@ -5,7 +5,7 @@ import {detect} from './detect.js'
 import {irisPositions,refineIris,inwardError,refineSpacing,irisMotionGuard} from './iris-height.js'
 import {eyeOpening,mouthSpan,chooseSmileScale} from './eye-open.js'
 import {chooseMouthWidth} from '../match-image/mouth.js'
-import {chooseMouthState,mouthAppearance,mouthGeometry,stateScore} from '../match-image/mouth-state.js'
+import {chooseMouthState,mouthAppearance,mouthGeometry,stateScore,readsAsBite} from '../match-image/mouth-state.js'
 
 // Render the model from the reference camera and run the photo's face
 // detector on it: the same detector on both images includes corneal
@@ -151,6 +151,7 @@ export async function recheckMouthState(ctx,state,target,camera,chosen,baseline,
     const a=stateScore(target,pick,base),b=stateScore(target,base,base)
     // Every state, the bite included, stays only while it still beats the
     // baseline at the new width.
-    return {keep:a!=null&&a<b,chosen:a,baseline:b,reads:{chosen:pick,baseline:base}}
+    const contact=!chosen.name.startsWith('bite')||readsAsBite(pick.appearance)
+    return {keep:contact&&a!=null&&a<b,chosen:a,baseline:b,reads:{chosen:pick,baseline:base}}
   }finally{probe.dispose()}
 }

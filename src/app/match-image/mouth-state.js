@@ -166,7 +166,8 @@ export function biteShape(sample){
 export const BITE_RATIO=1.4835
 export const readsAsBite=a=>!!a&&a.teethCols>0&&a.lowerLipRatio!=null&&a.lowerLipRatio<BITE_RATIO
 
-// A photo reads as a bite when its shape does and its lips are apart by
+// Historical round-5 diagnostic only. The old photo gate required
+// both a bite shape and lips apart by
 // OPEN_MIN..OPEN_MAX corner spans (opening: the inner-lip gap, landmarks 13
 // to 14, over the corner span, 61 to 291; parser-free). The shape alone also
 // reads near-closed lips with a few teeth-coloured samples and wide-open
@@ -289,22 +290,23 @@ export function mouthCandidates(expression={}){
   return out
 }
 
-// Refinements of a winning state: its own amount a step either way.
+// Change one dimension at a time: lift or jaw, then bite intensity and side.
 export const REFINE_STEP=.15
 export function refinements(c){
   const step=(key,d)=>({...c,name:c.name+(d>0?'+':'-'),expression:{...c.expression,[key]:round((c.expression[key]??0)+d)}})
-  if(c.name==='upper'||c.name==='bite')return [step('upperLip',-REFINE_STEP),step('upperLip',REFINE_STEP)]
+  if(c.name==='upper'||c.name==='bite'){
+    const lifts=[step('upperLip',-REFINE_STEP),step('upperLip',REFINE_STEP)]
+    if(c.name==='upper')return lifts
+    const pressure=(name,l,r)=>({...c,name,raw:{...c.raw,mouthLowerLipBiteL:l,mouthLowerLipBiteR:r}})
+    return [...lifts,pressure('biteHalf',.5,.5),pressure('biteL',1,0),pressure('biteR',0,1)]
+  }
   if(c.name==='open')return [step('jawOpen',-REFINE_STEP),step('jawOpen',REFINE_STEP)]
   return []
 }
 
-// Score of one render against the photo: appearance distance plus
-// GEOMETRY_WEIGHT times the change in detector geometry from the baseline
-// render (smile curvature in corner spans, eye opening relative). The corner
-// span is not scored here: the width step that follows refits it to the
-// photo's (mouth.js), and the choice is re-checked at the new width.
-// Keep the round-5 derivation geometry and margin fixed while changing
-// the comparison. Lip and cavity weights apply only to legacy profiles.
+// A nearly shut baseline eye makes relative motion very expensive.
+// Charge only increased error against the photo, independently for each
+// feature. The subsequent width fit still handles corner span.
 export const GEOMETRY_WEIGHT=.5,KEEP_MARGIN=.05
 export function stateScore(target,read,base,weights={}){
   const {geometry=GEOMETRY_WEIGHT}=weights
@@ -313,16 +315,17 @@ export function stateScore(target,read,base,weights={}){
     ?spatialDistance(target,read.appearance)
     :mouthDistance(target,read.appearance,weights)
   if(d==null||!read.geometry||!base.geometry)return null
-  const g=Math.abs(read.geometry.curve-base.geometry.curve)+Math.abs(read.geometry.eye-base.geometry.eye)/base.geometry.eye
+  const photo=target.geometry?.eye>0?target.geometry:base.geometry
+  const worse=k=>Math.max(0,Math.abs(read.geometry[k]-photo[k])-Math.abs(base.geometry[k]-photo[k]))
+  const g=worse('curve')+worse('eye')/photo.eye
   return +(d+geometry*g).toFixed(4)
 }
 
 // Analysis by synthesis: render each candidate state (measure(c) ->
 // {appearance, geometry} read off the render by the photo's detector, or
 // null), score it on the photo's mouth appearance (target), and keep a
-// non-baseline state only when it beats the baseline by KEEP_MARGIN; then try
-// its refinements. Returns {name, expression, raw, before, after, tried} or
-// null (baseline kept). Pure apart from measure.
+// non-baseline state only after a strict margin win. Returns a trace even
+// when the baseline wins. Pure apart from measure.
 export async function chooseMouthState(target,expression,measure,weights={}){
   const {margin=KEEP_MARGIN}=weights
   if(!target)return null
@@ -338,26 +341,34 @@ export async function chooseMouthState(target,expression,measure,weights={}){
   if(!base.read?.appearance||!base.read.geometry)return null
   base.score=stateScore(target,base.read,base.read,weights)
   if(base.score==null)return null
-  // The row profiles read a bite much like an upper-teeth smile, so the bite
-  // is offered only for a photo whose shape reads as one (photoReadsAsBite),
-  // and a bite render counts only while it reads as one too. It is never
-  // forced: it competes on the score like any state. (A state that beats the
-  // baseline's score is also nearer on appearance distance: the baseline scores its
-  // own distance, the others add the geometry penalty.)
-  const offered=photoReadsAsBite(target)?all:all.filter(c=>c.name!=='bite')
-  const counts=r=>r.score!=null&&(!r.name.startsWith('bite')||readsAsBite(r.read.appearance))
-  let best=base
-  for(const c of offered){
+  const score=async c=>{
     const r=await run(c)
     r.score=r.read?stateScore(target,r.read,base.read,weights):null
-    if(counts(r)&&r.score<best.score)best=r
+    return r
   }
-  const keep=b=>b!==base&&b.score<base.score-margin
-  if(!keep(best))return {kept:'baseline',before:base.score,tried}
-  for(const c of refinements(best)){
-    const r=await run(c)
-    r.score=r.read?stateScore(target,r.read,base.read,weights):null
-    if(counts(r)&&r.score<best.score)best=r
+  // Compare against the ordinary search including its winning refinements.
+  // Probe the canonical bite on every front photo, even outside the old
+  // F2/opening gate. A weak canonical read must not hide a better variant.
+  let best=base,bite=null
+  for(const c of all){
+    const r=await score(c)
+    if(c.name==='bite')bite=r
+    else if(r.score!=null&&r.score<best.score)best=r
   }
+  if(best.score<base.score-margin){
+    for(const c of refinements(best)){
+      const r=await score(c)
+      if(r.score!=null&&r.score<best.score)best=r
+    }
+  }
+  // The absolute margin consumed most of the available gain for close
+  // tooth matches. Keep it as a ceiling on the relative bite margin.
+  const limit=base.score-Math.min(margin,margin*base.score)
+  const consider=r=>{
+    if(r.score!=null&&r.score<limit&&r.score<best.score&&readsAsBite(r.read.appearance))best=r
+  }
+  consider(bite)
+  if(target.teethCols>0)for(const c of refinements(bite))consider(await score(c))
+  if(!best.name.startsWith('bite')&&best.score>=base.score-margin)return {kept:'baseline',before:base.score,tried}
   return {kept:best.name,name:best.name,expression:best.expression,raw:best.raw,before:base.score,after:best.score,tried}
 }

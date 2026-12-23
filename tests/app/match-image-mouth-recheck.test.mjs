@@ -54,3 +54,13 @@ test('recheck: a bite still nearer than the baseline at the new width stays',asy
   assert.equal(reads.chosen.appearance.grid.length,27)
   assert.deepEqual(r,{keep:true,chosen:0,baseline:.4399})
 })
+
+test('width recheck: a one-sided bite that loses contact cannot win on distance alone',async()=>{
+  const photo=mouthAppearance(UPPER.pixels,UPPER.points,parse)
+  const ctx=stage()
+  const r=await recheckMouthState(ctx,{head:{expression:{}},look:{}},photo,undefined,
+    {...CHOSEN,name:'biteR',raw:{mouthLowerLipBiteL:0,mouthLowerLipBiteR:1}},CHOSEN,async()=>{},parse)
+  assert.equal(r.chosen,0)
+  assert.equal(r.baseline,.4399)
+  assert.equal(r.keep,false)
+})

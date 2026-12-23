@@ -9,7 +9,7 @@ import {applyExpression,mouthWeight,blendshapesOf} from './expression.js'
 import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
 import {applyNose} from './nose/apply.js'
-import {mouthAppearance} from './mouth-state.js'
+import {mouthAppearance,mouthGeometry} from './mouth-state.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
@@ -352,6 +352,7 @@ export async function matchImage(ctx,file,deps=defaults){
             const parse=await deps.mouthParser()
             const target=parse?mouthAppearance(found.face.photo,found.face.points,parse):null
             if(!target)continue
+            target.geometry=mouthGeometry(found.face.points)
             const pick=await deps.mouthState(ctx,state,target,facePlacement.camera,watch.progress,parse)
             if(stopped())return {cancelled:true}
             if(pick?.name){
