@@ -19,9 +19,9 @@ import {chooseMouthWidth} from '../match-image/mouth.js'
 // output buffers, so a probe's fit overwrites the live model's arrays and a
 // probe render leaves the shared figure posed. Every isolated fit and render
 // keeps a copy of the live model's arrays, and afterwards writes them back,
-// restores ctx.activeFile and puts the stage's own figure back
-// (stage.restoreFigure), all in one synchronous step; nothing outside the
-// probe can see a probe pose. Each isolated read draws twice, as a first read
+// restores ctx.activeFile and puts the figure back to the model and look the
+// stage last drew (stage.model, stage.pipeline.look; no render), all in one
+// synchronous step; nothing outside the probe can see a probe pose. Each isolated read draws twice, as a first read
 // does.
 export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
   const {renderer,figure,scene}=ctx.stage
@@ -36,7 +36,8 @@ export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
         for(const k of Object.keys(live))if(ArrayBuffer.isView(live[k]))live[k].set(save[k])
         if(live.skin)for(const k of Object.keys(live.skin))live.skin[k].set(save.skin[k])
       }
-      ctx.stage.restoreFigure()
+      const shown=ctx.stage.model
+      if(shown)figure.update(shown,ctx.stage.pipeline.look)
     }
   }
   const model=isolate?hold(()=>keepFrame(ctx.fitIdentity(false,state))):ctx.fitIdentity(false,state)

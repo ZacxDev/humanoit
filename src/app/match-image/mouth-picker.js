@@ -70,7 +70,8 @@ export function currentChoice(s,choices){
 //   state: the committed state; start: its mouth width before the width fit;
 //   camera: the front face fit's camera; photo: the photo's mouthGeometry;
 //   widthTarget: the width fit's target, or null when the match ran none;
-//   skip: families already prepared.
+//   prepared: choices from an earlier, stopped preparation (kept; one
+//   stopped between ready and its thumbnail gets the thumbnail now).
 // deps: contact(pose, state) -> {geometry, contact:{paired,touching}};
 // width(state, target) -> fitted width or null; thumbnail(state) -> image
 // URL; progress(text); ready(choice) as soon as a choice's pose and width
@@ -88,7 +89,15 @@ export async function prepareChoices(info,deps){
   const out=new Map()
   let n=0
   for(const id of ORDER){
-    if(info.skip?.has(id))continue
+    const done=info.prepared?.find(c=>c?.family===id)
+    if(done){
+      if(!('thumbnail' in done)){
+        done.thumbnail=await deps.thumbnail(posed(done,done.mouthWidth))
+        deps.shown?.(done)
+      }
+      out.set(id,done)
+      continue
+    }
     await deps.progress?.(`Preparing mouth choices · ${++n} of ${FAMILIES.length}`)
     let pose,mouthWidth=start
     if(id==='matched'){

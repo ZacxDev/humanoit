@@ -15,15 +15,15 @@ const {mouthPicker}=await import('../../src/app/mouth-picker.js')
 const tick=()=>new Promise(r=>setTimeout(r,0))
 const detected={smile:.5}
 // A project and its offer: a width target, so every non-matched option fits its width.
-function setup({onContact,onWidth,onThumb}={}){
+function setup({onContact,onWidth,onThumb,onLoad}={}){
   const calls=[],errors=[]
   const ctx={s:{head:{expression:{...detected},rawExpression:{},values:{mouthWidth:6}}},undo:[],loading:false,
-    stage:{figure:{group:{position:new Vector3()}},restoreFigure(){calls.push(['restore'])}},
+    stage:{figure:{group:{position:new Vector3()}}},
     error(e){errors.push(e.message)},
     edit(write){write(ctx.s)}}
   const probe={contact:async(c,s)=>{calls.push(['contact',c.name]);await onContact?.(c);return {geometry:{curve:0,eye:.3,span:1},contact:{touching:5,paired:5}}},
     thumbnail:async s=>{calls.push(['thumbnail']);await onThumb?.(s);return 'data:x'},dispose(){calls.push(['dispose'])}}
-  const load=async()=>({
+  const load=async()=>(await onLoad?.(),{
     mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe},
     fitMouthWidth:async(c,s,target,camera,progress,fresh,isolate)=>{calls.push(['width',target,fresh,isolate]);await progress();await onWidth?.(s);return {result:{value:20}}}})
   const picker=mouthPicker(ctx,{load})
@@ -120,4 +120,32 @@ test('keyboard: opening focuses the panel, Escape or the close button closes it 
   t.picker.offer({state:structuredClone(t.ctx.s),camera:null,start:4,photo:null,widthTarget:null})
   assert.equal(t.panel.hidden,true)
   assert.equal(doc.activeElement,null)
+})
+
+test('stop between an option\'s width fit and its thumbnail (the first width fit): reopening adds the thumbnail, every option ends with one',async()=>{
+  let n=0,t
+  t=setup({onWidth:()=>{if(++n===1)t.ctx.loading=true}})
+  await t.picker.expand()
+  // Lip bite was ready (clickable) when the task started; its thumbnail was not drawn.
+  assert.deepEqual(t.view(),['matched:on+img','closed:off+stopped','smile:off+stopped','bite:on+stopped','open:off+stopped'])
+  t.ctx.loading=false
+  const before=t.calls.length
+  t.picker.hide();await t.picker.expand()
+  assert.deepEqual(t.view(),['matched:on+img','closed:on+img','smile:on+img','bite:on+img','open:on+img'])
+  for(const id of ['matched','closed','smile','bite','open'])assert.equal(t.cell(id).querySelector('.mp-thumb').src,'data:x',id)
+  // The bite is not probed or width-fitted again: one thumbnail for it, three new options.
+  const again=t.calls.slice(before)
+  assert.equal(again.filter(c=>c[0]==='contact').length,0)
+  assert.equal(again.filter(c=>c[0]==='width').length,3)
+  assert.equal(again.filter(c=>c[0]==='thumbnail').length,4)
+})
+
+test('stop right after the probe module loads (a task started meanwhile): no probe is made, nothing is prepared, no error',async()=>{
+  let t
+  t=setup({onLoad:()=>{t.ctx.loading=true}})
+  await t.picker.expand()
+  assert.deepEqual(t.calls,[])
+  assert.deepEqual(t.errors,[])
+  assert.equal(t.status(),'')
+  assert.deepEqual(t.view(),['matched:off+stopped','closed:off+stopped','smile:off+stopped','bite:off+stopped','open:off+stopped'])
 })

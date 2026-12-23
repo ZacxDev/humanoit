@@ -403,14 +403,11 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     if(dragging)requestOrbit()
     dragging=false
   })
-  // Puts the figure back to the model and look the last update drew, without
-  // rendering (the mouth picker's probes pose the shared figure).
-  function restoreFigure(){if(state)figure.update(state,pipeline.look)}
   function setPreview(draw){
     preview=draw
     if(cropGate)layoutGate()
   }
-  return {renderer,quality,setPreview,restoreFigure,get camera(){return camera},setProjection,setLens,setOptics,padding,orbit,scene,frame,render,update,previewSurface,onRender,onUpdate,light,floor,figure,compare,clearComparison,
+  return {renderer,quality,setPreview,get camera(){return camera},setProjection,setLens,setOptics,padding,orbit,scene,frame,render,update,previewSurface,onRender,onUpdate,light,floor,figure,compare,clearComparison,
     setCropDepth,get cropDepth(){return cropDepth},get cropGate(){return cropGate},
     get floors(){return reference?[floor.floor,reference.floor.floor]:[floor.floor]},
     get pipeline(){return pipeline},previewPipeline,

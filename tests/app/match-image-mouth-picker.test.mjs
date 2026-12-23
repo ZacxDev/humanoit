@@ -77,12 +77,30 @@ test('options: Matched as committed first, then the lip bite by contact (no phot
 test('options: no width fit without a width target; bite probing stops at full contact; prepared families are skipped',async()=>{
   const probed=[]
   const state={head:{expression:detected,rawExpression:{},values:{mouthWidth:4}},look:{}}
-  const choices=await prepareChoices({state,start:4,photo:null,widthTarget:null,skip:new Set(['matched','smile'])},{
+  // Matched and Upper teeth came from an earlier, stopped preparation, thumbnails and all.
+  const prepared=[{family:'matched',expression:detected,raw:{},mouthWidth:4,thumbnail:'m'},{family:'smile',expression:{smile:.5,upperLip:.4},raw:{},mouthWidth:4,thumbnail:'s'}]
+  const choices=await prepareChoices({state,start:4,photo:null,widthTarget:null,prepared},{
     contact:async c=>{probed.push(c.name);return {geometry:{curve:.1,eye:.3,span:1},contact:c.name==='bite-'?{touching:7,paired:7}:{touching:3,paired:8}}},
     width:async()=>assert.fail('no width fit without a width target'),thumbnail:async()=>null})
   assert.deepEqual(probed,['matched','bite','bite-'])
-  assert.deepEqual(choices.map(c=>c?[c.expression,c.raw,c.mouthWidth]:null),[null,[{smile:.5},{},4],null,
+  assert.equal(choices[0],prepared[0])
+  assert.equal(choices[2],prepared[1])
+  assert.deepEqual(choices.map((c,i)=>i===0||i===2?null:[c.expression,c.raw,c.mouthWidth]),[null,[{smile:.5},{},4],null,
     [{smile:.5,upperLip:.35},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},4],[{smile:.5,jawOpen:.3,lowerLip:.3},{},4]])
+})
+
+test('options: a choice prepared before a stop but without its thumbnail gets only the thumbnail',async()=>{
+  const calls=[]
+  const state={head:{expression:detected,rawExpression:{},values:{mouthWidth:4}},look:{}}
+  const bite={family:'bite',expression:{smile:.5,upperLip:.5},raw:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},mouthWidth:11}
+  const prepared=['matched','closed','smile','open'].map(family=>({family,expression:{},raw:{},mouthWidth:4,thumbnail:'t'})).concat(bite)
+  const choices=await prepareChoices({state,start:4,photo:null,widthTarget:.8,prepared},{
+    contact:async()=>assert.fail('not probed again'),width:async()=>assert.fail('no width fit again'),
+    thumbnail:async s=>{calls.push(['thumbnail',s.head.expression,s.head.rawExpression,s.head.values.mouthWidth]);return 'b'},
+    ready:()=>assert.fail('already ready'),shown:c=>calls.push(['shown',c.family])})
+  assert.deepEqual(calls,[['thumbnail',{smile:.5,upperLip:.5},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},11],['shown','bite']])
+  assert.equal(choices[3],bite)
+  assert.equal(bite.thumbnail,'b')
 })
 
 test('bite ranking: most touching columns, then least drift, then probe order; no contact keeps the canonical bite',()=>{
@@ -111,14 +129,17 @@ function face(upperLip=0){
 }
 const TOUCH=({expr={},raw={}})=>!raw.mouthLowerLipBiteL?0:raw.mouthLowerLipBiteR!==1?10:{.5:20,.35:36,.65:40}[expr.upperLip]
 // The pose backend reuses its output buffers: every fitIdentity writes the
-// same `positions` array (here one number: 1 + upperLip, 0 for the project's
-// own model, LIVE) and sets ctx.activeFile. The stage's restoreFigure puts
-// the figure back to the model the viewport drew (ctx.model). Posed as LIVE
-// the figure has no mouth surfaces, so contact measured on it reads null.
+// same `positions` array and `skin` arrays (here: 1 + upperLip, 0 for the
+// project's own model, LIVE) and sets ctx.activeFile. The stage exposes the
+// model and look it last drew (stage.model SHOWN, stage.pipeline.look LOOK),
+// as stage.js does. Posed as SHOWN the figure has no mouth surfaces, so
+// contact measured on it reads null.
 function stage(apart=false){
   let last=null,view=null
-  const updates=[],shared=new Float32Array(1)
-  const LIVE={positions:shared,raw:{},expr:{},joints:[0,1.6,0],live:true}
+  const updates=[],shared=new Float32Array(1),skin={a:new Float32Array(2),b:new Float32Array(1)}
+  const LIVE={positions:shared,skin,raw:{},expr:{},joints:[0,1.6,0],live:true}
+  const SHOWN={raw:{},expr:{},live:true},LOOK={shade:'studio',quality:'viewport'}
+  let lastLook=null
   globalThis.stubDetect=async()=>({points:face(last?.expr?.upperLip??0)})
   const first=buildDentition().crowns[5].first
   function quads(boxes,lip){
@@ -142,20 +163,21 @@ function stage(apart=false){
     return {mesh:quads([...k?[[300,300+k,384,410]]:[],...k<40?[[300+k,340,385,410]]:[]],true),teeth:quads([[300,340,370,384]],false)}
   }
   const figure={group:{position:new Vector3(),getObjectByName:()=>surfaces().teeth},get mesh(){return surfaces().mesh},
-    update(m){last=m;updates.push(m)},get last(){return last}}
+    update(m,look){last=m;lastLook=look;updates.push(m)},get last(){return last}}
   const shadows=[]
   const renderer={getRenderTarget:()=>null,setRenderTarget(){},clear(){},readRenderTargetPixels(){},shadowMap:{needsUpdate:false},
     render(_,v){view=v;shadows.push(renderer.shadowMap.needsUpdate);renderer.shadowMap.needsUpdate=false}}
   const widths=[]
-  const ctx={widths,shadows,updates,LIVE,shared,model:LIVE,activeFile:'live',
-    stage:{renderer,figure,scene:{},restoreFigure(){figure.update(ctx.model)}},body:{jointNames:['head']},
+  const ctx={widths,shadows,updates,LIVE,SHOWN,shared,model:LIVE,activeFile:'live',
+    stage:{renderer,figure,scene:{},model:SHOWN,pipeline:{look:LOOK}},body:{jointNames:['head']},
     fitIdentity:(_,s)=>{
       widths.push(s.head.values.mouthWidth);ctx.activeFile='probe'
-      shared[0]=1+(s.head.expression.upperLip??0)
-      return {positions:shared,raw:s.head.rawExpression,expr:s.head.expression,joints:[0,1.6,0]}
+      const v=1+(s.head.expression.upperLip??0)
+      shared[0]=v;skin.a.fill(v);skin.b.fill(v)
+      return {positions:shared,skin,raw:s.head.rawExpression,expr:s.head.expression,joints:[0,1.6,0]}
     }}
-  // The project's own state: is the figure, the live model's arrays and the active file all the project's?
-  ctx.isLive=()=>figure.last===LIVE&&shared[0]===0&&ctx.activeFile==='live'
+  // The project's own state: the figure as the stage last drew it, and the live model's arrays and active file.
+  ctx.isLive=()=>figure.last===SHOWN&&lastLook===LOOK&&shared[0]===0&&[...skin.a,...skin.b].every(v=>v===0)&&ctx.activeFile==='live'
   return ctx
 }
 async function biteChoice(apart){
@@ -164,7 +186,7 @@ async function biteChoice(apart){
   const probe=mouthChoiceProbe(ctx,state,undefined)
   ctx.widths.length=0
   const probes=[],after=[]
-  const choices=await prepareChoices({state,start:0,photo:mouthGeometry(face(.2)),widthTarget:null,skip:new Set(['matched','closed','smile','open'])},
+  const choices=await prepareChoices({state,start:0,photo:mouthGeometry(face(.2)),widthTarget:null,prepared:['matched','closed','smile','open'].map(family=>({family,expression:{},raw:{},thumbnail:null}))},
     {contact:async(c,s)=>{const r=await probe.contact(c,s);probes.push([c.name,r.contact.touching,r.contact.paired]);after.push(ctx.isLive());return r},
       width:async()=>null,thumbnail:async()=>null})
   const shadowMap=ctx.stage.renderer.shadowMap.needsUpdate
@@ -222,7 +244,7 @@ test('frontProbe defaults (the match\'s own fits): no fresh shadows, not isolate
   assert.deepEqual(ctx.shadows,[false,false,false,false])
   assert.equal(ctx.stage.renderer.shadowMap.needsUpdate,false)
   // Not isolated: the figure is left as the last read posed it (the match commits and redraws after).
-  assert.equal(ctx.updates.includes(ctx.LIVE),false)
+  assert.equal(ctx.updates.includes(ctx.SHOWN),false)
   assert.equal(ctx.activeFile,'probe')
   // frontProbe itself (the iris, smile and eye fits call it with no options).
   const bare=stage(),probe=frontProbe(bare,state,undefined)
@@ -230,7 +252,7 @@ test('frontProbe defaults (the match\'s own fits): no fresh shadows, not isolate
   probe.dispose()
   assert.deepEqual(bare.shadows,[false,false,false])
   assert.equal(bare.stage.renderer.shadowMap.needsUpdate,false)
-  assert.equal(bare.updates.includes(bare.LIVE),false)
+  assert.equal(bare.updates.includes(bare.SHOWN),false)
 })
 
 test('apply: a choice owns only the mouth channels, set over the expression and raw values the project has when clicked',()=>{
