@@ -301,12 +301,24 @@ export function refinements(c){
 
 // Preserve the exposure of a close detected pose, or soften a one-sided
 // bite toward a competing upper smile. These probes still have to win.
-function lightBites(target,base,ordinary,side,margin){
+function lightBites(base,ordinary,side,margin){
   const half={mouthLowerLipBiteL:.5,mouthLowerLipBiteR:.5}
   if(ordinary===base){
     const a=base.read.appearance
-    if(!base.expression.upperLip||!a.teethCols||!(a.lowerLipRatio>target.lowerLipRatio))return []
-    return [{name:'bitePose',expression:{...base.expression},raw:half}]
+    if(!base.expression.upperLip||!a.teethCols)return []
+    // Keep the detected pose, including its opening. Try full pressure
+    // before additional lift, coalescing the upper limit at 1.
+    const lift=base.expression.upperLip
+    const poses=[{name:'bitePose',expression:{...base.expression},raw:half}]
+    const lifts=[...new Set([lift,round(lift+REFINE_STEP),1])]
+    for(const [i,upperLip] of lifts.entries()){
+      poses.push({name:'biteFull'+i,expression:{...base.expression,upperLip},raw:{...BITE_RAW}})
+    }
+    // Depression pulls the lower lip away even at full bite pressure.
+    // Release it independently of stretch and jaw before changing either.
+    if(base.expression.lowerLip)poses.push({name:'biteRelease',
+      expression:{...base.expression,lowerLip:0},raw:{...BITE_RAW}})
+    return poses
   }
   if(!ordinary.name.startsWith('upper'))return []
   const lift=upperLip=>({...ordinary.expression,upperLip})
@@ -335,10 +347,20 @@ export function stateScore(target,read,base,weights={}){
   return +(d+geometry*g).toFixed(4)
 }
 
+// Visible contact alone also occurs on upper smiles. Only break a close
+// score tie if the projected tooth area is closer to the photo as well.
+const toothArea=a=>a.grid.reduce((n,c)=>n+c.split(tooth).length-1,0)
+export function contactPriority(target,pick,score,ordinary,otherScore,margin=KEEP_MARGIN){
+  if(!photoReadsAsBite(target)||!(pick.appearance?.touching>0)||score==null||otherScore==null||
+    score>+(otherScore+margin).toFixed(4)||!target.grid||!pick.appearance.grid||!ordinary.appearance?.grid)return false
+  const area=toothArea(target)
+  return Math.abs(toothArea(pick.appearance)-area)<Math.abs(toothArea(ordinary.appearance)-area)
+}
+
 // Analysis by synthesis: render each candidate state (measure(c) ->
 // {appearance, geometry} read off the render by the photo's detector, or
 // null), score it on the photo's mouth appearance (target), and keep a
-// non-baseline state only after a strict margin win. Returns a trace even
+// non-baseline state on a margin win or guarded contact. Returns a trace even
 // when the baseline wins. Pure apart from measure.
 export async function chooseMouthState(target,expression,measure,weights={}){
   const {margin=KEEP_MARGIN}=weights
@@ -377,20 +399,24 @@ export async function chooseMouthState(target,expression,measure,weights={}){
       if(r.score!=null&&r.score<best.score)best=r
     }
   }
-  const ordinary=best.score<base.score-margin?best:base
+  const closest=best,ordinary=best.score<base.score-margin?best:base
   if(bite){
     const limit=base.score-Math.min(margin,margin*base.score)
-    let side=null
+    let side=null,priority=null
     const consider=r=>{
-      if(r.score==null||!readsAsBite(r.read.appearance))return
+      if(r.score==null||!(r.read.appearance.touching>0))return
+      const n=r.read.appearance.touching,previous=priority?.read.appearance.touching
+      if(!closest.name.startsWith('open')&&contactPriority(target,r.read,r.score,ordinary.read,closest.score,margin)&&
+        (!priority||n>previous||(n===previous&&r.score<priority.score)))priority=r
       if((r.name==='biteL'||r.name==='biteR')&&(!side||r.score<side.score))side=r
       if(r.score<limit&&r.score<best.score)best=r
     }
     consider(bite)
     for(const c of refinements(bite))consider(await score(c))
     if(best===ordinary){
-      for(const c of lightBites(target,base,ordinary,side,margin))consider(await score(c))
+      for(const c of lightBites(base,ordinary,side,margin))consider(await score(c))
     }
+    if(best===closest&&priority)best=priority
   }
   if(!best.name.startsWith('bite'))best=ordinary
   if(best===base)return {kept:'baseline',before:base.score,tried}

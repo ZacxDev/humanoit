@@ -1,17 +1,18 @@
 import {SRGBColorSpace,WebGLRenderTarget} from 'three'
+import {mouthRect,touchingColumns} from './mouth-masks.js'
 import {probeView} from './probe-view.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
 import {irisPositions,refineIris,inwardError,refineSpacing,irisMotionGuard} from './iris-height.js'
 import {eyeOpening,mouthSpan,chooseSmileScale} from './eye-open.js'
 import {chooseMouthWidth} from '../match-image/mouth.js'
-import {chooseMouthState,mouthAppearance,mouthGeometry,stateScore,readsAsBite} from '../match-image/mouth-state.js'
+import {chooseMouthState,mouthAppearance,mouthGeometry,stateScore,contactPriority} from '../match-image/mouth-state.js'
 
 // Render the model from the reference camera and run the photo's face
 // detector on it: the same detector on both images includes corneal
 // refraction and actual lid/lash occlusion. Shared by the iris and eye
 // opening fits. Call dispose() when done.
-export function frontProbe(ctx,state,camera){
+export function frontProbe(ctx,state,camera,freshShadows=false){
   const {renderer,figure,scene}=ctx.stage
   const w=640,h=768
   const model=ctx.fitIdentity(false,state)
@@ -31,10 +32,15 @@ export function frontProbe(ctx,state,camera){
         figure.update(m,{...state.look,shade:'studio'})
         renderer.setRenderTarget(surface)
         renderer.clear()
+        if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
         renderer.render(scene,view)
       }while(!drawn++)
       renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
-    }finally{renderer.setRenderTarget(prev)}
+    }finally{
+      renderer.setRenderTarget(prev)
+      // The shared shadow map now belongs to a temporary pose.
+      if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
+    }
     for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
     g.putImageData(frame,0,0)
     return detect(canvas,true)
@@ -107,7 +113,7 @@ export async function fitSmileScale(ctx,state,target,camera,progress){
 // with its matched look; returns {state, result} or nothing.
 export async function fitMouthWidth(ctx,state,target,camera,progress){
   if(!(target>0)||!state.head)return
-  const probe=frontProbe(ctx,state,camera)
+  const probe=frontProbe(ctx,state,camera,true)
   const at=v=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth:v}}})
   try{
     const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,async v=>{
@@ -128,11 +134,15 @@ const posed=(state,c)=>({...state,head:{...state.head,expression:{...c.expressio
 async function readMouth(ctx,probe,state,c,parse,capture){
   const r=await probe.read(ctx.fitIdentity(false,posed(state,c)))
   capture?.before(probe,r)
-  return r?.error?null:{appearance:mouthAppearance(r.photo,r.points,parse),geometry:mouthGeometry(r.points)}
+  if(r?.error)return null
+  probe.mouthRect??=mouthRect(r.points,probe.canvas.width,probe.canvas.height)
+  const appearance=mouthAppearance(r.photo,r.points,parse)
+  if(appearance&&c.name?.startsWith('bite'))appearance.touching=touchingColumns(ctx.stage.figure,probe)
+  return {appearance,geometry:mouthGeometry(r.points)}
 }
 export async function fitMouthState(ctx,state,target,camera,progress,parse,capture){
   if(!target||!state.head||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
-  const probe=frontProbe(ctx,state,camera)
+  const probe=frontProbe(ctx,state,camera,true)
   try{
     const pick=await chooseMouthState(target,state.head.expression??{},async c=>{
       await progress('Matching the mouth',true)
@@ -148,15 +158,15 @@ export async function fitMouthState(ctx,state,target,camera,progress,parse,captu
 // After the mouth width changed: score the chosen state and the baseline
 // again on the new width. Returns {keep, chosen, baseline} scores.
 export async function recheckMouthState(ctx,state,target,camera,chosen,baseline,progress,parse){
-  const probe=frontProbe(ctx,state,camera)
+  const probe=frontProbe(ctx,state,camera,true)
   try{
     await progress('Checking the mouth',true)
     const base=await readMouth(ctx,probe,state,baseline,parse),pick=await readMouth(ctx,probe,state,chosen,parse)
     if(!base?.appearance||!base.geometry||!pick?.appearance)return {keep:false,chosen:null,baseline:null}
     const a=stateScore(target,pick,base),b=stateScore(target,base,base)
-    // Every state, the bite included, stays only while it still beats the
-    // baseline at the new width.
-    const contact=!chosen.name.startsWith('bite')||readsAsBite(pick.appearance)
-    return {keep:contact&&a!=null&&a<b,chosen:a,baseline:b,reads:{chosen:pick,baseline:base}}
+    const bite=chosen.name.startsWith('bite')
+    const contact=!bite||pick.appearance.touching>0
+    const priority=bite&&contactPriority(target,pick,a,base,b)
+    return {keep:contact&&a!=null&&(a<b||priority),chosen:a,baseline:b,reads:{chosen:pick,baseline:base}}
   }finally{probe.dispose()}
 }

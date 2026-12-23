@@ -1,3 +1,4 @@
+import {mouthRect} from '../../../src/app/auto-align/mouth-masks.js'
 import {mouthSpan} from '../../../src/app/auto-align/eye-open.js'
 import {chooseMouthWidth,photoMouthRatio} from '../../../src/app/match-image/mouth.js'
 import {mouthAppearance,mouthGeometry} from '../../../src/app/match-image/mouth-state.js'
@@ -16,7 +17,7 @@ function regions(points,width,height){
     const w=Math.round(scale*Math.hypot(x-u,y-v)),h=Math.round(w*aspect)
     return {x:Math.round((x+u-w)/2),y:Math.round((y+v-h)/2),w,h}
   }
-  return {mouth:rect(61,291,1.6,.65),eyes:rect(33,263,1.3,.31)}
+  return {mouth:mouthRect(points,width,height),eyes:rect(33,263,1.3,.31)}
 }
 function card(frame,box,reference){
   const eyes=crop(frame,box.eyes),mouth=crop(frame,box.mouth)
@@ -80,6 +81,12 @@ export function mouthRecorder(ctx,state,parse,photoPoints){
     },
     async finish(probe,tried){
       if(!target||tried.length!==spans.length)throw Error('Incomplete mouth capture')
+      for(const frame of frames){
+        if(tried[frame.index].name.startsWith('bite')&&frame.read.appearance){
+          const {paired,touching}=frame.measures
+          frame.read.appearance.touching=paired?touching:null
+        }
+      }
       const t=performance.now()
       const pose=(candidate,value)=>ctx.fitIdentity(false,{...state,head:{...state.head,
         ...(value===start?{}:{values:{...state.head.values,mouthWidth:value}}),
