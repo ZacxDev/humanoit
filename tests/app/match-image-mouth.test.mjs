@@ -130,3 +130,20 @@ test('mouth picker: offered up to and including a 15 degree turn or tilt of the 
   }
   assert.deepEqual(offered,[1,1,1,0,0,0,0])
 })
+
+test('experiment 0 trace leaves the complete ordinary fit and picker offer unchanged',async()=>{
+  async function fit(tracing){
+    const {ctx,log}=editor(),{deps:d}=deps(widthFit)
+    const stages=[],offers=[]
+    ctx.dom.mouthPicker={offer:o=>offers.push(o)}
+    d.nose=async()=>({skipped:'control'})
+    if(tracing)d.traceStage=(region,head)=>stages.push([region,head.expression?.smile,head.values?.mouthWidth])
+    const result=await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    return {stages,ordinary:{result,state:ctx.s,log,offers}}
+  }
+  const control=await fit(false),observed=await fit(true)
+  assert.deepEqual(observed.ordinary,control.ordinary)
+  assert.deepEqual(observed.stages.filter(([k])=>['face','appearance','mouth','nose'].includes(k)),[
+    ['face',.9,4],['appearance',.9,4],['mouth',.9,16],['nose',.9,16]
+  ])
+})

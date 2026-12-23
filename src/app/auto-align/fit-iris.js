@@ -81,7 +81,7 @@ export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
     return detect(canvas,true)
   }
   // Poses the figure as s for fn() alone (isolated probes).
-  const posed=(s,fn)=>hold(()=>{figure.update(ctx.fitIdentity(false,s),look);return fn()})
+  const posed=(s,fn)=>hold(()=>{const m=ctx.fitIdentity(false,s);figure.update(m,look);return fn(m)})
   return {model,read,readState,posed,canvas,view,dispose:()=>surface.dispose()}
 }
 
@@ -130,7 +130,7 @@ export async function fitIris(ctx,state,target,camera,valid,progress,baseline=st
 
 // Photo match: scale the applied smile so the render's eyes and mouth match
 // the photo's as the detector sees them (see chooseSmileScale).
-export async function fitSmileScale(ctx,state,target,camera,progress){
+export async function fitSmileScale(ctx,state,target,camera,progress,trace){
   const smile=state.head?.expression?.smile
   if(!(smile>0)||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
   const probe=frontProbe(ctx,state,camera)
@@ -138,9 +138,13 @@ export async function fitSmileScale(ctx,state,target,camera,progress){
   try{
     const result=await chooseSmileScale(target,async k=>{
       await progress('Matching the smile',true)
-      const r=await probe.read(ctx.fitIdentity(false,scaled(k)))
-      return r?.error?null:{open:eyeOpening(r.points),mouth:mouthSpan(r.points)}
+      const candidate=scaled(k),model=ctx.fitIdentity(false,candidate)
+      const r=await probe.read(model)
+      const reading=r?.error?null:{open:eyeOpening(r.points),mouth:mouthSpan(r.points)}
+      trace?.trial(k,candidate.head.expression.smile,r,reading,ctx,model,probe.view,candidate.head)
+      return reading
     })
+    trace?.selected(result?.scale??1,target)
     if(result)return {state:scaled(result.scale),result}
   }finally{probe.dispose()}
 }

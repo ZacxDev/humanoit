@@ -367,3 +367,20 @@ test('contact masks: per column, the lowest incisor edge and the first lower-lip
   // No incisor: nothing pairs.
   assert.deepEqual(masks({lips:[[384,410]]}),{paired:0,touching:0})
 })
+
+test('trace reports actual scale trials even when the fit keeps full smile',async()=>{
+  const {fitSmileScale}=await import(ROOT+'src/app/auto-align/fit-iris.js')
+  const state={look:{},head:{expression:{smile:.8}}}
+  const figure={group:{position:new Vector3()},update(){}}
+  const renderer={getRenderTarget:()=>null,setRenderTarget(){},clear(){},readRenderTargetPixels(){},render(){}}
+  const ctx={stage:{renderer,figure,scene:{}},body:{jointNames:['head']},fitIdentity:()=>({joints:[0,1,0]})}
+  const pt=(x,y)=>({x,y})
+  const points={33:pt(-2,1),263:pt(2,1),61:pt(-1,0),291:pt(1,0),133:pt(-1,1),362:pt(1,1),
+    159:pt(-1,1.2),145:pt(-1,1),386:pt(1,1.2),374:pt(1,1)}
+  globalThis.stubDetect=async()=>({points})
+  const seen=[]
+  const result=await fitSmileScale(ctx,state,{open:.2,mouth:.5},undefined,async()=>{},{
+    trial:(scale,smile,r,v)=>seen.push([scale,smile,v.open,v.mouth]),selected:scale=>seen.push(scale)})
+  assert.equal(result,undefined)
+  assert.deepEqual(seen,[[1,.8,.2,.5],[.75,.6,.2,.5],[.5,.4,.2,.5],[.25,.2,.2,.5],1])
+})

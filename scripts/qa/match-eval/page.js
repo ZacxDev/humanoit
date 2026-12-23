@@ -73,7 +73,7 @@ async function renderPose(ctx,body,ratio){
 // moves. Measured on 4 rows in both modes: identical on the 2 with no face
 // steps (p_hips1, p_walk21); on the 2 close-ups the arm mean moved +2.3° and
 // +3.8° (obama, p_crossed3). Compare pose-only runs with pose-only runs.
-export async function evaluate({bytes,type,crop,view,poseOnly=false}){
+export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,ablate=false}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
   let blob=new Blob([new Uint8Array(bytes)],{type})
@@ -91,16 +91,18 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false}){
     photoCanvas=Object.assign(document.createElement('canvas'),{width:Math.max(1,Math.round(bmp.width*s)),height:Math.max(1,Math.round(bmp.height*s))})
     photoCanvas.getContext('2d',{willReadFrequently:true}).drawImage(bmp,0,0,photoCanvas.width,photoCanvas.height)
   }
+  const diagnostics=trace?await import('./diagnostics.js'):null
+  const log=diagnostics?.traceLog()
   let found,camera=null,faceFit=false,body=null
   let pixels=null
-  const deps={...defaults,
+  const deps={...defaults,traceStage:log?.stage,
     detect:async image=>(found=await defaults.detect(image)),
     pixels:image=>(pixels=defaults.pixels(image)),
     // The hair draft and nose fit (fork/main since #31/#34) are face-scope steps too.
     ...(poseOnly?{hairStyles:async()=>[],draftHair:null,nose:null,mouth:null}:{}),
     compute:async(c,pairs,face,scope,o)=>{
       if(poseOnly&&face)return {outcome:{error:'pose-only run'}}
-      const r=await defaults.compute(c,pairs,face,scope,o)
+      const r=await defaults.compute(c,pairs,face,scope,log&&face?{...o,traceSmile:log}:o)
       // The body fit's registration and lens (the last body step wins).
       const placement=!face&&r?.outcome?.placements?.find(([key])=>key===pairs[0].key)?.[1]
       if(placement)body={angle:pairs[0].angle,placement:{x:placement.x,y:placement.y,height:placement.height},camera:placement.camera??null}
@@ -161,13 +163,16 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false}){
   }
   // Pose: the committed character from the body fit's camera, registered to
   // the photo, read by the pose detector (measures.js / pose.js).
+  if(log)log.committed(ctx.s.head,found?.face)
   if(body&&run?.steps){
+    const poseStart=performance.now()
     const ratio=found?.pose?.ratio??(pixels?pixels.width/pixels.height:1)
     try{
       const {png,result:pr}=await renderPose(ctx,body,ratio)
       result.poseRender={...pr,body}
       result.posePng=png
     }catch(e){result.poseRender={error:String(e?.message||e),body}}
+    if(log)log.pose(result.poseRender,performance.now()-poseStart)
   }
   // Render the committed character from the photo's camera (as frontProbe
   // does, plus a pixel readback) and read it with the same detectors.
@@ -185,6 +190,7 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false}){
       figure.update(model,{...ctx.s.look,shade:'studio'})
       renderer.setRenderTarget(surface);renderer.clear();renderer.render(scene,view)
       renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
+      log?.rig(ctx,model,view)
     }finally{renderer.setRenderTarget(prev);surface.dispose();ctx.draw?.()}
     for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
     g.putImageData(frame,0,0)
@@ -199,6 +205,7 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false}){
     }
     const mask=await segmentHair(shot).catch(()=>null)
     result.renderPng=canvas.toDataURL('image/png')
+    log?.final(r)
     if(!r.error)result.render={...slimFace(r),recropped:!!r.recropped,skin:M.skinLab(r.photo,r.points,mask),hair:M.hairLab(r.photo,mask,r.points)}
     else result.render={error:r.error}
   }
@@ -219,6 +226,15 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false}){
       result.viewHair={angle,photo:photoHair,render:await read(fitted),base:await read(before)}
       result.viewPng=fitted.toDataURL('image/png')
     }catch(e){result.viewHair={error:String(e?.message||e)}}
+  }
+  if(log){
+    result.smileTrace=log.data
+    if(ablate&&faceFit&&found?.face?.photo&&ctx.s.head){
+      try{
+        result.diagnosticPngs={}
+        await diagnostics.ablateFit(ctx,found,camera,steps,log.data,result.diagnosticPngs)
+      }catch(e){log.data.ablationError=String(e?.message??e)}
+    }
   }
   return result
 }

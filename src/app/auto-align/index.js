@@ -24,7 +24,7 @@ export {applyAlign}
 // `drawing` (autoAlign only) fits a drawing board's silhouettes, read with
 // `display`; `temporaryPhotos` marks wizard previews that are not board
 // attachments.
-export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJoints,mouthAware=false,hands,eyeOpen,mouthWidth,
+export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJoints,mouthAware=false,hands,eyeOpen,mouthWidth,traceSmile,
   drawing=false,display,temporaryPhotos=false}={}){
   const original=ctx.s
   const inspect=scope==='outline'
@@ -119,7 +119,7 @@ export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJo
         // the appearance step (match-image/mouth.js): the matched look moves
         // where the detector puts the lip corners.
         if(front&&eyeOpen&&mouthWidth){
-          const smile=await fitSmileScale(ctx,fit.state,{open:eyeOpen,mouth:mouthWidth},camera,progress)
+          const smile=await fitSmileScale(ctx,fit.state,{open:eyeOpen,mouth:mouthWidth},camera,progress,traceSmile)
           if(smile){fit.state=smile.state;fit.info.smile=smile.result;fit.info.changed++}
         }
         await progress('Checking face fit',true)

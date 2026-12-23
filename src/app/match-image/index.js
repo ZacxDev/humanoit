@@ -399,7 +399,7 @@ export async function matchImage(ctx,file,deps=defaults){
           if(e?.name==='AbortError')throw e
           // Name the step; nothing has been committed yet.
           return {error:regionNames[step.region]+' failed: '+(e?.message||String(e))+'. Nothing was applied.'}
-        }
+        }finally{deps.traceStage?.(step.region,state.head)}
       }
       const outside=outsidePaths(base,state,plan.allowedPaths,plan.deniedPaths)
       if(outside.length)return {error:'Photo match stopped: a fit changed '+outside.slice(0,3).join(', ')+
