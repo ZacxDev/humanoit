@@ -39,7 +39,7 @@ export function frontProbe(ctx,state,camera){
     g.putImageData(frame,0,0)
     return detect(canvas,true)
   }
-  return {model,read,dispose:()=>surface.dispose()}
+  return {model,read,canvas,view,dispose:()=>surface.dispose()}
 }
 
 // Sample the final camera after registration: iris height, then (on a

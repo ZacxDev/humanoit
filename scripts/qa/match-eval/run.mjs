@@ -5,7 +5,7 @@
 // them with download.mjs first.
 //
 //   HUMANOIT_URL=http://127.0.0.1:5875/ CHROME=$(which chromium) \
-//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--software]
+//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--software] [--capture-mouth-candidates]
 //
 // Renders on the host GPU by default (renderer.mjs GPU_ARGS, ANGLE/OpenGL);
 //   the run exits 3 without a report if the page reports a software,
@@ -22,10 +22,11 @@
 // --extra: a manifest-shaped JSON of local-only images (e.g. a private
 //   photo). Its rows are written to the output but marked private.
 import {chromium} from 'playwright-core'
-import {readFile,writeFile,mkdir} from 'node:fs/promises'
+import {readFile,writeFile,mkdir,realpath} from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
-import {join,resolve} from 'node:path'
+import {join,resolve,sep} from 'node:path'
 import {parseArgs} from 'node:util'
+import {saveCandidates,writeBlindSet} from './mouth-files.mjs'
 import {rowOf} from './measures.js'
 import {writeReport} from './report.mjs'
 import {renderMode,chromiumArgs,rendererProblem,withTimeout,NO_GPU_HINT} from './renderer.mjs'
@@ -34,6 +35,7 @@ import {renderMode,chromiumArgs,rendererProblem,withTimeout,NO_GPU_HINT} from '.
 let arg
 try{({values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
   only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},software:{type:'boolean',default:false},
+  'capture-mouth-candidates':{type:'boolean'},
   manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}}))}catch(e){console.error(`usage: ${e.message}`);process.exit(2)}
 const mode=renderMode({software:arg.software})
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').replace(/\/?$/,'/')
@@ -45,6 +47,16 @@ const manifest=JSON.parse(await readFile(arg.manifest,'utf8'))
 const extra=arg.extra?JSON.parse(await readFile(arg.extra,'utf8')).images.map(i=>({...i,private:true})):[]
 const only=arg.only?.split(',')
 const images=[...manifest.images,...extra].filter(i=>!only||only.includes(i.key))
+const capture=arg['capture-mouth-candidates'],cards=[]
+if(capture&&(!only||!images.length||images.length!==only.length||new Set(only).size!==only.length))
+  throw Error('Capture requires --only with explicit, unique manifest keys')
+if(capture){
+  const path=await realpath(out),root=await realpath('.')
+  if(path===root||path.startsWith(root+sep))throw Error('Capture output must be outside the checkout')
+  if(only.some(k=>!/^[-a-zA-Z0-9_]+$/.test(k)||images.filter(i=>i.key===k).length!==1))throw Error('Invalid capture key')
+  await mkdir(join(out,'reviewer'),{mode:0o700}) // require a fresh blind set
+  await mkdir(join(out,'analysis'),{mode:0o700})
+}
 const overrides=arg.overrides?JSON.parse(await readFile(arg.overrides,'utf8')):[]
 // What made this run, for gate.mjs: a sweep or a dirty tree is not the committed code.
 const dirty=execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).split('\n').filter(Boolean).map(l=>l.slice(3))
@@ -77,7 +89,7 @@ if(problem){
   await withTimeout(browser.close(),5000,'browser close').catch(()=>{})
   process.exit(3)
 }
-let fatal=null
+let fatal=null,captureError=null
 
 const rows=[]
 async function one(image){
@@ -114,10 +126,12 @@ async function one(image){
       if(why){fatal??=why;throw new Error(why)}
     }
     const bytes=[...await readFile(join(arg.images,image.file??image.key+'.jpg'))]
-    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region})
+    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{capture,bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region})
   }catch(e){result={error:String(e?.message||e)}}
   for(const [o,n] of applied)if(n!==1)result={...result,error:`override ${o.file} '${o.from}' matched ${n}× (must be exactly 1)`}
   await context.close()
+  if(capture&&!result.mouthCapture)captureError??=image.key+': '+(result.error??'Missing candidate capture')
+  if(result.mouthCapture)await saveCandidates(out,image.key,result,cards)
   if(result.viewPng){await writeFile(join(out,image.key+'.view.png'),Buffer.from(result.viewPng.split(',')[1],'base64'));delete result.viewPng}
   if(result.renderPng){await writeFile(join(out,image.key+'.render.png'),Buffer.from(result.renderPng.split(',')[1],'base64'));delete result.renderPng}
   await writeFile(join(out,image.key+'.json'),JSON.stringify({image,errors,renderer:own,...result}))
@@ -128,7 +142,7 @@ async function one(image){
 // --jobs N: N pages at once (separate renderer processes). Rows keep the
 // manifest order.
 const queue=[...images]
-await Promise.all(Array.from({length:Math.max(1,+arg.jobs||1)},async()=>{while(queue.length&&!fatal)await one(queue.shift())}))
+await Promise.all(Array.from({length:Math.max(1,+arg.jobs||1)},async()=>{while(queue.length&&!fatal&&!captureError)await one(queue.shift())}))
 rows.sort((a,b)=>images.findIndex(i=>i.key===a.key)-images.findIndex(i=>i.key===b.key))
 await browser.close()
 if(fatal){
@@ -136,6 +150,11 @@ if(fatal){
   await writeMeta(fatal)
   console.error(fatal+'. '+NO_GPU_HINT)
   process.exit(3)
+}
+if(capture){
+  if(captureError)throw Error(captureError)
+  if(!cards.length||rows.length!==images.length)throw Error('Incomplete capture')
+  await writeBlindSet(out,cards)
 }
 await writeReport(out,rows,label)
 console.log(join(out,'report.md'))

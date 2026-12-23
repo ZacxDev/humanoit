@@ -31,7 +31,7 @@ async function segmentCategories(canvas){
 }
 const canvasPixels=c=>({width:c.width,height:c.height,data:c.getContext('2d').getImageData(0,0,c.width,c.height).data})
 
-export async function evaluate({bytes,type,crop,view}){
+export async function evaluate({bytes,type,crop,view,capture=false}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
   let blob=new Blob([new Uint8Array(bytes)],{type})
@@ -64,6 +64,12 @@ export async function evaluate({bytes,type,crop,view}){
       }
       return r
     }}
+  let checkpoint
+  if(capture)deps.mouthState=async(c,state,target,view,progress,parse)=>{
+    const pick=await defaults.mouthState(c,state,target,view,progress,parse)
+    if(pick?.tried)checkpoint={state:structuredClone(state),camera:view,tried:pick.tried,parse}
+    return pick
+  }
   const toasts=[],notify=ctx.notify
   ctx.notify=(...a)=>{toasts.push(String(a[0]));return notify.apply(ctx,a)}
   // Primitive look values the appearance fit writes (skin, lips, eyes, brows, hair).
@@ -162,6 +168,13 @@ export async function evaluate({bytes,type,crop,view}){
       result.viewHair={angle,photo:photoHair,render:await read(fitted),base:await read(before)}
       result.viewPng=fitted.toDataURL('image/png')
     }catch(e){result.viewHair={error:String(e?.message||e)}}
+  }
+  if(capture){
+    if(!checkpoint)throw Error('Mouth search did not run')
+    const {captureCandidates}=await import('./mouth-capture.js')
+    const start=performance.now()
+    result.mouthCapture=await captureCandidates(ctx,checkpoint,found.face.points)
+    result.mouthCapture.seconds=(performance.now()-start)/1000
   }
   return result
 }
