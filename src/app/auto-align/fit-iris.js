@@ -1,5 +1,5 @@
 import {SRGBColorSpace,WebGLRenderTarget} from 'three'
-import {mouthRect,touchingColumns} from './mouth-masks.js'
+import {mouthRect,touchingColumns,contactColumns} from './mouth-masks.js'
 import {probeView} from './probe-view.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
@@ -177,6 +177,15 @@ export function mouthChoiceProbe(ctx,state,camera,parse){
   return {
     // s: the state to pose c on (its width may differ from `state`'s).
     measure:(c,s=state)=>readMouth(ctx,probe,s,c,parse),
+    // Without the face parser: the detector's geometry and the 3D incisor-
+    // to-lip contact columns ({paired, touching}, mouth-masks.js).
+    async contact(c,s=state){
+      const r=await probe.read(ctx.fitIdentity(false,posed(s,c)))
+      if(!r||r.error)return null
+      probe.mouthRect??=mouthRect(r.points,probe.canvas.width,probe.canvas.height)
+      // The masks read the shared figure as this render posed it.
+      return {geometry:mouthGeometry(r.points),contact:contactColumns(ctx.stage.figure,probe)}
+    },
     // s: a whole state (the pose and width already written). Crops THUMB.span
     // corner spans around the mouth's centre, in the thumbnail's aspect.
     async thumbnail(s){

@@ -2,7 +2,7 @@
 // can switch to with one click when the automatic mouth fit
 // (mouth-state.js chooseMouthState) got it wrong. Pure apart from the
 // injected probes, so the choice of pose behind each option is testable.
-import {mouthCandidates,refinements,stateScore,BITE_UPPER_LIP,REFINE_STEP} from './mouth-state.js'
+import {mouthCandidates,refinements,stateScore,geometryDrift,BITE_UPPER_LIP,REFINE_STEP} from './mouth-state.js'
 
 const round=v=>+Math.max(0,Math.min(1,v)).toFixed(2)
 
@@ -73,17 +73,22 @@ export function biteCandidates(expression){
       raw:{mouthLowerLipBiteL:.5,mouthLowerLipBiteR:.5}}]
 }
 
-// Among bite probes with measured incisor-to-lip contact (touching > 0,
-// mouth-masks.js), the lowest score; with no contact anywhere, the canonical
-// bite. Ties keep the earlier probe.
-export function pickBite(rows){
+// The user asked for a lip bite, so the bite probes are ranked without the
+// face parser: most touching columns (an upper incisor meeting the lower lip
+// in the depth-tested 3D pass, mouth-masks.js), then the least geometry
+// drift (mouth-state.js geometryDrift), then probe order. With no contact
+// anywhere, the canonical bite. rows: {name, touching, drift}.
+export function rankBite(rows){
   let best=null
   for(const r of rows??[]){
-    if(r?.score==null||!(r.read?.appearance?.touching>0))continue
-    if(!best||r.score<best.score)best=r
+    if(!(r?.touching>0))continue
+    if(!best||r.touching>best.touching||r.touching===best.touching&&(r.drift??Infinity)<(best.drift??Infinity))best=r
   }
   return best??rows?.find(r=>r?.name==='bite')??null
 }
+// Every column with an incisor over the lower lip touches it: no later
+// probe can have more contact within the same columns, so probing stops.
+export const fullContact=c=>c?.paired>0&&c.touching===c.paired
 
 // Writes a choice onto a state: the pose, the mouth width fitted with it,
 // and which option it was (head.mouthChoice, saved with the project).
@@ -116,12 +121,17 @@ export function currentChoice(s,choices){
 //   target, parse, camera: the chooser's photo read, parser and camera;
 //   tried: the chooser's scored rows (tried[0] the baseline);
 //   widthTarget: the width fit's target, or null when the match ran none;
-//   auto: the family the automatic fit left.
-// deps: measure(c, state) -> read; width(state) -> fitted width or null;
-// thumbnail(state) -> image URL; progress(text); ready(choice) per option;
+//   auto: the family the automatic fit left; skip: families already prepared.
+// deps: contact(c, state) -> {geometry, contact:{paired,touching}} (no parser);
+// measure(c, state) -> read (parser; only for a family the chooser never
+// scored); width(state, target) -> fitted width or null; thumbnail(state)
+// -> image URL; progress(text); ready(choice) as soon as a choice's pose
+// and width exist (clickable), shown(choice) once its thumbnail is set;
 // score(read, c) replaces the chooser's stateScore (tests only).
+// Order: the automatic choice, then the lip bite, then the rest as shown.
 // Returns the choices in FAMILIES order (null where none could be made).
 // Every probe and score is on `state` at width `start`, as the chooser ran.
+export const ORDER=['bite','closed','smile','open']
 export async function prepareChoices(info,deps){
   const {state,start,target,tried,widthTarget,auto}=info
   const base=tried?.[0]
@@ -134,23 +144,24 @@ export async function prepareChoices(info,deps){
     const value=!read?null:deps.score?deps.score(read,c):stateScore(target,read,base.read)
     return {...c,read,score:value??null}
   }
-  const out=[]
+  const out=new Map()
+  const order=[auto,...ORDER.filter(id=>id!==auto)]
   let n=0
-  for(const {id} of FAMILIES){
+  for(const id of order){
+    if(info.skip?.has(id))continue
     await deps.progress?.(`Preparing mouth choices · ${++n} of ${FAMILIES.length}`)
     let pose,rows=[]
     if(id===auto){
       // The automatic fit's own pose and width, as committed.
       pose={name:'auto',expression:{...state.head.expression??{}},raw:{...state.head.rawExpression??{}}}
     }else if(id==='bite'){
-      // A chooser row for the same pose that carries the contact measure is
-      // reused (each probe parses the mouth: seconds on the CPU).
       for(const c of biteCandidates(detected)){
-        const seen=tried.find(r=>r.name===c.name&&r.read?.appearance&&'touching' in r.read.appearance&&
-          same(r.expression,c.expression)&&same(r.raw,c.raw))
-        rows.push(seen??await score(c))
+        const r=await deps.contact(c,posed(c))
+        const drift=r?geometryDrift(target,r,base.read):null
+        rows.push({...c,touching:r?.contact?.touching??null,paired:r?.contact?.paired??null,drift:drift==null?null:+drift.toFixed(4)})
+        if(fullContact(r?.contact))break
       }
-      pose=pickBite(rows)
+      pose=rankBite(rows)
     }else{
       pose=pickFamily(tried,id)
       if(!pose){
@@ -158,19 +169,21 @@ export async function prepareChoices(info,deps){
         pose=pickFamily(rows,id)
       }
     }
-    if(!pose){out.push(null);continue}
+    if(!pose){out.set(id,null);continue}
     let mouthWidth=id===auto?state.head.values?.mouthWidth:start
     if(id!==auto&&widthTarget>0){
       const fitted=await deps.width(posed(pose),widthTarget)
       if(fitted!=null)mouthWidth=fitted
     }
     const choice={family:id,name:pose.name,expression:{...pose.expression},raw:{...pose.raw},mouthWidth,
-      auto:id===auto,score:pose.score??null,touching:pose.read?.appearance?.touching??null,probes:rows.map(r=>({name:r.name,score:r.score,touching:r.read?.appearance?.touching??null}))}
-    choice.thumbnail=await deps.thumbnail(posed(pose,mouthWidth))
-    out.push(choice)
+      auto:id===auto,score:pose.score??null,touching:pose.touching??null,
+      probes:rows.map(r=>id==='bite'?{name:r.name,touching:r.touching,paired:r.paired,drift:r.drift}:{name:r.name,score:r.score})}
+    out.set(id,choice)
     deps.ready?.(choice)
+    choice.thumbnail=await deps.thumbnail(posed(pose,mouthWidth))
+    deps.shown?.(choice)
   }
-  return out
+  return FAMILIES.map(f=>out.get(f.id)??null)
 }
 
 // One click: ONE undoable commit edit (ctx.edit snapshots the state before

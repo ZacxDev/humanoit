@@ -329,10 +329,17 @@ export function stateScore(target,read,base,weights={}){
     ?spatialDistance(target,read.appearance)
     :mouthDistance(target,read.appearance,weights)
   if(d==null||!read.geometry||!base.geometry)return null
-  const photo=target.geometry?.eye>0?target.geometry:base.geometry
+  return +(d+geometry*geometryDrift(target,read,base)).toFixed(4)
+}
+
+// The geometry part of stateScore, unweighted: how much further the
+// render's smile curvature and eye opening are from the photo's than the
+// baseline's are (photo: target.geometry, else the baseline's).
+export function geometryDrift(target,read,base){
+  if(!read?.geometry||!base?.geometry)return null
+  const photo=target?.geometry?.eye>0?target.geometry:base.geometry
   const worse=k=>Math.max(0,Math.abs(read.geometry[k]-photo[k])-Math.abs(base.geometry[k]-photo[k]))
-  const g=worse('curve')+worse('eye')/photo.eye
-  return +(d+geometry*g).toFixed(4)
+  return worse('curve')+worse('eye')/photo.eye
 }
 
 // Analysis by synthesis: render each candidate state (measure(c) ->

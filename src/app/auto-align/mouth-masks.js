@@ -90,12 +90,18 @@ export function mouthRect(points,width,height){
   return {x:Math.round((width+(a.x+b.x)*height-w)/2),y:Math.round((height-(a.y+b.y)*height-h)/2),w,h}
 }
 
-export function touchingColumns(figure,probe){
+// {paired, touching}: columns with an upper incisor over the lower lip, and
+// those of them where the two meet. Null without the surfaces.
+export function contactColumns(figure,probe){
   const teeth=figure.group.getObjectByName?.('Teeth'),rect=probe.mouthRect
   if(!rect||!teeth?.geometry.userData.dental||!figure.mesh?.geometry.attributes.lipBand)return null
   crowns??=classifyCrowns(buildDentition().crowns)
   const {width,height}=probe.canvas
   const {mask}=renderMasks({body:figure.mesh,teeth,crowns,camera:probe.view,width,height,rect})
-  const m=measureMasks(mask,rect.w,rect.h,rect.w/2)
-  return m.paired?m.touching:null
+  const {paired,touching}=measureMasks(mask,rect.w,rect.h,rect.w/2)
+  return {paired,touching}
+}
+export function touchingColumns(figure,probe){
+  const m=contactColumns(figure,probe)
+  return m?.paired?m.touching:null
 }
