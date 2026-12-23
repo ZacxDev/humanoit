@@ -5,15 +5,18 @@ import './mouth-picker.css'
 // After a photo match: a small "Mouth" chip in the viewport. Opening it
 // renders the mouth choices (match-image/mouth-picker.js) as thumbnails of
 // this character; one click applies a choice as one undoable edit.
-export function mouthPicker(ctx){
+// load: the probe module (a test seam; auto-align/fit-iris.js).
+export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}){
   const label=span('mp-current')
   const open=button('',()=>expand(),'Smile','mp-chip floating')
   open.append(span('','Mouth'),label,span('mp-change','Change'))
-  attr(open,{'aria-expanded':'false'})
-  const status=span('mp-status')
-  const close=tool('X','Close mouth choices',()=>hide())
+  const status=attr(span('mp-status'),{role:'status','aria-live':'polite'})
+  const close=tool('X','Close mouth choices',()=>hide(true))
   const grid=div('mp-grid')
-  const panel=div('mp-panel',div('mp-head',h('strong','','Mouth'),status,close),grid)
+  const panel=attr(div('mp-panel',div('mp-head',h('strong','','Mouth'),status,close),grid),
+    {id:'mouth-picker-panel',role:'dialog','aria-label':'Mouth choices',tabindex:'-1'})
+  attr(open,{'aria-expanded':'false','aria-controls':panel.id})
+  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();hide(true)}})
   panel.hidden=true
   const root=div('mouth-picker',open,panel)
   root.hidden=true
@@ -37,7 +40,7 @@ export function mouthPicker(ctx){
 
   // The match toast sits above the open panel rather than over it.
   const lift=()=>root.parentElement?.style.setProperty('--mouth-picker-h',panel.hidden?'0px':panel.offsetHeight+'px')
-  new ResizeObserver(lift).observe(panel)
+  if(typeof ResizeObserver==='function')new ResizeObserver(lift).observe(panel)
 
   // Clickable once its pose and width exist; the thumbnail follows.
   function ready(choice){
@@ -55,6 +58,7 @@ export function mouthPicker(ctx){
     if(!info)return
     panel.hidden=false;open.hidden=true
     attr(open,{'aria-expanded':'true'})
+    panel.focus()
     lift()
     if(choices.length===FAMILIES.length||preparing)return sync()
     preparing=prepare().finally(()=>{preparing=null;sync()})
@@ -62,23 +66,31 @@ export function mouthPicker(ctx){
   }
 
   // Runs beside the editor rather than as a blocking task, so each option
-  // can be clicked as it arrives. It stops when another task starts (a new
-  // photo match) or a new match replaces the offer; opening again resumes.
+  // can be clicked as it arrives. The probes are isolated (fit-iris.js
+  // frontProbe): after every fit and render the live model and the figure are
+  // the project's again, so nothing else ever sees a probe pose. It stops when another task starts (a new photo match, a save,
+  // a capture), a new match replaces the offer, the project changes, or the
+  // figure moves (compare mode places it by the camera, and the probe camera
+  // was aimed at the old place); opening again resumes. Other errors go to
+  // ctx.error.
   async function prepare(){
     if(ctx.loading)return
-    const mine=generation
+    const mine=generation,place=ctx.stage.figure.group.position.clone()
+    for(const {b} of cells.values())b.classList.remove('stopped')
     status.textContent='Rendering…'
-    const {mouthChoiceProbe,fitMouthWidth}=await import('./auto-align/fit-iris.js')
-    // The probes pose the shared figure: draw the project's own again once each
-    // option is done (a draw renders the viewport, too slow after every probe).
-    const redraw=()=>{if(!ctx.loading)ctx.draw()}
-    const probe=mouthChoiceProbe(ctx,info.state,info.camera)
-    const stop=()=>{if(ctx.loading||mine!==generation)throw new DOMException('Stopped','AbortError')}
+    let probe
+    const stop=()=>{
+      if(ctx.loading||mine!==generation||ctx.undo!==owner||!ctx.stage.figure.group.position.equals(place))
+        throw new DOMException('Stopped','AbortError')
+    }
     const checked=fn=>(...a)=>{stop();return fn(...a)}
     try{
+      const {mouthChoiceProbe,fitMouthWidth}=await load()
+      stop()
+      probe=mouthChoiceProbe(ctx,info.state,info.camera)
       await prepareChoices({...info,skip:new Set(choices.map(c=>c.family))},{
         contact:checked((c,s)=>probe.contact(c,s)),
-        width:checked(async(s,target)=>(await fitMouthWidth(ctx,s,target,info.camera,async()=>stop(),true))?.result.value??null),
+        width:checked(async(s,target)=>(await fitMouthWidth(ctx,s,target,info.camera,async()=>stop(),true,true))?.result.value??null),
         thumbnail:checked(s=>probe.thumbnail(s)),
         progress:async text=>{
           stop()
@@ -86,22 +98,28 @@ export function mouthPicker(ctx){
           await new Promise(r=>setTimeout(r,0))
         },
         ready,
-        shown:c=>{redraw();shown(c)}
+        shown
       })
-    }catch(e){if(e?.name!=='AbortError')throw e}
-    finally{
-      probe.dispose()
-      redraw()
-    }
-    if(mine===generation)status.textContent=''
+    }catch(e){if(e?.name!=='AbortError')ctx.error(e)}
+    finally{probe?.dispose()}
+    if(mine!==generation)return
+    status.textContent=''
+    // The options not ready stop waiting; opening again retries them.
+    for(const {b} of cells.values())if(!b.classList.contains('ready'))b.classList.add('stopped')
   }
 
-  function hide(){panel.hidden=true;open.hidden=false;attr(open,{'aria-expanded':'false'});lift()}
+  // focus: back to the chip (closed by the user); not when a new match or
+  // another project closes it.
+  function hide(focus=false){
+    const was=!panel.hidden
+    panel.hidden=true;open.hidden=false;attr(open,{'aria-expanded':'false'});lift()
+    if(focus&&was)open.focus()
+  }
 
   function offer(next){
     info=next;choices=[];owner=ctx.undo;generation++
     status.textContent=''
-    for(const {b,img} of cells.values()){b.disabled=true;b.classList.remove('ready');img.removeAttribute('src')}
+    for(const {b,img} of cells.values()){b.disabled=true;b.classList.remove('ready','stopped');img.removeAttribute('src')}
     root.hidden=false
     hide()
     sync()
@@ -117,5 +135,5 @@ export function mouthPicker(ctx){
     for(const [id,{b}] of cells)pressed(b,id===current)
   }
 
-  return {root,offer,sync,expand}
+  return {root,offer,sync,expand,hide}
 }

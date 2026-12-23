@@ -26,7 +26,7 @@ import {scanHair,draftDesign,draftHair,draftReason} from './hair-draft.js'
 
 const TOAST_MS=8000
 // The probe camera's largest turn or tilt (degrees) the mouth picker renders from.
-const MOUTH_PICKER_TURN=15
+export const MOUTH_PICKER_TURN=15
 
 async function decode(file){
   const url=URL.createObjectURL(file)

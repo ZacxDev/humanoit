@@ -1,0 +1,123 @@
+// The mouth picker's viewport UI (src/app/mouth-picker.js) on a fake DOM and
+// fake probes: preparing beside the editor, stopping and resuming, errors,
+// the probe wiring (fresh shadows, restoring the project's figure), the
+// owner check and the keyboard.
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {register} from 'node:module'
+import {Vector3} from 'three'
+import {installDom} from './fixtures/fake-dom.mjs'
+
+register('./fixtures/vite-url-loader.mjs',import.meta.url)
+const doc=installDom()
+const {mouthPicker}=await import('../../src/app/mouth-picker.js')
+
+const tick=()=>new Promise(r=>setTimeout(r,0))
+const detected={smile:.5}
+// A project and its offer: a width target, so every non-matched option fits its width.
+function setup({onContact,onWidth,onThumb}={}){
+  const calls=[],errors=[]
+  const ctx={s:{head:{expression:{...detected},rawExpression:{},values:{mouthWidth:6}}},undo:[],loading:false,
+    stage:{figure:{group:{position:new Vector3()}},restoreFigure(){calls.push(['restore'])}},
+    error(e){errors.push(e.message)},
+    edit(write){write(ctx.s)}}
+  const probe={contact:async(c,s)=>{calls.push(['contact',c.name]);await onContact?.(c);return {geometry:{curve:0,eye:.3,span:1},contact:{touching:5,paired:5}}},
+    thumbnail:async s=>{calls.push(['thumbnail']);await onThumb?.(s);return 'data:x'},dispose(){calls.push(['dispose'])}}
+  const load=async()=>({
+    mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe},
+    fitMouthWidth:async(c,s,target,camera,progress,fresh,isolate)=>{calls.push(['width',target,fresh,isolate]);await progress();await onWidth?.(s);return {result:{value:20}}}})
+  const picker=mouthPicker(ctx,{load})
+  const viewport=doc.createElement('div');viewport.append(picker.root)
+  const offer={state:structuredClone(ctx.s),camera:{yaw:1},start:4,photo:null,widthTarget:.8}
+  picker.offer(offer)
+  const cell=id=>picker.root.querySelector(`[data-family=${id}]`)
+  const view=()=>['matched','closed','smile','bite','open'].map(id=>id+(cell(id).disabled?':off':':on')+(cell(id).classList.contains('ready')?'+img':'')+(cell(id).classList.contains('stopped')?'+stopped':''))
+  return {ctx,picker,calls,errors,cell,view,status:()=>picker.root.querySelector('.mp-status').textContent,
+    chip:picker.root.querySelector('.mp-chip'),panel:picker.root.querySelector('.mp-panel'),probe}
+}
+
+test('prepare: all five options from the match\'s state and camera; the width fit has fresh shadows and is isolated',async()=>{
+  const t=setup()
+  await t.picker.expand()
+  assert.deepEqual(t.view(),['matched:on+img','closed:on+img','smile:on+img','bite:on+img','open:on+img'])
+  assert.equal(t.status(),'')
+  assert.deepEqual(t.calls[0],['probe',true,{yaw:1}])
+  assert.deepEqual(t.calls.filter(c=>c[0]==='width'),Array(4).fill(['width',.8,true,true]))
+  assert.equal(t.calls.filter(c=>c[0]==='dispose').length,1)
+  assert.equal(t.chip.textContent,'MouthMatchedChange')
+  // Clicking an option applies it.
+  t.cell('bite').click()
+  assert.equal(t.chip.textContent,'MouthLip biteChange')
+})
+
+for(const [name,interrupt] of [
+  ['another task starts (ctx.loading)',t=>{t.ctx.loading=true}],
+  ['the figure moves (compare mode places it by the camera)',t=>{t.ctx.stage.figure.group.position.x=.4}],
+  ['another project is opened (a new undo history)',t=>{t.ctx.undo=[]}]]){
+  test('stop: '+name+' stops preparing without an error; reopening resumes the rest',async()=>{
+    let n=0,t
+    t=setup({onThumb:()=>{if(++n===2)interrupt(t)}})
+    await t.picker.expand()
+    assert.deepEqual(t.errors,[])
+    assert.equal(t.status(),'')
+    if(name.startsWith('another project')){
+      assert.equal(t.picker.root.hidden,true)
+      return
+    }
+    // Matched and Lip bite were prepared; the rest stopped waiting.
+    assert.deepEqual(t.view(),['matched:on+img','closed:off+stopped','smile:off+stopped','bite:on+img','open:off+stopped'])
+    t.ctx.loading=false;t.ctx.stage.figure.group.position.x=0
+    const before=t.calls.length
+    t.picker.hide();await t.picker.expand()
+    assert.deepEqual(t.view(),['matched:on+img','closed:on+img','smile:on+img','bite:on+img','open:on+img'])
+    // Only the missing three are prepared again.
+    assert.deepEqual(t.calls.slice(before).filter(c=>c[0]==='thumbnail').length,3)
+  })
+}
+
+test('errors: a probe failure goes to ctx.error, the status clears, prepared options stay usable and reopening retries',async()=>{
+  let fail=true
+  const t=setup({onContact:c=>{if(fail&&c.name==='bite')throw Error('render lost')}})
+  await t.picker.expand()
+  assert.deepEqual(t.errors,['render lost'])
+  assert.equal(t.status(),'')
+  assert.deepEqual(t.view(),['matched:on+img','closed:off+stopped','smile:off+stopped','bite:off+stopped','open:off+stopped'])
+  t.cell('matched').click()
+  fail=false
+  t.picker.hide();await t.picker.expand()
+  assert.deepEqual(t.view(),['matched:on+img','closed:on+img','smile:on+img','bite:on+img','open:on+img'])
+})
+
+test('keyboard: opening focuses the panel, Escape or the close button closes it and returns focus to the chip; status is live',async()=>{
+  const t=setup()
+  assert.equal(t.chip.getAttribute('aria-controls'),'mouth-picker-panel')
+  assert.equal(t.panel.id,'mouth-picker-panel')
+  assert.deepEqual([t.panel.getAttribute('role'),t.panel.getAttribute('aria-label'),t.panel.getAttribute('tabindex')],['dialog','Mouth choices','-1'])
+  const status=t.picker.root.querySelector('.mp-status')
+  assert.deepEqual([status.getAttribute('role'),status.getAttribute('aria-live')],['status','polite'])
+  assert.equal(t.chip.getAttribute('aria-expanded'),'false')
+  await t.picker.expand()
+  assert.equal(doc.activeElement,t.panel)
+  assert.equal(t.chip.getAttribute('aria-expanded'),'true')
+  // Escape from inside the panel (an option has focus) closes it and does not reach the window.
+  let leaked=false
+  t.picker.root.parentElement.addEventListener('keydown',()=>{leaked=true})
+  t.cell('bite').dispatchEvent({type:'keydown',key:'Escape'})
+  assert.equal(t.panel.hidden,true)
+  assert.equal(doc.activeElement,t.chip)
+  assert.equal(leaked,false)
+  // Other keys do nothing.
+  await t.picker.expand()
+  t.cell('bite').dispatchEvent({type:'keydown',key:'Enter'})
+  assert.equal(t.panel.hidden,false)
+  doc.activeElement=t.cell('bite')
+  t.picker.root.querySelector('.tool').click()
+  assert.equal(t.panel.hidden,true)
+  assert.equal(doc.activeElement,t.chip)
+  // A new match closes it without taking focus.
+  await t.picker.expand()
+  doc.activeElement=null
+  t.picker.offer({state:structuredClone(t.ctx.s),camera:null,start:4,photo:null,widthTarget:null})
+  assert.equal(t.panel.hidden,true)
+  assert.equal(doc.activeElement,null)
+})

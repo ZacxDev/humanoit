@@ -16,9 +16,12 @@
 .mp-thumb{display:block;width:100%;height:100%;object-fit:cover}
 .mp-thumb:not([src]){display:none}
 .mp-wait{position:absolute;inset:0;margin:auto;width:16px;height:16px;border-radius:50%;border:2px solid #fff4;border-top-color:#fffc;animation:mp-spin .8s linear infinite}
-.mp-choice.ready .mp-wait{display:none}
+.mp-choice:is(.ready,.stopped) .mp-wait{display:none}
 .mp-label{font-weight:560}
 .mp-hint{color:var(--sub);font-size:10.5px}
 @keyframes mp-spin{to{transform:rotate(360deg)}}
 /* The match toast sits above the open panel (mouth-picker.js sets the height). */
 .viewport>.toast{bottom:max(76px,calc(var(--mouth-picker-h,0px) + 26px))}
+/* Clear of the motion bake progress (preview-bake.js), which sits in the same corner. */
+.viewport:has(>.dynamic-progress) .mouth-picker{bottom:72px}
+.mp-panel:focus{outline:none}

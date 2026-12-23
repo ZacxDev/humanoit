@@ -2,7 +2,7 @@
 // it, or one of four mouth states, with one click. The match itself keeps the
 // expression it detected; nothing here runs unless the picker is opened.
 // Pure apart from the injected probes.
-import {mouthPoses,biteCandidates,geometryDrift} from './mouth-poses.js'
+import {mouthPoses,biteCandidates,geometryDrift,OPENING,BITE_RAW} from './mouth-poses.js'
 
 export const FAMILIES=[
   {id:'matched',label:'Matched',hint:'from the photo'},
@@ -29,27 +29,38 @@ export function rankBite(rows){
 // probe can have more contact within the same columns, so probing stops.
 export const fullContact=c=>c?.paired>0&&c.touching===c.paired
 
-// Writes a choice onto a state: the pose and the mouth width fitted with it.
+// The channels a choice owns: the expression channels that part the lips
+// (mouth-poses.js OPENING) and the rig's lower-lip bite channels. Everything
+// else (smile, brows, gaze, ...) stays as the project has it when clicked.
+export const MOUTH_CHANNELS={expression:[...OPENING],raw:Object.keys(BITE_RAW)}
+const swap=(current,chosen,keys)=>{
+  const out=Object.fromEntries(Object.entries(current??{}).filter(([k])=>!keys.includes(k)))
+  for(const k of keys)if(chosen?.[k]!=null)out[k]=chosen[k]
+  return out
+}
+// Writes a choice onto a state: its mouth channels over the state's current
+// expression and raw values, and the mouth width fitted with it.
 export function applyMouthChoice(s,choice){
   const values=choice.mouthWidth===undefined?s.head.values:{...s.head.values,mouthWidth:choice.mouthWidth}
-  s.head={...s.head,expression:{...choice.expression},rawExpression:{...choice.raw},...(values?{values}:{})}
+  s.head={...s.head,expression:swap(s.head.expression,choice.expression,MOUTH_CHANNELS.expression),
+    rawExpression:swap(s.head.rawExpression,choice.raw,MOUTH_CHANNELS.raw),...(values?{values}:{})}
   return s
 }
 
-const same=(a={},b={})=>{
-  const keys=new Set([...Object.keys(a??{}),...Object.keys(b??{})])
+const same=(a={},b={},keys)=>{
   for(const k of keys)if((a?.[k]??0)!==(b?.[k]??0))return false
   return true
 }
-// The option the state's mouth currently shows, or null after any other edit.
-// The first match in FAMILIES order wins (a detected closed mouth is Matched).
+// The option the state's mouth currently shows (its mouth channels and
+// width), or null after any other mouth edit. The first match in FAMILIES
+// order wins (a detected closed mouth is Matched).
 export function currentChoice(s,choices){
   const head=s?.head
   if(!head)return null
   for(const {id} of FAMILIES){
     const c=choices?.find(x=>x?.family===id)
     if(!c)continue
-    if(same(head.expression,c.expression)&&same(head.rawExpression,c.raw)&&
+    if(same(head.expression,c.expression,MOUTH_CHANNELS.expression)&&same(head.rawExpression,c.raw,MOUTH_CHANNELS.raw)&&
       (c.mouthWidth===undefined||(head.values?.mouthWidth??0)===c.mouthWidth))return c.family
   }
   return null

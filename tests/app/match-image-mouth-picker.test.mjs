@@ -11,11 +11,11 @@ register('./fixtures/vite-url-loader.mjs',import.meta.url)
 register('./fixtures/stub-detect-loader.mjs',import.meta.url)
 const ROOT=process.env.MATCH_ROOT?'file://'+process.env.MATCH_ROOT+'/':new URL('../../',import.meta.url).href
 const context=()=>new Proxy({},{get:(_,k)=>k==='createImageData'||k==='getImageData'?(w,h)=>({data:new Uint8ClampedArray(4*(w||1)*(h||1))}):()=>{}})
-globalThis.document??={createElement:()=>({getContext:context,width:0,height:0})}
-const {mouthChoiceProbe}=await import(ROOT+'src/app/auto-align/fit-iris.js')
+globalThis.document??={createElement:()=>({getContext:context,width:0,height:0,toDataURL:()=>'data:image/jpeg'})}
+const {mouthChoiceProbe,fitMouthWidth,frontProbe}=await import(ROOT+'src/app/auto-align/fit-iris.js')
 const {contactColumns}=await import(ROOT+'src/app/auto-align/mouth-masks.js')
 const {mouthPoses,biteCandidates,mouthGeometry,geometryDrift}=await import(ROOT+'src/app/match-image/mouth-poses.js')
-const {FAMILIES,rankBite,fullContact,prepareChoices,applyMouthChoice,chooseMouth,currentChoice}=await import(ROOT+'src/app/match-image/mouth-picker.js')
+const {FAMILIES,MOUTH_CHANNELS,rankBite,fullContact,prepareChoices,applyMouthChoice,chooseMouth,currentChoice}=await import(ROOT+'src/app/match-image/mouth-picker.js')
 
 test('poses: one canonical pose per family from the detected expression, changing only the lip-parting channels',()=>{
   assert.deepEqual(FAMILIES.map(f=>f.label),['Matched','Closed','Upper teeth','Lip bite','Open'])
@@ -110,55 +110,74 @@ function face(upperLip=0){
   return p
 }
 const TOUCH=({expr={},raw={}})=>!raw.mouthLowerLipBiteL?0:raw.mouthLowerLipBiteR!==1?10:{.5:20,.35:36,.65:40}[expr.upperLip]
+// The pose backend reuses its output buffers: every fitIdentity writes the
+// same `positions` array (here one number: 1 + upperLip, 0 for the project's
+// own model, LIVE) and sets ctx.activeFile. The stage's restoreFigure puts
+// the figure back to the model the viewport drew (ctx.model). Posed as LIVE
+// the figure has no mouth surfaces, so contact measured on it reads null.
 function stage(apart=false){
-  let last=null
+  let last=null,view=null
+  const updates=[],shared=new Float32Array(1)
+  const LIVE={positions:shared,raw:{},expr:{},joints:[0,1.6,0],live:true}
   globalThis.stubDetect=async()=>({points:face(last?.expr?.upperLip??0)})
-  const figure={group:{position:new Vector3()},update(m){last=m}}
   const first=buildDentition().crowns[5].first
-  const renderer={getRenderTarget:()=>null,setRenderTarget(){},clear(){},readRenderTargetPixels(){},
-    render(_,view){
-      const at=(x,y)=>new Vector3(x/320-1,1-y/384,0).unproject(view).toArray()
-      function quads(boxes,lip){
-        const g=new BufferGeometry(),p=[],index=lip?[]:Array(first).fill(0)
-        for(const [x0,x1,top,bottom] of boxes){
-          const k=p.length/3
-          for(const [x,y] of [[x0,top],[x1,top],[x1,bottom],[x0,bottom]])p.push(...at(x,y))
-          index.push(k,k+1,k+2,k,k+2,k+3)
-        }
-        g.setAttribute('position',new Float32BufferAttribute(p,3))
-        g.setIndex(index)
-        if(lip)g.setAttribute('lipBand',new Float32BufferAttribute(Array(p.length/3).fill([1,-1,1]).flat(),3))
-        else g.userData.dental=true
-        return new Mesh(g)
-      }
-      const k=apart?0:TOUCH(last)
-      figure.mesh=quads([...k?[[300,300+k,384,410]]:[],...k<40?[[300+k,340,385,410]]:[]],true)
-      const teeth=quads([[300,340,370,384]],false)
-      figure.group.getObjectByName=()=>teeth
+  function quads(boxes,lip){
+    const at=(x,y)=>new Vector3(x/320-1,1-y/384,0).unproject(view).toArray()
+    const g=new BufferGeometry(),p=[],index=lip?[]:Array(first).fill(0)
+    for(const [x0,x1,top,bottom] of boxes){
+      const k=p.length/3
+      for(const [x,y] of [[x0,top],[x1,top],[x1,bottom],[x0,bottom]])p.push(...at(x,y))
+      index.push(k,k+1,k+2,k,k+2,k+3)
+    }
+    g.setAttribute('position',new Float32BufferAttribute(p,3))
+    g.setIndex(index)
+    if(lip)g.setAttribute('lipBand',new Float32BufferAttribute(Array(p.length/3).fill([1,-1,1]).flat(),3))
+    else g.userData.dental=true
+    return new Mesh(g)
+  }
+  // The surfaces follow the last figure.update (built on demand, in the probe camera).
+  const surfaces=()=>{
+    if(!last||last.live)return {mesh:null,teeth:null}
+    const k=apart?0:TOUCH(last)
+    return {mesh:quads([...k?[[300,300+k,384,410]]:[],...k<40?[[300+k,340,385,410]]:[]],true),teeth:quads([[300,340,370,384]],false)}
+  }
+  const figure={group:{position:new Vector3(),getObjectByName:()=>surfaces().teeth},get mesh(){return surfaces().mesh},
+    update(m){last=m;updates.push(m)},get last(){return last}}
+  const shadows=[]
+  const renderer={getRenderTarget:()=>null,setRenderTarget(){},clear(){},readRenderTargetPixels(){},shadowMap:{needsUpdate:false},
+    render(_,v){view=v;shadows.push(renderer.shadowMap.needsUpdate);renderer.shadowMap.needsUpdate=false}}
+  const widths=[]
+  const ctx={widths,shadows,updates,LIVE,shared,model:LIVE,activeFile:'live',
+    stage:{renderer,figure,scene:{},restoreFigure(){figure.update(ctx.model)}},body:{jointNames:['head']},
+    fitIdentity:(_,s)=>{
+      widths.push(s.head.values.mouthWidth);ctx.activeFile='probe'
+      shared[0]=1+(s.head.expression.upperLip??0)
+      return {positions:shared,raw:s.head.rawExpression,expr:s.head.expression,joints:[0,1.6,0]}
     }}
-  const widths=[],shadows=[]
-  renderer.shadowMap={needsUpdate:false}
-  const render=renderer.render
-  renderer.render=(...a)=>{shadows.push(renderer.shadowMap.needsUpdate);renderer.shadowMap.needsUpdate=false;return render(...a)}
-  return {widths,shadows,stage:{renderer,figure,scene:{}},body:{jointNames:['head']},
-    fitIdentity:(_,s)=>{widths.push(s.head.values.mouthWidth);return {raw:s.head.rawExpression,expr:s.head.expression,joints:[0,1.6,0]}}}
+  // The project's own state: is the figure, the live model's arrays and the active file all the project's?
+  ctx.isLive=()=>figure.last===LIVE&&shared[0]===0&&ctx.activeFile==='live'
+  return ctx
 }
 async function biteChoice(apart){
   // Committed at width 16; the width fit started from 0, so the probes do too.
   const ctx=stage(apart),state={head:{expression:{smile:.4,upperLip:.2},rawExpression:{},values:{mouthWidth:16}},look:{}}
   const probe=mouthChoiceProbe(ctx,state,undefined)
   ctx.widths.length=0
-  const probes=[]
+  const probes=[],after=[]
   const choices=await prepareChoices({state,start:0,photo:mouthGeometry(face(.2)),widthTarget:null,skip:new Set(['matched','closed','smile','open'])},
-    {contact:async(c,s)=>{const r=await probe.contact(c,s);probes.push([c.name,r.contact.touching,r.contact.paired]);return r},width:async()=>null,thumbnail:async()=>null})
+    {contact:async(c,s)=>{const r=await probe.contact(c,s);probes.push([c.name,r.contact.touching,r.contact.paired]);after.push(ctx.isLive());return r},
+      width:async()=>null,thumbnail:async()=>null})
   const shadowMap=ctx.stage.renderer.shadowMap.needsUpdate
   probe.dispose()
   // The matched mouth's own read (the drift reference) comes first.
   assert.deepEqual(probes[0],['matched',0,40])
   const n=probes.length-1
-  assert.deepEqual(ctx.widths,Array(1+n).fill(0))
-  // Every probe render (two on the first read) redraws the shadow map, and leaves it stale for the viewport.
-  assert.deepEqual(ctx.shadows,Array(2+n).fill(true))
+  // Two fits per probe (the read, then posing for the masks), all at width 0.
+  assert.deepEqual(ctx.widths,Array(2*(1+n)).fill(0))
+  // After every probe the figure is the project's again.
+  assert.deepEqual(after,Array(1+n).fill(true))
+  // Every read renders twice (its first frame would show the restored figure), each with a fresh shadow map, left stale for the viewport.
+  assert.deepEqual(ctx.shadows,Array(2*(1+n)).fill(true))
   assert.equal(shadowMap,true)
   return {...choices[3],probes:probes.slice(1)}
 }
@@ -170,6 +189,67 @@ test('bite contact through the live probe: depth-tested columns rank the poses, 
   const apart=await biteChoice(true)
   assert.deepEqual(apart.probes,[['bite',0,40],['bite-',0,40],['bite+',0,40],['biteL',0,40],['biteR',0,40],['biteLight',0,40]])
   assert.deepEqual([apart.raw,apart.expression],[{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},{smile:.4,upperLip:.5}])
+})
+
+test('probe reads never leave a probe pose: after every fit and read the live model, active file and figure are the project\'s',async()=>{
+  const ctx=stage(),state={head:{expression:{smile:.4,upperLip:.2},rawExpression:{},values:{mouthWidth:0}},look:{}}
+  const seen=[]
+  const probe=mouthChoiceProbe(ctx,state,undefined)
+  seen.push(ctx.isLive())
+  const r=await probe.contact({name:'bite+',expression:{upperLip:.65},raw:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1}})
+  seen.push(ctx.isLive())
+  await probe.thumbnail({...state,head:{...state.head,rawExpression:{mouthLowerLipBiteL:1}}})
+  seen.push(ctx.isLive())
+  probe.dispose()
+  // The contact was measured on the posed surfaces all the same.
+  assert.deepEqual(r.contact,{paired:40,touching:40})
+  // The picker's width fit: every detector read starts with the project's state already back.
+  const reads=[]
+  globalThis.stubDetect=async()=>{reads.push(ctx.isLive());return {points:face(0)}}
+  await fitMouthWidth(ctx,state,.6,undefined,async()=>{},true,true)
+  seen.push(ctx.isLive())
+  assert.deepEqual(seen,[true,true,true,true])
+  assert.equal(reads.length,3)
+  assert.deepEqual(reads,[true,true,true])
+})
+
+test('frontProbe defaults (the match\'s own fits): no fresh shadows, not isolated, the first read drawn twice and the rest once',async()=>{
+  const ctx=stage(),state={head:{expression:{},rawExpression:{},values:{mouthWidth:0}},look:{}}
+  let reads=0
+  globalThis.stubDetect=async()=>{reads++;return {points:face(0)}}
+  await fitMouthWidth(ctx,state,.6,undefined,async()=>{})
+  assert.equal(reads,3)
+  assert.deepEqual(ctx.shadows,[false,false,false,false])
+  assert.equal(ctx.stage.renderer.shadowMap.needsUpdate,false)
+  // Not isolated: the figure is left as the last read posed it (the match commits and redraws after).
+  assert.equal(ctx.updates.includes(ctx.LIVE),false)
+  assert.equal(ctx.activeFile,'probe')
+  // frontProbe itself (the iris, smile and eye fits call it with no options).
+  const bare=stage(),probe=frontProbe(bare,state,undefined)
+  await probe.read({raw:{},expr:{}});await probe.read({raw:{},expr:{}})
+  probe.dispose()
+  assert.deepEqual(bare.shadows,[false,false,false])
+  assert.equal(bare.stage.renderer.shadowMap.needsUpdate,false)
+  assert.equal(bare.updates.includes(bare.LIVE),false)
+})
+
+test('apply: a choice owns only the mouth channels, set over the expression and raw values the project has when clicked',()=>{
+  assert.deepEqual(MOUTH_CHANNELS,{expression:['jawOpen','upperLip','lowerLip','stretch'],raw:['mouthLowerLipBiteL','mouthLowerLipBiteR']})
+  // After the match: brows and gaze edited, a raw eye channel set.
+  const s={head:{expression:{smile:.5,upperLip:.25,jawOpen:.1,browInner:.4,lookX:.2},rawExpression:{eyeLookInL:.3},values:{mouthWidth:6,jaw:2}}}
+  // The choice carries the match-time smile (.9): only its mouth channels are used.
+  const bite={family:'bite',expression:{smile:.9,upperLip:.5},raw:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:0},mouthWidth:12}
+  applyMouthChoice(s,bite)
+  assert.deepEqual(s.head,{expression:{smile:.5,browInner:.4,lookX:.2,upperLip:.5},rawExpression:{eyeLookInL:.3,mouthLowerLipBiteL:1,mouthLowerLipBiteR:0},
+    values:{mouthWidth:12,jaw:2}})
+  assert.equal(currentChoice(s,[bite]),'bite')
+  // A later brow edit keeps the choice current; a mouth edit does not.
+  s.head.expression.browInner=.7
+  assert.equal(currentChoice(s,[bite]),'bite')
+  applyMouthChoice(s,{family:'open',expression:{smile:.9,jawOpen:.3,lowerLip:.3},raw:{},mouthWidth:8})
+  assert.deepEqual(s.head.expression,{smile:.5,browInner:.7,lookX:.2,jawOpen:.3,lowerLip:.3})
+  assert.deepEqual(s.head.rawExpression,{eyeLookInL:.3})
+  assert.equal(currentChoice(s,[bite]),null)
 })
 
 // An editor with the real undo contract (editor.js edit/remember/travel):

@@ -2,7 +2,7 @@
 // matched look, with the face fit's camera and the photo's own corner span.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {matchImage} from '../../src/app/match-image/index.js'
+import {matchImage,MOUTH_PICKER_TURN} from '../../src/app/match-image/index.js'
 import {photoMouthRatio} from '../../src/app/match-image/mouth.js'
 import {mouthGeometry} from '../../src/app/match-image/mouth-poses.js'
 import {face} from './fixtures/match-image.mjs'
@@ -113,4 +113,20 @@ test('mouth picker: the match commits the same state, edits and toast with or wi
     runs.push(JSON.stringify({s:ctx.s,log,order,rest}))
   }
   assert.equal(runs[0],runs[1])
+})
+
+test('mouth picker: offered up to and including a 15 degree turn or tilt of the face camera, either way, and not past it',async()=>{
+  assert.equal(MOUTH_PICKER_TURN,15)
+  const offered=[]
+  for(const cam of [{yaw:15,pitch:0},{yaw:-15,pitch:15},{yaw:0,pitch:-15},{yaw:15.01,pitch:0},{yaw:0,pitch:15.01},{yaw:-15.01,pitch:0},{yaw:0,pitch:-16}]){
+    const {ctx}=editor()
+    const offers=[]
+    ctx.dom.mouthPicker={offer:o=>offers.push(o)}
+    const {deps:d}=deps(widthFit)
+    const compute=d.compute
+    d.compute=async(...a)=>{const r=await compute(...a);return {...r,outcome:{...r.outcome,placements:[[r.outcome.placements[0][0],{x:0,height:.3,camera:{...cam,distance:3}}]]}}}
+    await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    offered.push(offers.length)
+  }
+  assert.deepEqual(offered,[1,1,1,0,0,0,0])
 })
