@@ -4,6 +4,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {matchImage} from '../../src/app/match-image/index.js'
 import {photoMouthRatio} from '../../src/app/match-image/mouth.js'
+import {mouthGeometry} from '../../src/app/match-image/mouth-poses.js'
 import {face} from './fixtures/match-image.mjs'
 
 globalThis.window??=new EventTarget()
@@ -63,4 +64,53 @@ test('mouth width: no change when the fit keeps the start, when the mouth is not
     assert.equal(ctx.s.head.values.mouthWidth,4)
     assert.doesNotMatch(log.toasts[0],/Mouth width/)
   }
+})
+
+// The mouth picker (match-image/mouth-picker.js) is offered after the commit,
+// with the face fit's camera, the photo's mouth geometry and the width fit's
+// start and target. Nothing about the match itself depends on it.
+const widthFit=async(c,state,target)=>({state,result:{value:16,start:4,before:.7,after:.75,target}})
+test('mouth picker: offered once after the commit, with the camera, the photo geometry and the width fit start and target',async()=>{
+  const {ctx}=editor()
+  const offers=[]
+  ctx.dom.mouthPicker={offer:o=>offers.push(o)}
+  const {deps:d}=deps(widthFit)
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.equal(offers.length,1)
+  const [o]=offers
+  assert.deepEqual([o.camera,o.start,o.widthTarget,o.photo],[camera,4,photoMouthRatio(smiling().points),mouthGeometry(smiling().points)])
+  assert.deepEqual(o.state,ctx.s)
+  assert.notEqual(o.state,ctx.s)
+  assert.equal(o.state.head.values.mouthWidth,16)
+})
+
+test('mouth picker: no width step leaves start at the committed width; not offered without a frontal face registration',async()=>{
+  for(const [variant,expect] of [['nowidth',{start:4,widthTarget:null}],['turned',null],['noplacement',null],['nocamera',{start:4,widthTarget:photoMouthRatio(smiling().points)}]]){
+    const {ctx}=editor()
+    const offers=[]
+    ctx.dom.mouthPicker={offer:o=>offers.push(o)}
+    const {deps:d}=deps(variant==='nowidth'?null:widthFit)
+    const compute=d.compute
+    if(variant==='turned')d.compute=async(...a)=>{const r=await compute(...a);return {...r,outcome:{...r.outcome,placements:[[r.outcome.placements[0][0],{x:0,height:.3,camera:{yaw:16,pitch:0,distance:3}}]]}}}
+    // A face placement need not carry a camera (the width fit then renders from the default).
+    if(variant==='nocamera')d.compute=async(...a)=>{const r=await compute(...a);return {...r,outcome:{...r.outcome,placements:[[r.outcome.placements[0][0],{x:0,height:.3}]]}}}
+    if(variant==='noplacement')d.compute=async(...a)=>{const r=await compute(...a);return {...r,outcome:{...r.outcome,placements:[]}}}
+    await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    assert.deepEqual(offers.map(({start,widthTarget})=>({start,widthTarget}))[0]??null,expect,variant)
+  }
+})
+
+// Invariant guard: main's match result is the same with the picker present
+// as without it (the picker only reads the committed state).
+test('mouth picker: the match commits the same state, edits and toast with or without the picker',async()=>{
+  const runs=[]
+  for(const picker of [false,true]){
+    const {ctx,log}=editor()
+    if(picker)ctx.dom.mouthPicker={offer(){}}
+    const {deps:d,order}=deps(widthFit)
+    const run=await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    const {mouthChoices,...rest}=run
+    runs.push(JSON.stringify({s:ctx.s,log,order,rest}))
+  }
+  assert.equal(runs[0],runs[1])
 })

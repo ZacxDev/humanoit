@@ -1,0 +1,228 @@
+// The mouth picker offered after a photo match (match-image/mouth-picker.js,
+// mouth-poses.js): the pose behind each option, the lip bite ranked by 3D
+// incisor-to-lip contact, and one click as one undoable edit.
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {register} from 'node:module'
+import {Vector3,Mesh,BufferGeometry,Float32BufferAttribute} from 'three'
+import {buildDentition} from '../../src/head/dentition.js'
+
+register('./fixtures/vite-url-loader.mjs',import.meta.url)
+register('./fixtures/stub-detect-loader.mjs',import.meta.url)
+const ROOT=process.env.MATCH_ROOT?'file://'+process.env.MATCH_ROOT+'/':new URL('../../',import.meta.url).href
+const context=()=>new Proxy({},{get:(_,k)=>k==='createImageData'||k==='getImageData'?(w,h)=>({data:new Uint8ClampedArray(4*(w||1)*(h||1))}):()=>{}})
+globalThis.document??={createElement:()=>({getContext:context,width:0,height:0})}
+const {mouthChoiceProbe}=await import(ROOT+'src/app/auto-align/fit-iris.js')
+const {mouthPoses,biteCandidates,mouthGeometry,geometryDrift}=await import(ROOT+'src/app/match-image/mouth-poses.js')
+const {FAMILIES,rankBite,fullContact,prepareChoices,applyMouthChoice,chooseMouth,currentChoice}=await import(ROOT+'src/app/match-image/mouth-picker.js')
+
+test('poses: one canonical pose per family from the detected expression, changing only the lip-parting channels',()=>{
+  assert.deepEqual(FAMILIES.map(f=>f.label),['Matched','Closed','Smile','Lip bite','Open'])
+  const detected={smile:.6,jawOpen:.12,upperLip:.3,blinkL:.2}
+  assert.deepEqual(mouthPoses(detected),{
+    closed:{name:'closed',expression:{smile:.6,blinkL:.2},raw:{}},
+    smile:{name:'upper',expression:{smile:.6,blinkL:.2,upperLip:.4},raw:{}},
+    open:{name:'open',expression:{smile:.6,jawOpen:.3,upperLip:.3,blinkL:.2,lowerLip:.3},raw:{}}})
+  // The round-12 lip bite: the rig's lower-lip bite channels, no roll-in, no jawBack.
+  assert.deepEqual(biteCandidates(detected).map(c=>[c.name,c.expression,c.raw]),[
+    ['bite',{smile:.6,blinkL:.2,upperLip:.5},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1}],
+    ['bite-',{smile:.6,blinkL:.2,upperLip:.35},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1}],
+    ['bite+',{smile:.6,blinkL:.2,upperLip:.65},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1}],
+    ['biteL',{smile:.6,blinkL:.2,upperLip:.5},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:0}],
+    ['biteR',{smile:.6,blinkL:.2,upperLip:.5},{mouthLowerLipBiteL:0,mouthLowerLipBiteR:1}],
+    ['biteLight',{smile:.6,blinkL:.2,upperLip:.35},{mouthLowerLipBiteL:.5,mouthLowerLipBiteR:.5}]])
+})
+
+test('drift: only a worse curvature or eye opening than the reference render counts, eye error over the photo\'s',()=>{
+  const photo={curve:.1,eye:.25,span:1},base={curve:.12,eye:.25,span:1}
+  assert.equal(geometryDrift(photo,{curve:.12,eye:.25,span:2},base),0)
+  assert.equal(+geometryDrift(photo,{curve:.17,eye:.2,span:1},base).toFixed(4),.25)
+  assert.equal(geometryDrift(photo,{curve:.1,eye:.25,span:1},base),0)
+  assert.equal(geometryDrift(photo,null,base),null)
+})
+
+// Contact per bite probe ([touching, paired, curve]); the matched mouth renders curve .1 like the photo.
+const contact={matched:[0,0,.1],bite:[3,8,.1],'bite-':[5,8,.16],'bite+':[0,8,.1],biteL:[5,8,.12],biteR:[0,6,.1],biteLight:[4,8,.1]}
+const contactOf=c=>{const [touching,paired,curve]=contact[c.name];return {geometry:{curve,eye:.3,span:1},contact:{touching,paired}}}
+const detected={smile:.5,jawOpen:.2}
+
+test('options: Matched as committed first, then the lip bite by contact (no photo comparison), then one canonical pose per family; each ready before its thumbnail',async()=>{
+  const calls=[],widths=[]
+  const state={head:{expression:detected,rawExpression:{},values:{mouthWidth:16,jaw:2}},look:{}}
+  const choices=await prepareChoices({state,start:4,photo:{curve:.1,eye:.3,span:1},widthTarget:.8},{
+    contact:async(c,s)=>{calls.push(['contact',c.name,s.head.values.mouthWidth]);return contactOf(c)},
+    width:async(s,target)=>{widths.push([s.head.expression,s.head.rawExpression,s.head.values.mouthWidth,target]);return 10+widths.length},
+    thumbnail:async s=>{calls.push(['thumbnail']);return 'thumb:'+JSON.stringify(s.head.expression)+':'+s.head.values.mouthWidth},
+    ready:c=>calls.push(['ready',c.family]),shown:c=>calls.push(['shown',c.family,c.thumbnail!=null])
+  })
+  assert.deepEqual(choices.map(c=>[c.family,c.name]),[['matched','matched'],['closed','closed'],['smile','upper'],['bite','biteL'],['open','open']])
+  // Every probe on the width the match's width fit started from (4).
+  assert.deepEqual(calls,[['ready','matched'],['thumbnail'],['shown','matched',true],
+    ['contact','matched',4],['contact','bite',4],['contact','bite-',4],['contact','bite+',4],['contact','biteL',4],['contact','biteR',4],['contact','biteLight',4],
+    ['ready','bite'],['thumbnail'],['shown','bite',true],['ready','closed'],['thumbnail'],['shown','closed',true],
+    ['ready','smile'],['thumbnail'],['shown','smile',true],['ready','open'],['thumbnail'],['shown','open',true]])
+  // Width fits from 4 for the four new poses; Matched keeps its committed 16.
+  assert.deepEqual(widths,[[{smile:.5,upperLip:.5},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:0},4,.8],[{smile:.5},{},4,.8],
+    [{smile:.5,upperLip:.4},{},4,.8],[{smile:.5,jawOpen:.3,lowerLip:.3},{},4,.8]])
+  assert.deepEqual(choices.map(c=>c.mouthWidth),[16,12,13,11,14])
+  assert.deepEqual(choices.map(c=>c.thumbnail),['thumb:{"smile":0.5,"jawOpen":0.2}:16','thumb:{"smile":0.5}:12',
+    'thumb:{"smile":0.5,"upperLip":0.4}:13','thumb:{"smile":0.5,"upperLip":0.5}:11','thumb:{"smile":0.5,"jawOpen":0.3,"lowerLip":0.3}:14'])
+  // bite- and biteL both touch in 5 columns; biteL drifts less from the photo's smile (.02 vs .06).
+  assert.deepEqual(choices[3].probes,[{name:'bite',touching:3,paired:8,drift:0},{name:'bite-',touching:5,paired:8,drift:.06},
+    {name:'bite+',touching:0,paired:8,drift:0},{name:'biteL',touching:5,paired:8,drift:.02},{name:'biteR',touching:0,paired:6,drift:0},
+    {name:'biteLight',touching:4,paired:8,drift:0}])
+})
+
+test('options: no width fit without a width target; bite probing stops at full contact; prepared families are skipped',async()=>{
+  const probed=[]
+  const state={head:{expression:detected,rawExpression:{},values:{mouthWidth:4}},look:{}}
+  const choices=await prepareChoices({state,start:4,photo:null,widthTarget:null,skip:new Set(['matched','smile'])},{
+    contact:async c=>{probed.push(c.name);return {geometry:{curve:.1,eye:.3,span:1},contact:c.name==='bite-'?{touching:7,paired:7}:{touching:3,paired:8}}},
+    width:async()=>assert.fail('no width fit without a width target'),thumbnail:async()=>null})
+  assert.deepEqual(probed,['matched','bite','bite-'])
+  assert.deepEqual(choices.map(c=>c?[c.name,c.mouthWidth]:null),[null,['closed',4],null,['bite-',4],['open',4]])
+})
+
+test('bite ranking: most touching columns, then least drift, then probe order; no contact keeps the canonical bite',()=>{
+  const r=(name,touching,drift)=>({name,touching,drift})
+  assert.equal(rankBite([r('bite',3,0),r('bite-',5,.06),r('bite+',0,0),r('biteL',5,.02)]).name,'biteL')
+  assert.equal(rankBite([r('bite',5,.02),r('bite-',5,.02),r('bite+',9,.5)]).name,'bite+')
+  assert.equal(rankBite([r('bite',5,.02),r('bite-',5,.02)]).name,'bite')
+  assert.equal(rankBite([r('bite',5,null),r('bite-',5,.3)]).name,'bite-')
+  assert.equal(rankBite([r('bite',0,0),r('bite+',0,0),r('biteR',null,0)]).name,'bite')
+  assert.equal(rankBite([r('bite',0,.3),r('bite+',0,0)]).name,'bite')
+  assert.deepEqual([fullContact({touching:7,paired:7}),fullContact({touching:6,paired:7}),fullContact({touching:0,paired:0}),fullContact(null)],
+    [true,false,false,false])
+})
+
+// A stub stage: the detector (stub-detect-loader.mjs) returns a face whose
+// lip midpoint rises with upperLip (so curvature moves with the pose); the
+// renderer poses an incisor quad (40 columns) over a lower-lip quad that
+// touches the incisors' bottom row in the first TOUCH(pose) columns and sits
+// one row lower in the rest (all of them, when `apart`).
+const pt=(x,y)=>({x,y,confidence:1})
+function face(upperLip=0){
+  const p=[]
+  Object.assign(p,{61:pt(-.25,0),291:pt(.25,0),13:pt(0,.02+upperLip*.1),14:pt(0,-.02),
+    33:pt(-.225,.25),133:pt(-.075,.25),159:pt(-.15,.27),145:pt(-.15,.23),263:pt(.225,.25),362:pt(.075,.25),386:pt(.15,.27),374:pt(.15,.23)})
+  return p
+}
+const TOUCH=({expr={},raw={}})=>!raw.mouthLowerLipBiteL?0:raw.mouthLowerLipBiteR!==1?10:{.5:20,.35:36,.65:40}[expr.upperLip]
+function stage(apart=false){
+  let last=null
+  globalThis.stubDetect=async()=>({points:face(last?.expr?.upperLip??0)})
+  const figure={group:{position:new Vector3()},update(m){last=m}}
+  const first=buildDentition().crowns[5].first
+  const renderer={getRenderTarget:()=>null,setRenderTarget(){},clear(){},readRenderTargetPixels(){},
+    render(_,view){
+      const at=(x,y)=>new Vector3(x/320-1,1-y/384,0).unproject(view).toArray()
+      function quads(boxes,lip){
+        const g=new BufferGeometry(),p=[],index=lip?[]:Array(first).fill(0)
+        for(const [x0,x1,top,bottom] of boxes){
+          const k=p.length/3
+          for(const [x,y] of [[x0,top],[x1,top],[x1,bottom],[x0,bottom]])p.push(...at(x,y))
+          index.push(k,k+1,k+2,k,k+2,k+3)
+        }
+        g.setAttribute('position',new Float32BufferAttribute(p,3))
+        g.setIndex(index)
+        if(lip)g.setAttribute('lipBand',new Float32BufferAttribute(Array(p.length/3).fill([1,-1,1]).flat(),3))
+        else g.userData.dental=true
+        return new Mesh(g)
+      }
+      const k=apart?0:TOUCH(last)
+      figure.mesh=quads([...k?[[300,300+k,384,410]]:[],...k<40?[[300+k,340,385,410]]:[]],true)
+      const teeth=quads([[300,340,370,384]],false)
+      figure.group.getObjectByName=()=>teeth
+    }}
+  const widths=[],shadows=[]
+  renderer.shadowMap={needsUpdate:false}
+  const render=renderer.render
+  renderer.render=(...a)=>{shadows.push(renderer.shadowMap.needsUpdate);renderer.shadowMap.needsUpdate=false;return render(...a)}
+  return {widths,shadows,stage:{renderer,figure,scene:{}},body:{jointNames:['head']},
+    fitIdentity:(_,s)=>{widths.push(s.head.values.mouthWidth);return {raw:s.head.rawExpression,expr:s.head.expression,joints:[0,1.6,0]}}}
+}
+async function biteChoice(apart){
+  // Committed at width 16; the width fit started from 0, so the probes do too.
+  const ctx=stage(apart),state={head:{expression:{smile:.4,upperLip:.2},rawExpression:{},values:{mouthWidth:16}},look:{}}
+  const probe=mouthChoiceProbe(ctx,state,undefined)
+  ctx.widths.length=0
+  const choices=await prepareChoices({state,start:0,photo:mouthGeometry(face(.2)),widthTarget:null,skip:new Set(['matched','closed','smile','open'])},
+    {contact:(c,s)=>probe.contact(c,s),width:async()=>null,thumbnail:async()=>null})
+  const shadowMap=ctx.stage.renderer.shadowMap.needsUpdate
+  probe.dispose()
+  const n=choices[3].probes.length
+  assert.deepEqual(ctx.widths,Array(1+n).fill(0))
+  // Every probe render (two on the first read) redraws the shadow map, and leaves it stale for the viewport.
+  assert.deepEqual(ctx.shadows,Array(2+n).fill(true))
+  assert.equal(shadowMap,true)
+  return choices[3]
+}
+
+test('bite contact through the live probe: depth-tested columns rank the poses, full contact stops the search, none keeps the canonical bite',async()=>{
+  const bite=await biteChoice(false)
+  assert.deepEqual(bite.probes,[{name:'bite',touching:20,paired:40,drift:.03},{name:'bite-',touching:36,paired:40,drift:.015},
+    {name:'bite+',touching:40,paired:40,drift:.045}])
+  assert.deepEqual([bite.name,bite.touching,bite.raw,bite.expression],['bite+',40,{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},{smile:.4,upperLip:.65}])
+  const apart=await biteChoice(true)
+  assert.deepEqual(apart.probes.map(p=>[p.name,p.touching,p.paired]),
+    [['bite',0,40],['bite-',0,40],['bite+',0,40],['biteL',0,40],['biteR',0,40],['biteLight',0,40]])
+  assert.deepEqual([apart.name,apart.raw,apart.expression],['bite',{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},{smile:.4,upperLip:.5}])
+})
+
+// An editor with the real undo contract (editor.js edit/remember/travel):
+// a commit edit snapshots the state before it; Undo restores that snapshot.
+function editor(s){
+  const ctx={s,loading:false,pending:null,undo:[],redo:[],edits:[],
+    edit(write,phase,options){
+      ctx.edits.push({phase,options})
+      const before=structuredClone(ctx.s)
+      write(ctx.s)
+      if(phase==='commit')ctx.undo.push({s:before});ctx.redo.length=0
+    },
+    travel(dir){
+      const from=dir<0?ctx.undo:ctx.redo,to=dir<0?ctx.redo:ctx.undo
+      to.push({s:structuredClone(ctx.s)});ctx.s=structuredClone(from.pop().s)
+    }}
+  return ctx
+}
+
+test('apply and undo: one click is one commit edit recorded in the project; Undo brings the matched mouth back',()=>{
+  const ctx=editor({name:'T',head:{expression:{smile:.5,upperLip:.25},rawExpression:{},values:{mouthWidth:16,jaw:2}},look:{skin:1}})
+  const before=structuredClone(ctx.s)
+  const choices=[
+    {family:'matched',expression:{smile:.5,upperLip:.25},raw:{},mouthWidth:16},
+    {family:'bite',expression:{smile:.5,upperLip:.5},raw:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:0},mouthWidth:12}]
+  assert.equal(currentChoice(ctx.s,choices),'matched')
+  assert.equal(chooseMouth(ctx,choices[1]),true)
+  assert.deepEqual(ctx.edits,[{phase:'commit',options:{panel:true}}])
+  assert.deepEqual(ctx.s,{name:'T',head:{expression:{smile:.5,upperLip:.5},rawExpression:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:0},
+    values:{mouthWidth:12,jaw:2},mouthChoice:'bite'},look:{skin:1}})
+  assert.equal(currentChoice(ctx.s,choices),'bite')
+  ctx.travel(-1)
+  assert.deepEqual(ctx.s,before)
+  assert.equal(currentChoice(ctx.s,choices),'matched')
+  ctx.travel(1)
+  assert.equal(currentChoice(ctx.s,choices),'bite')
+  ctx.loading=true
+  assert.equal(chooseMouth(ctx,choices[0]),false)
+  assert.equal(ctx.edits.length,1)
+})
+
+test('apply: without a fitted width the width stays; a closed detected mouth shows as Matched, not Closed',()=>{
+  const s={head:{expression:{},rawExpression:{},values:{mouthWidth:7}}}
+  applyMouthChoice(s,{family:'open',expression:{jawOpen:.3},raw:{}})
+  assert.deepEqual(s.head,{expression:{jawOpen:.3},rawExpression:{},values:{mouthWidth:7},mouthChoice:'open'})
+  const head={expression:{smile:.5},rawExpression:{},values:{mouthWidth:3}}
+  assert.equal(currentChoice({head},[{family:'closed',expression:{smile:.5},raw:{},mouthWidth:3},{family:'matched',expression:{smile:.5},raw:{},mouthWidth:3}]),'matched')
+})
+
+// Invariant guard: the recorded choice is outside a rigged character's identity.
+test('apply: the recorded choice is outside the rig identity key',async()=>{
+  const {identityKey}=await import(ROOT+'src/rig/schema.js')
+  const {project}=await import(ROOT+'src/app/models.js')
+  const s=project('neutral','epic')
+  const before=identityKey(s)
+  applyMouthChoice(s,{family:'bite',expression:{upperLip:.5},raw:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1}})
+  assert.equal(s.head.mouthChoice,'bite')
+  assert.equal(identityKey(s),before)
+})
