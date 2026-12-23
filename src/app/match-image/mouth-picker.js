@@ -85,6 +85,8 @@ export async function prepareChoices(info,deps){
   const matched={name:'matched',expression:{...detected},raw:{...state.head.rawExpression??{}}}
   const posed=(c,width=start)=>({...state,head:{...state.head,expression:{...c.expression},rawExpression:{...c.raw},
     ...(width===undefined?{}:{values:{...state.head.values,mouthWidth:width}})}})
+  // Preview and test contact with the same overrides a click preserves.
+  const keepRaw=c=>({...c,raw:swap(matched.raw,c.raw,MOUTH_CHANNELS.raw)})
   const canonical=mouthPoses(detected)
   const out=new Map()
   let n=0
@@ -107,14 +109,14 @@ export async function prepareChoices(info,deps){
     }else if(id==='bite'){
       // Drift is measured against the matched mouth's own render.
       const base=(await deps.contact(matched,posed(matched)))?.geometry,rows=[]
-      for(const c of biteCandidates(detected)){
+      for(const c of biteCandidates(detected).map(keepRaw)){
         const r=await deps.contact(c,posed(c))
         const drift=geometryDrift(photo,r?.geometry,base)
         rows.push({...c,touching:r?.contact?.touching??null,drift})
         if(fullContact(r?.contact))break
       }
       pose=rankBite(rows)
-    }else pose=canonical[id]
+    }else pose=keepRaw(canonical[id])
     if(id!=='matched'&&widthTarget>0){
       const fitted=await deps.width(posed(pose),widthTarget)
       if(fitted!=null)mouthWidth=fitted

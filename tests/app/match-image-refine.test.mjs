@@ -130,3 +130,42 @@ test('the front face fit gets the photo eye opening, and the mouth width only fo
   const smiling=faceTargets({...f,blendshapes:{mouthSmileLeft:.6,mouthSmileRight:.6}})
   assert.ok(smiling.mouthWidth>0)
 })
+
+test('smile targets use signed, roll-corrected subject sides, including mirrored retries',async()=>{
+  const {faceTargets}=await import('../../src/app/match-image/index.js')
+  const pt=(x,y)=>({x:-y,y:x})
+  const points={33:pt(-10,4),263:pt(10,4),61:pt(-5,.5),291:pt(5,1.5),13:pt(0,.1),14:pt(0,-.1)}
+  const read=(b={},p=points,retry=false)=>faceTargets({points:p,blendshapes:b,retry}).smileTarget
+  assert.deepEqual(read(),{left:.14925557853149837,right:.04975185951049946,mild:true})
+  assert.deepEqual(read({mouthSmileLeft:.2}),{left:.14925557853149837,right:.04975185951049946,mild:false})
+  assert.deepEqual(read({},{...points,33:points[263],263:points[33],61:points[291],291:points[61]},true),read())
+  assert.equal(read({},{...points,13:pt(0,.101)}),undefined)
+  assert.equal(read({},{...points,61:pt(-5,.199)}),undefined)
+  const boundary={...points,61:pt(-5,.2),291:pt(5,.2)}
+  assert.equal(read({},boundary).right,.02)
+  assert.equal(read({},{...boundary,13:pt(0,.101)}),undefined)
+  assert.equal(read({},{...points,13:{...points[13],confidence:0}}),undefined)
+  assert.equal(read({mouthPucker:.1}),undefined)
+  assert.equal(read({mouthFrownLeft:.25}),undefined)
+  assert.equal(read({},{...points,13:null}),undefined)
+})
+
+test('corner feedback corrects each side, respects sweep bounds and keeps the best valid read',async()=>{
+  const {chooseLift}=await import('../../src/app/match-image/smile.js')
+  const target={left:.16,right:.06,open:.3}
+  const reads=[{left:.04,right:.03},{left:.14,right:.07},{left:.16,right:.06,open:.1}]
+  const seen=[]
+  const best=await chooseLift(target,.9,async lift=>{
+    seen.push(lift)
+    return {open:.3,...reads.shift()}
+  })
+  assert.deepEqual(seen,[[0,0],[.75,.25],[.75,.17]])
+  assert.deepEqual(best.lift,[.75,.25])
+  assert.equal(await chooseLift(target,.8,async()=>null),null)
+  const cap=async (smile,mild)=>{const a=[]
+    await chooseLift({...target,mild},smile,async v=>{a.push(v);return {left:0,right:.1,open:.3}})
+    return a}
+  assert.deepEqual(await cap(.75,false),[[0,0],[1,0]])
+  assert.deepEqual(await cap(.751,false),[[0,0],[.75,0]])
+  assert.deepEqual(await cap(0,true),[[0,0],[.5,0]])
+})

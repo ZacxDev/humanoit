@@ -24,7 +24,7 @@ export {applyAlign}
 // `drawing` (autoAlign only) fits a drawing board's silhouettes, read with
 // `display`; `temporaryPhotos` marks wizard previews that are not board
 // attachments.
-export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJoints,mouthAware=false,hands,eyeOpen,mouthWidth,traceSmile,
+export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJoints,mouthAware=false,hands,eyeOpen,mouthWidth,smileTarget,traceSmile,
   drawing=false,display,temporaryPhotos=false}={}){
   const original=ctx.s
   const inspect=scope==='outline'
@@ -114,12 +114,9 @@ export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJo
         fit.state=await refine(fit.state,fit.placements,fit.info,fit.valid)
         const front=views.find(v=>v.angle==='Front')
         const camera=front&&(fit.placements.find(([key])=>key===front.key)?.[1].camera??pairs.find(p=>p.key===front.key).item().camera)
-        // Photo match: scale the smile so the render's eyes and mouth match
-        // the photo's (same detector). The mouth width itself is fitted after
-        // the appearance step (match-image/mouth.js): the matched look moves
-        // where the detector puts the lip corners.
-        if(front&&eyeOpen&&mouthWidth){
-          const smile=await fitSmileScale(ctx,fit.state,{open:eyeOpen,mouth:mouthWidth},camera,progress,traceSmile)
+        // Measure smile before appearance. Mouth width has its own later fit.
+        if(front&&ctx.body.engine==='epic'&&eyeOpen&&(smileTarget||mouthWidth)){
+          const smile=await fitSmileScale(ctx,fit.state,{open:eyeOpen,mouth:mouthWidth,smileTarget},camera,progress,traceSmile)
           if(smile){fit.state=smile.state;fit.info.smile=smile.result;fit.info.changed++}
         }
         await progress('Checking face fit',true)

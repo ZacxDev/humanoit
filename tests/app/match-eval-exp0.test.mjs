@@ -80,3 +80,11 @@ test('paired site count and medians cannot be rescued by an almost hidden patch'
   assert.equal(site().common,20)
   assert.equal(site().delta.dE,0)
 })
+
+test('smile controls remove fitted corner lift from all counterfactual renders',()=>{
+  const s={head:{expression:{smile:.6},rawExpression:{mouthCornerUpL:.7,mouthCornerUpR:.3,eyeLookInL:.1}}}
+  const v=variants(s,{smile:.6},{})
+  for(const k of ['off','unscaled','asymmetric'])assert.equal(v[k].head.rawExpression.mouthCornerUpL,undefined)
+  assert.equal(v.current.head.rawExpression.mouthCornerUpR,.3)
+  assert.equal(v.off.head.rawExpression.eyeLookInL,.1)
+})

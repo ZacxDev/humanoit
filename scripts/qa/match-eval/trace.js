@@ -28,7 +28,7 @@ export function features(face){
 
 export function variants(state,mapped,b){
   const {head}=state,raw={...head.rawExpression}
-  for(const k of Object.keys(raw))if(/^(CTRL_expressions\.)?mouthCornerPull[LR]$/.test(k))delete raw[k]
+  for(const k of Object.keys(raw))if(/^(CTRL_expressions\.)?mouthCorner(Pull|Up)[LR]$/.test(k))delete raw[k]
   const pose=(smile,rawExpression=raw)=>({...state,head:{...head,expression:{...head.expression,smile},rawExpression}})
   return {current:state,off:pose(0),unscaled:pose(mapped?.smile??0),
     asymmetric:pose(head.expression?.smile??0,{...raw,mouthCornerPullL:b?.mouthSmileLeft??0,mouthCornerPullR:b?.mouthSmileRight??0})}
