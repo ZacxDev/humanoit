@@ -169,3 +169,53 @@ test('corner feedback corrects each side, respects sweep bounds and keeps the be
   assert.deepEqual(await cap(.751,false),[[0,0],[.75,0]])
   assert.deepEqual(await cap(0,true),[[0,0],[.5,0]])
 })
+
+test('saturated mild lift preserves side ratio, strong bilateral lift has a joint limit',async()=>{
+  const {chooseLift}=await import('../../src/app/match-image/smile.js')
+  async function first(left,right,mild,pull){
+    const probes=[]
+    await chooseLift({left,right,mild,open:.3},pull,async v=>{
+      probes.push(v)
+      return {left:0,right:0,open:.3}
+    })
+    return probes[1]
+  }
+  assert.deepEqual(await first(.09,.18,true,0),[.25,.5])
+  assert.deepEqual(await first(.18,.09,true,0),[.5,.25])
+  assert.deepEqual(await first(.18,.18,false,.94),[.62,.62])
+  assert.deepEqual(await first(.18,.06,false,.94),[.75,.5])
+  assert.deepEqual(await first(.18,.18,false,.75),[1,1])
+})
+
+test('per-eye guard catches cancellation and retries a smaller mild pose',async()=>{
+  const {chooseLift,apertures}=await import('../../src/app/match-image/smile.js')
+  const p=(x,y)=>({x,y})
+  const points={33:p(0,0),133:p(2,0),159:p(1,.4),145:p(1,0),263:p(6,0),362:p(4,0),386:p(5,.6),374:p(5,0)}
+  assert.deepEqual(apertures({points}),[.3,.2])
+  assert.deepEqual(apertures({points,retry:true}),[.2,.3])
+  const seen=[]
+  const best=await chooseLift({left:.12,right:.06,mild:true,open:.25,eyes:[.3,.2]},0,async v=>{
+    seen.push(v)
+    return {open:.25,eyes:v[0]===.5?[.28,.22]:[.3,.2],left:.12*v[0],right:.12*v[1]}
+  })
+  assert.deepEqual(seen,[[0,0],[.5,.25],[.25,.13]])
+  assert.deepEqual(best.lift,[.25,.13])
+})
+
+test('bounded pull alternative requires both narrow eyes and excess span, and must win',async()=>{
+  const {chooseSmile}=await import('../../src/app/match-image/smile.js')
+  const run=async(mouth,eyes,worse=false,altEyes=[.3,.3])=>{
+    const calls=[]
+    const result=await chooseSmile({open:.3,eyes:[.3,.3],mouth:.6,left:.1,right:.1},.94,async (lift,pull)=>{
+      calls.push(pull)
+      return pull===.94?{mouth,eyes,left:.1,right:.1,open:.27}:
+        {mouth:.6,eyes:altEyes,left:worse ? .2 : .1,right:.1,open:.3}
+    })
+    return [result.scale,calls]
+  }
+  assert.deepEqual(await run(.629,[.26,.29]),[.75,[.94,.7]])
+  assert.deepEqual(await run(.629,[.26,.3]),[1,[.94]])
+  assert.deepEqual(await run(.627,[.26,.29]),[1,[.94]])
+  assert.deepEqual(await run(.629,[.26,.29],true),[1,[.94,.7]])
+  assert.deepEqual(await run(.629,[.26,.29],false,[.3,.325]),[1,[.94,.7]])
+})

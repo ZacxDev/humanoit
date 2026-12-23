@@ -88,3 +88,10 @@ test('smile controls remove fitted corner lift from all counterfactual renders',
   assert.equal(v.current.head.rawExpression.mouthCornerUpR,.3)
   assert.equal(v.off.head.rawExpression.eyeLookInL,.1)
 })
+
+test('noLift isolates vertical motion at the selected pull and width',()=>{
+  const s={head:{expression:{smile:.7},rawExpression:{mouthCornerUpL:.8,mouthCornerPullR:.65},values:{mouthWidth:-12}}}
+  const v=variants(s,{smile:.94},{})
+  assert.deepEqual(v.noLift.head,{expression:{smile:.7},rawExpression:{mouthCornerPullR:.65},values:{mouthWidth:-12}})
+  assert.equal(v.current.head.rawExpression.mouthCornerUpL,.8)
+})

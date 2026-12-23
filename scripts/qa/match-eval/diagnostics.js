@@ -68,6 +68,8 @@ function projection(ctx,m,view,head){
     if(key)spans[key]={mm:1000*vertex(i).distanceTo(vertex(j)),px:768*Math.hypot(points[l].x-points[r].x,points[l].y-points[r].y)}
   }
   project(2905,13);project(12691,14)
+  project(2879,17);project(2977,152)
+  spans.chin={mm:1000*vertex(2879).distanceTo(vertex(2977)),px:768*Math.hypot(points[17].x-points[152].x,points[17].y-points[152].y)}
   return {channels,points,spans,measures:features({points})}
 }
 

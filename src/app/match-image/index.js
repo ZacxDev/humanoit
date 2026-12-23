@@ -10,7 +10,7 @@ import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
 import {applyNose} from './nose/apply.js'
 import {mouthGeometry} from './mouth-poses.js'
-import {smileTarget} from './smile.js'
+import {smileTarget,apertures} from './smile.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
@@ -19,7 +19,10 @@ export function faceTargets(face){
   const out={eyeOpen:eyeOpening(face.points)}
   if(mouthWeight(blendshapesOf(face))<1)out.mouthWidth=photoMouthRatio(face.points)
   const target=smileTarget(face)
-  if(target)out.smileTarget=target
+  if(target){
+    const eyes=apertures(face)
+    out.smileTarget=eyes?{...target,eyes}:target
+  }
   return out
 }
 import {freckleScore,freckleLook} from './freckles.js'
