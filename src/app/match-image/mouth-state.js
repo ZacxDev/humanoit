@@ -1,3 +1,5 @@
+import {acceptedMouthLabel} from './mouth-label.js'
+
 // Mouth appearance read from the photo, not from blendshapes. MediaPipe reads
 // a lower-lip bite (upper teeth resting on the lower lip) as mouthStretch plus
 // mouthUpperUp with mouthRollLower 0; the rig renders those channels as both
@@ -299,35 +301,31 @@ export function refinements(c){
   return []
 }
 
-// Preserve the exposure of a close detected pose, or soften a one-sided
-// bite toward a competing upper smile. These probes still have to win.
-function lightBites(base,ordinary,side,margin){
+// With an explicit bite label, search the whole family without using
+// ordinary renders to decide which variants deserve a measurement.
+function biteFamily(bite,expression){
   const half={mouthLowerLipBiteL:.5,mouthLowerLipBiteR:.5}
-  if(ordinary===base){
-    const a=base.read.appearance
-    if(!base.expression.upperLip||!a.teethCols)return []
-    // Keep the detected pose, including its opening. Try full pressure
-    // before additional lift, coalescing the upper limit at 1.
-    const lift=base.expression.upperLip
-    const poses=[{name:'bitePose',expression:{...base.expression},raw:half}]
-    const lifts=[...new Set([lift,round(lift+REFINE_STEP),1])]
-    for(const [i,upperLip] of lifts.entries()){
-      poses.push({name:'biteFull'+i,expression:{...base.expression,upperLip},raw:{...BITE_RAW}})
-    }
-    // Depression pulls the lower lip away even at full bite pressure.
-    // Release it independently of stretch and jaw before changing either.
-    if(base.expression.lowerLip)poses.push({name:'biteRelease',
-      expression:{...base.expression,lowerLip:0},raw:{...BITE_RAW}})
-    return poses
-  }
-  if(!ordinary.name.startsWith('upper'))return []
-  const lift=upperLip=>({...ordinary.expression,upperLip})
-  const out=[{name:'biteLight',expression:lift(round(BITE_UPPER_LIP-REFINE_STEP)),raw:half}]
-  if(side&&Math.abs(side.score-ordinary.score)<=margin){
-    const raw={mouthLowerLipBiteL:side.raw.mouthLowerLipBiteL/2,mouthLowerLipBiteR:side.raw.mouthLowerLipBiteR/2}
-    out.push({name:'biteBlend',expression:lift(round((ordinary.expression.upperLip+side.expression.upperLip)/2)),raw})
-  }
-  return out
+  const lift=round(BITE_UPPER_LIP-REFINE_STEP)
+  const out=[bite,...refinements(bite),
+    {name:'biteLight',expression:{...bite.expression,upperLip:lift},raw:half},
+    {name:'bitePose',expression:{...expression},raw:half}]
+  // Interpolate both sides toward the standard upper lift, without probing
+  // the upper family. Deduplicate poses that coincide on a neutral input.
+  for(const side of ['L','R'])out.push({name:'biteBlend'+side,
+    expression:{...bite.expression,upperLip:round((UPPER_LIP+BITE_UPPER_LIP)/2)},
+    raw:{mouthLowerLipBiteL:side==='L'?.5:0,mouthLowerLipBiteR:side==='R'?.5:0}})
+  const start=expression.upperLip??0
+  const lifts=[...new Set([start,round(start+REFINE_STEP),1])]
+  for(const [i,upperLip] of lifts.entries())
+    out.push({name:'biteFull'+i,expression:{...expression,upperLip},raw:{...BITE_RAW}})
+  if(expression.lowerLip)out.push({name:'biteRelease',expression:{...expression,lowerLip:0},raw:{...BITE_RAW}})
+  const seen=new Set()
+  return out.filter(c=>{
+    const key=JSON.stringify([OPENING.map(k=>c.expression[k]??0),c.raw])
+    if(seen.has(key))return false
+    seen.add(key)
+    return true
+  })
 }
 
 // A nearly shut baseline eye makes relative motion very expensive.
@@ -347,78 +345,41 @@ export function stateScore(target,read,base,weights={}){
   return +(d+geometry*g).toFixed(4)
 }
 
-// Visible contact alone also occurs on upper smiles. Only break a close
-// score tie if the projected tooth area is closer to the photo as well.
-const toothArea=a=>a.grid.reduce((n,c)=>n+c.split(tooth).length-1,0)
-export function contactPriority(target,pick,score,ordinary,otherScore,margin=KEEP_MARGIN){
-  if(!photoReadsAsBite(target)||!(pick.appearance?.touching>0)||score==null||otherScore==null||
-    score>+(otherScore+margin).toFixed(4)||!target.grid||!pick.appearance.grid||!ordinary.appearance?.grid)return false
-  const area=toothArea(target)
-  return Math.abs(toothArea(pick.appearance)-area)<Math.abs(toothArea(ordinary.appearance)-area)
-}
-
-// Analysis by synthesis: render each candidate state (measure(c) ->
-// {appearance, geometry} read off the render by the photo's detector, or
-// null), score it on the photo's mouth appearance (target), and keep a
-// non-baseline state on a margin win or guarded contact. Returns a trace even
-// when the baseline wins. Pure apart from measure.
+// No label means main's detected pose and ordinary width fit. The caller
+// skips this search entirely. Baseline supplies the geometry reference.
 export async function chooseMouthState(target,expression,measure,weights={}){
-  const {margin=KEEP_MARGIN}=weights
-  if(!target)return null
+  const accepted=acceptedMouthLabel(target?.mouthLabel)
+  if(!accepted)return null
   const tried=[]
-  const run=async c=>{
-    const read=await measure(c)
-    const row={name:c.name,expression:c.expression,raw:c.raw,read}
+  const [first,...all]=mouthCandidates(expression)
+  const read=await measure(first)
+  if(!read?.appearance||!read.geometry)return null
+  const base={...first,read,score:stateScore(target,read,read,weights)}
+  if(!Number.isFinite(base.score))return null
+  tried.push(base)
+  const probe=async c=>{
+    const r=await measure(c)
+    const row={...c,read:r,score:r?stateScore(target,r,read,weights):null}
     tried.push(row)
     return row
   }
-  const [first,...all]=mouthCandidates(expression)
-  const base=await run(first)
-  if(!base.read?.appearance||!base.read.geometry)return null
-  base.score=stateScore(target,base.read,base.read,weights)
-  if(base.score==null)return null
-  const score=async c=>{
-    const r=await run(c)
-    r.score=r.read?stateScore(target,r.read,base.read,weights):null
-    return r
-  }
-  // The canonical pose can lose by a large margin even when a lift
-  // refinement wins. Prune by photo evidence before paying for any probes.
-  let best=base,bite=null
-  for(const c of all){
-    if(c.name==='bite'){
-      if(photoReadsAsBite(target))bite=await score(c)
-      continue
+  const candidate=all.find(c=>c.name===accepted.label)
+  let best=null
+  if(accepted.label==='bite'){
+    for(const c of biteFamily(candidate,first.expression)){
+      const row=await probe(c)
+      if(row.read?.appearance?.touching>0&&Number.isFinite(row.score)&&(!best||row.score<best.score))best=row
     }
-    const r=await score(c)
-    if(r.score!=null&&r.score<best.score)best=r
-  }
-  if(best.score<base.score-margin){
-    for(const c of refinements(best)){
-      const r=await score(c)
-      if(r.score!=null&&r.score<best.score)best=r
+  }else if(candidate){
+    const row=await probe(candidate)
+    if(Number.isFinite(row.score)&&row.score<base.score-(weights.margin??KEEP_MARGIN)){
+      best=row
+      for(const c of refinements(candidate)){
+        const refined=await probe(c)
+        if(Number.isFinite(refined.score)&&refined.score<best.score)best=refined
+      }
     }
   }
-  const closest=best,ordinary=best.score<base.score-margin?best:base
-  if(bite){
-    const limit=base.score-Math.min(margin,margin*base.score)
-    let side=null,priority=null
-    const consider=r=>{
-      if(r.score==null||!(r.read.appearance.touching>0))return
-      const n=r.read.appearance.touching,previous=priority?.read.appearance.touching
-      if(!closest.name.startsWith('open')&&contactPriority(target,r.read,r.score,ordinary.read,closest.score,margin)&&
-        (!priority||n>previous||(n===previous&&r.score<priority.score)))priority=r
-      if((r.name==='biteL'||r.name==='biteR')&&(!side||r.score<side.score))side=r
-      if(r.score<limit&&r.score<best.score)best=r
-    }
-    consider(bite)
-    for(const c of refinements(bite))consider(await score(c))
-    if(best===ordinary){
-      for(const c of lightBites(base,ordinary,side,margin))consider(await score(c))
-    }
-    if(best===closest&&priority)best=priority
-  }
-  if(!best.name.startsWith('bite'))best=ordinary
-  if(best===base)return {kept:'baseline',before:base.score,tried}
+  if(!best)return {kept:'baseline',before:base.score,tried}
   return {kept:best.name,name:best.name,expression:best.expression,raw:best.raw,before:base.score,after:best.score,tried}
 }

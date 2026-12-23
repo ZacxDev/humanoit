@@ -1,3 +1,4 @@
+import {acceptedMouthLabel,noMouthLabel} from './mouth-label.js'
 import {applyAlign,fitLabels} from '../auto-align/apply.js'
 import {applyAppearance} from '../appearance/apply.js'
 import {cancellable} from '../auto-align/progress.js'
@@ -77,6 +78,7 @@ export const defaults={
     const [{fitNoseToPhoto},{installedModelBytes,modelsInstalled}]=await Promise.all([import('./nose/step.js'),import('../package-install.js')])
     return fitNoseToPhoto(ctx,state,camera,image,face,{installed:modelsInstalled,bytesOf:installedModelBytes,progress})
   },
+  mouthLabel:noMouthLabel,
   mouthState:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthState(...args),
   // Optional: without the face-parser package the mouth state is not read.
   mouthParser:async()=>(await import('../auto-align/detect.js')).loadMouthParser().catch(()=>null),
@@ -259,11 +261,18 @@ export async function matchImage(ctx,file,deps=defaults){
       // Neither detector found anything: say what they cannot read.
       if(!classified.person)return {error:found.error==='No clear pose'?'No face or body found. Side-on and turned-away heads are not detected: try a photo facing the camera.':found.error??'No person found in that photo.'}
       const plan=planMatch(classified,{locked,fixed:!!ctx.fixed,engine:original.engine})
+      let mouthLabel=null
+      const widthIndex=plan.steps.findIndex(s=>s.region==='mouth')
+      if(widthIndex>=0&&deps.mouthLabel){
+        try{mouthLabel=acceptedMouthLabel(await deps.mouthLabel())}
+        catch{ /* An unavailable provider leaves the local fit unchanged. */ }
+        if(mouthLabel)plan.steps.splice(widthIndex,0,{region:'mouthState'})
+      }
       // A hairstyle needs a MetaHuman's strand renderer, the check upstream's
       // hair design tools make (automation/design.js). Others keep only the colour.
       const hairCapable=original.engine==='epic'
       const base=ctx.snapshot()
-      let state=base,facePlacement,mouthPick=null
+      let state=base,facePlacement,mouthPick=null,labeledSearch=false
       const steps=[]
       const done=(step,applied,results=[])=>{
         state=applyStep(structuredClone(state),{step,applied})
@@ -353,6 +362,8 @@ export async function matchImage(ctx,file,deps=defaults){
             const target=parse?mouthAppearance(found.face.photo,found.face.points,parse):null
             if(!target)continue
             target.geometry=mouthGeometry(found.face.points)
+            target.mouthLabel=mouthLabel
+            labeledSearch=true
             const pick=await deps.mouthState(ctx,state,target,facePlacement.camera,watch.progress,parse)
             if(stopped())return {cancelled:true}
             if(pick?.name){
@@ -367,7 +378,7 @@ export async function matchImage(ctx,file,deps=defaults){
             // the photo; a mouth the shape fit already sized has no target.
             const target=faceTargets(found.face).mouthWidth
             if(!deps.mouth||!facePlacement||!target)continue
-            const fit=await deps.mouth(ctx,state,target,facePlacement.camera,watch.progress)
+            const fit=await deps.mouth(ctx,state,target,facePlacement.camera,watch.progress,labeledSearch)
             if(stopped())return {cancelled:true}
             if(fit){
               done(step,fit.result)

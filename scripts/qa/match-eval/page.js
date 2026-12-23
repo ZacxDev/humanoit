@@ -31,7 +31,7 @@ async function segmentCategories(canvas){
 }
 const canvasPixels=c=>({width:c.width,height:c.height,data:c.getContext('2d').getImageData(0,0,c.width,c.height).data})
 
-export async function evaluate({bytes,type,crop,view,capture=false}){
+export async function evaluate({bytes,type,crop,view,capture=false,mouthLabel=null}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
   let blob=new Blob([new Uint8Array(bytes)],{type})
@@ -52,6 +52,7 @@ export async function evaluate({bytes,type,crop,view,capture=false}){
   let found,camera=null,faceFit=false
   let pixels=null
   const deps={...defaults,
+    mouthLabel:async()=>mouthLabel,
     detect:async image=>(found=await defaults.detect(image)),
     pixels:image=>(pixels=defaults.pixels(image)),
     compute:async(c,pairs,face,scope,o)=>{
@@ -109,7 +110,7 @@ export async function evaluate({bytes,type,crop,view,capture=false}){
     gates.freckles=fr&&{score:fr.score!=null?+fr.score.toFixed(3):null,count:fr.count??null,sharp:fr.sharp!=null?+fr.sharp.toFixed(4):null,pupils:fr.pupils!=null?+fr.pupils.toFixed(1):null,reason:fr.reason??null,cheeks:fr.cheeks??null,nose:fr.nose??null}
   }
   const slimHead=h=>h&&{...h,blob:h.blob&&(({members,...b})=>b)(h.blob)}
-  const result={seconds,toasts,steps,notes:plan?.notes??[],classified:classified&&{...classified,head:slimHead(classified.head)},camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},
+  const result={seconds,toasts,steps,mouthLabel,notes:plan?.notes??[],classified:classified&&{...classified,head:slimHead(classified.head)},camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},
     found:found&&{face:slimFace(face),pose:found.pose&&{points:found.pose.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))},
       hair:rle(found.hair),hands:found.hands?.length??0,error:found.error,segment:!!found.segment,segmentError:found.segmentError??null},
     region:M.regionClass(classified,plan?.steps??[]),planned:plan?.steps?.map(s=>s.region)??[]}

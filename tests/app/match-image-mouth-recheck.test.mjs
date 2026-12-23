@@ -56,15 +56,14 @@ function stage(){
 }
 const recheck=target=>recheckMouthState(stage(),{head:{expression:{}},look:{}},target,undefined,CHOSEN,BASELINE,async()=>{},parse)
 
-test('recheck: a bite that no longer beats the baseline at the new width is dropped, though it reads as a bite',async()=>{
-  // The photo's profile is the upper-teeth one, but its shape reads as a bite: round 4 kept the bite here for its
-  // shape alone.
+test('recheck: a confirmed bite keeps contact even when the baseline scores better',async()=>{
+  // High-confidence selection only requires continued contact.
   const photo={...mouthAppearance(UPPER.pixels,UPPER.points,parse),teethCols:27,lowerLipRatio:1,opening:.14}
   const {reads,...r}=await recheck(photo)
   // Same scenes as below in reverse order. The legacy row score was .6655.
   assert.equal(reads.baseline.appearance.grid[13][40],'6')
   assert.equal(reads.chosen.appearance.grid[13][40],'7')
-  assert.deepEqual(r,{keep:false,chosen:.4399,baseline:0})
+  assert.deepEqual(r,{keep:true,chosen:.4399,baseline:0})
 })
 
 test('recheck: a bite still nearer than the baseline at the new width stays',async()=>{
@@ -96,4 +95,14 @@ test('refresh shadow maps for each mouth draw, including warmup, and invalidate 
   assert.deepEqual(draws,[true,true,true])
   assert.equal(renderer.shadowMap.needsUpdate,true)
   assert.equal(renderer.shadowMap.autoUpdate,false)
+})
+
+test('main width path does not request candidate shadow refresh by default',async()=>{
+  const {fitMouthWidth}=await import(ROOT+'src/app/auto-align/fit-iris.js')
+  const ctx=stage(),renderer=ctx.stage.renderer,draws=[]
+  renderer.shadowMap={enabled:true,autoUpdate:false,needsUpdate:false}
+  renderer.render=()=>{draws.push(renderer.shadowMap.needsUpdate)}
+  await fitMouthWidth(ctx,{head:{expression:{}},look:{}},.6,undefined,async()=>{})
+  assert.deepEqual(draws,[false,false,false,false])
+  assert.equal(renderer.shadowMap.needsUpdate,false)
 })

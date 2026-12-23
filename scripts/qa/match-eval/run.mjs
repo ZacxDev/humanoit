@@ -5,7 +5,7 @@
 // them with download.mjs first.
 //
 //   HUMANOIT_URL=http://127.0.0.1:5875/ CHROME=$(which chromium) \
-//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--software] [--capture-mouth-candidates]
+//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--software] [--capture-mouth-candidates] [--mouth-labels FILE]
 //
 // Renders on the host GPU by default (renderer.mjs GPU_ARGS, ANGLE/OpenGL);
 //   the run exits 3 without a report if the page reports a software,
@@ -26,6 +26,7 @@ import {readFile,writeFile,mkdir,realpath} from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
 import {join,resolve,sep} from 'node:path'
 import {parseArgs} from 'node:util'
+import {loadMouthLabels} from './mouth-labels.mjs'
 import {saveCandidates,writeBlindSet} from './mouth-files.mjs'
 import {rowOf} from './measures.js'
 import {writeReport} from './report.mjs'
@@ -35,7 +36,7 @@ import {renderMode,chromiumArgs,rendererProblem,withTimeout,NO_GPU_HINT} from '.
 let arg
 try{({values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
   only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},software:{type:'boolean',default:false},
-  'capture-mouth-candidates':{type:'boolean'},
+  'capture-mouth-candidates':{type:'boolean'},'mouth-labels':{type:'string'},
   manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}}))}catch(e){console.error(`usage: ${e.message}`);process.exit(2)}
 const mode=renderMode({software:arg.software})
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').replace(/\/?$/,'/')
@@ -47,6 +48,8 @@ const manifest=JSON.parse(await readFile(arg.manifest,'utf8'))
 const extra=arg.extra?JSON.parse(await readFile(arg.extra,'utf8')).images.map(i=>({...i,private:true})):[]
 const only=arg.only?.split(',')
 const images=[...manifest.images,...extra].filter(i=>!only||only.includes(i.key))
+const labelFor=await loadMouthLabels(arg['mouth-labels'])
+if(arg['mouth-labels'])console.error('Accepted mouth labels',images.filter(i=>labelFor(i.key)).length,'of',images.length)
 const capture=arg['capture-mouth-candidates'],cards=[]
 if(capture&&(!only||!images.length||images.length!==only.length||new Set(only).size!==only.length))
   throw Error('Capture requires --only with explicit, unique manifest keys')
@@ -93,6 +96,7 @@ let fatal=null,captureError=null
 
 const rows=[]
 async function one(image){
+  const mouthLabel=labelFor(image.key)
   const context=await browser.newContext({viewport:{width:1200,height:900}})
   const page=await context.newPage()
   page.setDefaultTimeout(900000)
@@ -126,11 +130,11 @@ async function one(image){
       if(why){fatal??=why;throw new Error(why)}
     }
     const bytes=[...await readFile(join(arg.images,image.file??image.key+'.jpg'))]
-    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{capture,bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region})
+    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{mouthLabel,capture:capture&&!!mouthLabel,bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region})
   }catch(e){result={error:String(e?.message||e)}}
   for(const [o,n] of applied)if(n!==1)result={...result,error:`override ${o.file} '${o.from}' matched ${n}× (must be exactly 1)`}
   await context.close()
-  if(capture&&!result.mouthCapture)captureError??=image.key+': '+(result.error??'Missing candidate capture')
+  if(capture&&mouthLabel&&!result.mouthCapture)captureError??=image.key+': '+(result.error??'Missing candidate capture')
   if(result.mouthCapture)await saveCandidates(out,image.key,result,cards)
   if(result.viewPng){await writeFile(join(out,image.key+'.view.png'),Buffer.from(result.viewPng.split(',')[1],'base64'));delete result.viewPng}
   if(result.renderPng){await writeFile(join(out,image.key+'.render.png'),Buffer.from(result.renderPng.split(',')[1],'base64'));delete result.renderPng}
@@ -153,7 +157,7 @@ if(fatal){
 }
 if(capture){
   if(captureError)throw Error(captureError)
-  if(!cards.length||rows.length!==images.length)throw Error('Incomplete capture')
+  if(rows.length!==images.length)throw Error('Incomplete capture')
   await writeBlindSet(out,cards)
 }
 await writeReport(out,rows,label)

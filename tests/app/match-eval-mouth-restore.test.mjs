@@ -30,7 +30,7 @@ function fixture(t){
   // A later committed look must never be fitted during capture or cleanup.
   const ctx={get s(){throw Error('Accessed committed wig')},stage:{figure,renderer},body:{jointNames:['head']},
     fitIdentity:(_,s)=>({joints:[0,1.6,0],head:s.head})}
-  const run=capture=>fitMouthState(ctx,state,{teethCols:0,grid:Array(27).fill('6'.repeat(60))},
+  const run=capture=>fitMouthState(ctx,state,{mouthLabel:{label:'upper',confidence:'high'},teethCols:0,grid:Array(27).fill('6'.repeat(60))},
     undefined,async()=>{},parse,capture)
   return {ctx,state,points,figure,run}
 }
@@ -51,7 +51,7 @@ test('capture observes each original detection in order on one probe before widt
       finished=true
     }
   })
-  assert.deepEqual(seen,[0,1,2])
+  assert.deepEqual(seen,[0,1])
   assert.equal(finished,true)
   assert.deepEqual(pick,await run())
 })

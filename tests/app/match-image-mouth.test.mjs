@@ -85,6 +85,7 @@ const parser=(rgba,size)=>new Uint8Array(size*size).fill(6)
 function stateDeps({pick=bite,recheck={keep:true,chosen:.1,baseline:.3}}={}){
   const {deps:d,order}=deps(async(c,state,target)=>({state,result:{value:16,start:4,before:.7,after:.75,target}}),{pose:null,face:withPhoto()})
   const seen=[]
+  d.mouthLabel=async()=>({label:'bite',confidence:'high'})
   d.mouthParser=async()=>parser
   d.mouthState=async(c,state,target,cam,progress,parse)=>{order.push('mouthState');seen.push({lip:state.look.lipCorners,target,cam,parse});return pick}
   d.mouthRecheck=async(c,state,target,cam,chosen,baseline,progress,parse)=>{order.push('recheck');seen.push({width:state.head.values.mouthWidth,chosen:chosen.name,baseline,parse});return recheck}
@@ -101,6 +102,7 @@ test('mouth state runs after the appearance step and before the width step, and 
   assert.deepEqual(seen[0].cam,camera)
   // The photo's parse: all lips here, so no teeth and no cavity in any row.
   assert.deepEqual(seen[0].target.teeth,Array(12).fill(0))
+  assert.deepEqual(seen[0].target.mouthLabel,{label:'bite',confidence:'high'})
   assert.equal(seen[0].parse,parser)
   // The re-check runs on the new width, against the expression the blendshapes
   // gave (the expression step replaced the editor's and cleared raw overrides).
@@ -136,4 +138,44 @@ test('mouth state: kept as detected, or not probed without a photo or a registra
     assert.equal(order.includes('mouthState'),variant==='baseline',variant)
     assert.doesNotMatch(log.toasts[0],/Mouth · /,variant)
   }
+})
+
+test('no usable label preserves main expression, width and probe behavior without loading parser',async()=>{
+  for(const value of [null,{label:'bite',confidence:'medium'},[{label:'upper',confidence:'high'},{label:'bite',confidence:'high'}],new Error('offline')]){
+    const {ctx}=editor(),{d,order}=stateDeps()
+    let loaded=0
+    d.mouthLabel=async(...args)=>{
+      assert.equal(args.length,0)
+      if(value instanceof Error)throw value
+      return value
+    }
+    d.mouthParser=async()=>{loaded++;return parser}
+    const width=d.mouth
+    d.mouth=(...args)=>{assert.ok(!args[5]);return width(...args)}
+    await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    assert.equal(loaded,0)
+    assert.deepEqual(order,['face','appearance','mouth'])
+    assert.deepEqual(ctx.s.head.expression,{smile:.9})
+    assert.deepEqual(ctx.s.head.rawExpression,{})
+    assert.equal(ctx.s.head.values.mouthWidth,16)
+  }
+})
+
+test('cached eval injection forwards only the accepted row and enables fresh width probes',async t=>{
+  const {loadMouthLabels}=await import('../../scripts/qa/match-eval/mouth-labels.mjs')
+  const {mkdtemp,writeFile,rm}=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const dir=await mkdtemp(join(tmpdir(),'mouth-provider-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const file=join(dir,'labels.json'),vote={label:'bite',confidence:'high',cost:2}
+  await writeFile(file,JSON.stringify({run1:{a:vote},run2:{a:vote}}))
+  const get=await loadMouthLabels(file)
+  const {ctx}=editor(),{d,seen}=stateDeps()
+  d.mouthLabel=async()=>get('a')
+  const width=d.mouth
+  d.mouth=(...args)=>{assert.equal(args[5],true);return width(...args)}
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.deepEqual(seen[0].target.mouthLabel,{label:'bite',confidence:'high'})
+  assert.deepEqual(ctx.s.head.rawExpression,{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1})
 })

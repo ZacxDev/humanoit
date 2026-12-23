@@ -6,7 +6,7 @@ import {detect} from './detect.js'
 import {irisPositions,refineIris,inwardError,refineSpacing,irisMotionGuard} from './iris-height.js'
 import {eyeOpening,mouthSpan,chooseSmileScale} from './eye-open.js'
 import {chooseMouthWidth} from '../match-image/mouth.js'
-import {chooseMouthState,mouthAppearance,mouthGeometry,stateScore,contactPriority} from '../match-image/mouth-state.js'
+import {chooseMouthState,mouthAppearance,mouthGeometry,stateScore} from '../match-image/mouth-state.js'
 
 // Render the model from the reference camera and run the photo's face
 // detector on it: the same detector on both images includes corneal
@@ -111,9 +111,9 @@ export async function fitSmileScale(ctx,state,target,camera,progress){
 // Photo match: the mouthWidth slider whose render shows the photo's mouth
 // span to the same detector (see match-image/mouth.js). Run on the state
 // with its matched look; returns {state, result} or nothing.
-export async function fitMouthWidth(ctx,state,target,camera,progress){
+export async function fitMouthWidth(ctx,state,target,camera,progress,freshShadows=false){
   if(!(target>0)||!state.head)return
-  const probe=frontProbe(ctx,state,camera,true)
+  const probe=frontProbe(ctx,state,camera,freshShadows)
   const at=v=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth:v}}})
   try{
     const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,async v=>{
@@ -165,8 +165,7 @@ export async function recheckMouthState(ctx,state,target,camera,chosen,baseline,
     if(!base?.appearance||!base.geometry||!pick?.appearance)return {keep:false,chosen:null,baseline:null}
     const a=stateScore(target,pick,base),b=stateScore(target,base,base)
     const bite=chosen.name.startsWith('bite')
-    const contact=!bite||pick.appearance.touching>0
-    const priority=bite&&contactPriority(target,pick,a,base,b)
-    return {keep:contact&&a!=null&&(a<b||priority),chosen:a,baseline:b,reads:{chosen:pick,baseline:base}}
+    const keep=Number.isFinite(a)&&(bite?pick.appearance.touching>0:a<b)
+    return {keep,chosen:a,baseline:b,reads:{chosen:pick,baseline:base}}
   }finally{probe.dispose()}
 }
