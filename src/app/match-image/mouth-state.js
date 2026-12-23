@@ -141,10 +141,13 @@ export function mouthAppearance(pixels,points,parse,size=384,{light=LIGHT,dark=D
 export const BITE_GRID={cols:27,rows:60}
 export function biteShape(sample){
   const {u,t0,t1}=GRID,{cols,rows}=BITE_GRID,ratios=[]
+  // Column strings preserve all classified samples in the JSON eval trace.
+  const grid=[]
   let teethCols=0
   for(let c=0;c<cols;c++){
     const s=-u+2*u*(c+.5)/cols,col=[]
     for(let r=0;r<rows;r++){const t=t0+(t1-t0)*(r+.5)/rows;col.push({t,k:sample(s,t)})}
+    grid.push(col.map(x=>x.k).join(''))
     const teeth=col.filter(x=>x.k===TEETH)
     if(!teeth.length)continue
     teethCols++
@@ -153,7 +156,7 @@ export function biteShape(sample){
     if(upperLip>0)ratios.push((below.length?below.at(-1).t-last:0)/upperLip)
   }
   const ratio=median(ratios)
-  return {teethCols,lowerLipRatio:Number.isNaN(ratio)?null:+ratio.toFixed(3)}
+  return {grid,teethCols,lowerLipRatio:Number.isNaN(ratio)?null:+ratio.toFixed(3)}
 }
 
 // Read as a bite: teeth showing, and less lower lip below them than
@@ -190,6 +193,63 @@ export function mouthDistance(a,b,{lip=LIP_WEIGHT,cavity=CAVITY_WEIGHT}={}){
   let s=0
   for(let i=0;i<a.teeth.length;i++)s+=Math.abs(a.teeth[i]-b.teeth[i])+lip*Math.abs(a.lips[i]-b.lips[i])+cavity*Math.abs(a.cavity[i]-b.cavity[i])
   return +(s/a.teeth.length).toFixed(4)
+}
+
+// The parser has a single teeth class. Compare its visible lower edge
+// and the clearance to the first lip below, without assigning dental rows.
+const tooth=String(TEETH),lip=String(LIPS)
+function describeGrid(grid){
+  const {cols,rows}=BITE_GRID
+  if(!Array.isArray(grid)||grid.length!==cols||!grid.every(col=>typeof col==='string'&&col.length===rows))return null
+  let teeth=0,lips=0
+  const edges=grid.map(col=>{
+    for(const k of col){
+      if(k===tooth)teeth++
+      if(k===lip)lips++
+    }
+    const y=col.lastIndexOf(tooth)
+    if(y<0)return null
+    const below=col.indexOf(lip,y+1)
+    return {y,gap:below<0?null:below-y-1}
+  })
+  return {grid,edges,teeth,lips}
+}
+
+// Align both classes and their edges by the SAME offset. Count intersections
+// in the overlap only, but use full areas for unions so moving a stray tooth
+// out of frame never erases its cost.
+function alignedLoss(a,b,dx,dy){
+  const {cols,rows}=BITE_GRID
+  let teeth=0,lips=0,boundary=0,n=0
+  for(let x=Math.min(0,dx);x<cols+Math.max(0,dx);x++){
+    const left=a.grid[x],right=b.grid[x-dx]
+    if(left&&right){
+      for(let y=Math.max(0,dy);y<rows+Math.min(0,dy);y++){
+        if(left[y]!==right[y-dy])continue
+        if(left[y]===tooth)teeth++
+        if(left[y]===lip)lips++
+      }
+    }
+    const p=a.edges[x],q=b.edges[x-dx]
+    if(!p&&!q)continue
+    n++
+    if(!p||!q){boundary++;continue}
+    const gap=p.gap==null||q.gap==null?Number(p.gap!==q.gap):Math.abs(p.gap-q.gap)/rows
+    boundary+=(Math.abs(p.y-(q.y+dy))/rows+gap)/2
+  }
+  const tu=a.teeth+b.teeth-teeth,lu=a.lips+b.lips-lips
+  const classes=Number(tu>0)+Number(lu>0)
+  const regions=classes?((tu?1-teeth/tu:0)+(lu?1-lips/lu:0))/classes:0
+  return (regions+(n?boundary/n:0))/2
+}
+
+export function spatialDistance(photo,render){
+  const a=describeGrid(photo?.grid),b=describeGrid(render?.grid)
+  if(!a||!b)return null
+  let best=Infinity
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)
+    best=Math.min(best,alignedLoss(a,b,dx,dy))
+  return +best.toFixed(4)
 }
 
 // Detector geometry the search must not trade away: smile curvature (corner
@@ -243,15 +303,15 @@ export function refinements(c){
 // render (smile curvature in corner spans, eye opening relative). The corner
 // span is not scored here: the width step that follows refits it to the
 // photo's (mouth.js), and the choice is re-checked at the new width.
-// LIP_WEIGHT 1, CAVITY_WEIGHT .5, GEOMETRY_WEIGHT .5, KEEP_MARGIN .05:
-// chosen on the derivation rows of the match eval (round 5, BiSeNetV2
-// parser, the bite offered by photoReadsAsBite: replaying every logged
-// candidate read of 29 rows over a weight grid; 21 of 29 end in their
-// labelled mouth state; numbers in the commit).
+// Keep the round-5 derivation geometry and margin fixed while changing
+// the comparison. Lip and cavity weights apply only to legacy profiles.
 export const GEOMETRY_WEIGHT=.5,KEEP_MARGIN=.05
 export function stateScore(target,read,base,weights={}){
   const {geometry=GEOMETRY_WEIGHT}=weights
-  const d=mouthDistance(target,read.appearance,weights)
+  // Only old traces without either grid use the legacy profile score.
+  const d=target?.grid||read.appearance?.grid
+    ?spatialDistance(target,read.appearance)
+    :mouthDistance(target,read.appearance,weights)
   if(d==null||!read.geometry||!base.geometry)return null
   const g=Math.abs(read.geometry.curve-base.geometry.curve)+Math.abs(read.geometry.eye-base.geometry.eye)/base.geometry.eye
   return +(d+geometry*g).toFixed(4)
@@ -277,11 +337,12 @@ export async function chooseMouthState(target,expression,measure,weights={}){
   const base=await run(first)
   if(!base.read?.appearance||!base.read.geometry)return null
   base.score=stateScore(target,base.read,base.read,weights)
+  if(base.score==null)return null
   // The row profiles read a bite much like an upper-teeth smile, so the bite
   // is offered only for a photo whose shape reads as one (photoReadsAsBite),
   // and a bite render counts only while it reads as one too. It is never
   // forced: it competes on the score like any state. (A state that beats the
-  // baseline's score is also nearer on mouthDistance: the baseline scores its
+  // baseline's score is also nearer on appearance distance: the baseline scores its
   // own distance, the others add the geometry penalty.)
   const offered=photoReadsAsBite(target)?all:all.filter(c=>c.name!=='bite')
   const counts=r=>r.score!=null&&(!r.name.startsWith('bite')||readsAsBite(r.read.appearance))

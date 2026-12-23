@@ -259,3 +259,67 @@ test('geometry: curvature, eye opening and span from detector points',()=>{
   delete p[159]
   assert.equal(mouthGeometry(p),null)
 })
+
+// Sparse synthetic class maps, column-major like biteShape. A digit is a
+// parser class, not a brightness or a row occupancy.
+const mapped=(...cells)=>{
+  const grid=Array.from({length:27},()=>Array(60).fill('1'))
+  for(const [x,y,k] of cells)grid[x][y]=String(k)
+  return {...prof(),grid:grid.map(col=>col.join(''))}
+}
+const spatial=(a,b)=>stateScore(a,{appearance:b,geometry},{geometry})
+
+test('spatial: sample the actual 27 by 60 classified grid, including tooth-free columns',()=>{
+  const a=read(scene([[86,100,TEETH]],{inner:[86,100]}))
+  assert.equal(a.grid.length,27)
+  assert.equal(a.grid[13].length,60)
+  assert.equal(a.grid[13][7],'6')
+  assert.equal(a.grid[13][16],'7')
+  assert.equal(a.grid[13][40],'6')
+  assert.equal(read(scene([])).grid[13][16],'6')
+})
+
+test('spatial: one common cell of translation with no clipping or wraparound',()=>{
+  const a=mapped([0,0,7],[0,1,6])
+  assert.equal(spatial(a,mapped([1,1,7],[1,2,6])),0)
+  assert.equal(spatial(a,mapped([2,0,7],[2,1,6])),1)
+  assert.equal(spatial(a,mapped([26,0,7],[26,1,6])),1)
+  assert.equal(spatial(a,mapped([0,2,7],[0,3,6])),.5042)
+  const extra=mapped([1,1,7],[1,2,6],[0,0,7])
+  // Tooth IoU 1/2, lip IoU 1, one of two columns unmatched.
+  assert.equal(spatial(a,extra),.375)
+  assert.equal(spatial(extra,a),.375)
+})
+
+test('spatial: omit jointly absent classes and compare contact within columns',()=>{
+  assert.equal(spatial(mapped(),mapped()),0)
+  assert.equal(spatial(mapped([1,1,6]),mapped()),.5)
+  assert.equal(spatial(mapped([1,1,7]),mapped()),1)
+  const touch=mapped([5,10,7],[5,11,6])
+  // The edge can match but a six-cell gap costs 6/60 in clearance.
+  assert.equal(spatial(touch,mapped([5,10,7],[5,17,6])),.275)
+  assert.equal(spatial(touch,mapped([5,10,7],[6,11,6])),.5)
+  assert.equal(spatial(touch,mapped([5,10,7])),.5)
+  assert.equal(spatial(touch,prof()),null)
+})
+
+test('chooser: identical row shares cannot hide a tooth/lip column swap',async()=>{
+  const photo=shaped(mapped([3,20,7],[3,21,6],[18,20,6],[18,21,7]),1)
+  const wrong=mapped([3,20,6],[3,21,7],[18,20,7],[18,21,6])
+  assert.equal(mouthDistance(photo,wrong),0)
+  const pick=await chooseMouthState(photo,{stretch:.2},async c=>({
+    appearance:c.name==='bite'?photo:wrong,geometry
+  }))
+  assert.equal(pick.kept,'bite')
+  assert.equal(pick.after,0)
+})
+
+test('spatial: lowest tooth and first lip below it determine clearance',async()=>{
+  // Common teeth, three shared lip samples. Moving
+  // just the first lower-lip sample by 3 changes IoU to 3/5 and gap by 3.
+  const col=y=>mapped([4,2,6],[4,3,7],[4,4,6],[4,8,7],[4,y,6],[4,20,6])
+  assert.equal(spatial(col(9),col(12)),.1125)
+  assert.equal(spatial(mapped([0,0,7]),mapped([0,2,7])),.5042)
+  assert.equal(spatial(mapped([0,0,7]),mapped([0,0,7],[1,0,7])),.5)
+  assert.equal(await chooseMouthState(col(9),{},async()=>({appearance:prof(),geometry})),null)
+})

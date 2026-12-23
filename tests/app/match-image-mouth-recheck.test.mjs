@@ -41,13 +41,16 @@ test('recheck: a bite that no longer beats the baseline at the new width is drop
   // The photo's profile is the upper-teeth one, but its shape reads as a bite: round 4 kept the bite here for its
   // shape alone.
   const photo={...mouthAppearance(UPPER.pixels,UPPER.points,parse),teethCols:27,lowerLipRatio:1,opening:.14}
-  const r=await recheck(photo)
-  // About 4 rows where one has teeth and the other lips (teeth + lips): 8/12.
-  assert.deepEqual(r,{keep:false,chosen:.6655,baseline:0})
+  const {reads,...r}=await recheck(photo)
+  // Same scenes as below in reverse order. The legacy row score was .6655.
+  assert.equal(reads.baseline.appearance.grid[13][40],'6')
+  assert.equal(reads.chosen.appearance.grid[13][40],'7')
+  assert.deepEqual(r,{keep:false,chosen:.4399,baseline:0})
 })
 
 test('recheck: a bite still nearer than the baseline at the new width stays',async()=>{
   const photo=mouthAppearance(BITE.pixels,BITE.points,parse)
-  const r=await recheck(photo)
-  assert.deepEqual(r,{keep:true,chosen:0,baseline:.6655})
+  const {reads,...r}=await recheck(photo)
+  assert.equal(reads.chosen.appearance.grid.length,27)
+  assert.deepEqual(r,{keep:true,chosen:0,baseline:.4399})
 })

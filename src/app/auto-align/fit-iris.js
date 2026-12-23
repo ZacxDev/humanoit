@@ -151,6 +151,6 @@ export async function recheckMouthState(ctx,state,target,camera,chosen,baseline,
     const a=stateScore(target,pick,base),b=stateScore(target,base,base)
     // Every state, the bite included, stays only while it still beats the
     // baseline at the new width.
-    return {keep:a!=null&&a<b,chosen:a,baseline:b}
+    return {keep:a!=null&&a<b,chosen:a,baseline:b,reads:{chosen:pick,baseline:base}}
   }finally{probe.dispose()}
 }
