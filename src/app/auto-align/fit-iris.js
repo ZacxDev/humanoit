@@ -6,8 +6,8 @@ import {keepFrame} from '../../studio/stage.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
 import {irisPositions,refineIris,inwardError,refineSpacing,irisMotionGuard} from './iris-height.js'
-import {eyeOpening,mouthSpan,chooseSmileScale} from './eye-open.js'
-import {corners,chooseLift} from '../match-image/smile.js'
+import {eyeOpening,mouthSpan} from './eye-open.js'
+import {corners,fitSmile} from '../match-image/smile.js'
 import {chooseMouthWidth} from '../match-image/mouth.js'
 
 // Render the model from the reference camera and run the photo's face
@@ -129,51 +129,30 @@ export async function fitIris(ctx,state,target,camera,valid,progress,baseline=st
   }finally{probe.dispose()}
 }
 
-// Keep the mapped smile (pull, dimple and cheek raise). Only change
-// vertical lift. The same isolated camera measures both sides on each trial.
-async function fitCorners(ctx,state,target,camera,progress,trace){
+// Same isolated camera for both sides and any width correction.
+export async function fitSmileScale(ctx,state,target,camera,progress,trace){
+  if(!target.smileTarget||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
   const {head}=state,smile=head.expression?.smile??0
   // Custom style adds pull/lift again after raw controls. Do not stack
   // this stock-head calibration on a manually styled mouth.
   const style=head.smileStyle
   if(style?.curve||style?.asymmetry||style?.gumExposure)return
   if(Object.keys(head.rawExpression??{}).some(k=>/^(CTRL_expressions\.)?mouthCorner(Up|Pull)[LR]$/.test(k)))return
-  const pose=([mouthCornerUpL,mouthCornerUpR])=>({...state,head:{...head,
+  const pose=([mouthCornerUpL,mouthCornerUpR],pull)=>({...state,head:{...head,
+    expression:pull===smile?head.expression:{...head.expression,smile:pull},
     rawExpression:{...head.rawExpression,mouthCornerUpL,mouthCornerUpR}}})
   const probe=frontProbe(ctx,state,camera,true,true)
   try{
-    const best=await chooseLift({...target.smileTarget,open:target.open},smile,async lift=>{
+    const best=await fitSmile({...target.smileTarget,open:target.open,mouth:target.mouth},smile,async (lift,pull)=>{
       await progress('Matching smile corners',true)
-      const candidate=pose(lift),r=await probe.readState(candidate)
+      const candidate=pose(lift,pull),r=await probe.readState(candidate)
       const c=!r?.error&&corners(r)
       const reading=c?{...c,lift,open:eyeOpening(r.points),mouth:mouthSpan(r.points)}:null
-      if(trace)probe.posed(candidate,m=>trace.trial(1,smile,r,reading,ctx,m,probe.view,candidate.head))
+      if(trace)probe.posed(candidate,m=>trace.trial(smile?pull/smile:1,pull,r,reading,ctx,m,probe.view,candidate.head))
       return reading
     })
-    trace?.selected(1,{...target,lift:best?.lift})
-    if(best?.lift.some(Boolean))return {state:pose(best.lift),result:{scale:1,...best}}
-  }finally{probe.dispose()}
-}
-
-export async function fitSmileScale(ctx,state,target,camera,progress,trace){
-  const smile=state.head?.expression?.smile
-  if(Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
-  if(target.smileTarget)return fitCorners(ctx,state,target,camera,progress,trace)
-  // Legacy fallback for incomplete landmarks.
-  if(!(smile>0))return
-  const probe=frontProbe(ctx,state,camera)
-  const scaled=k=>({...state,head:{...state.head,expression:{...state.head.expression,smile:+(smile*k).toFixed(2)}}})
-  try{
-    const result=await chooseSmileScale(target,async k=>{
-      await progress('Matching the smile',true)
-      const candidate=scaled(k),model=ctx.fitIdentity(false,candidate)
-      const r=await probe.read(model)
-      const reading=r?.error?null:{open:eyeOpening(r.points),mouth:mouthSpan(r.points)}
-      trace?.trial(k,candidate.head.expression.smile,r,reading,ctx,model,probe.view,candidate.head)
-      return reading
-    })
-    trace?.selected(result?.scale??1,target)
-    if(result)return {state:scaled(result.scale),result}
+    trace?.selected(best?.scale??1,{...target,lift:best?.lift})
+    if(best&&(best.scale!==1||best.lift.some(Boolean)))return {state:pose(best.lift,best.pull),result:best}
   }finally{probe.dispose()}
 }
 

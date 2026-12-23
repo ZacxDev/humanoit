@@ -65,24 +65,8 @@ test('eye opening: lid gap over corner span, both eyes averaged',async()=>{
   assert.equal(eyeOpening([]),null)
 })
 
-test('smile scale: keep the scale whose render matches the photo eyes and mouth, only on a clear gain',async()=>{
-  const {chooseSmileScale,mouthSpan,SMILE_SCALES}=await import('../../src/app/auto-align/eye-open.js')
-  // A rig smile closes the eyes and widens the mouth linearly with its scale.
-  const render=k=>({open:.35-.04*k,mouth:.56+.08*k})
-  const seen=[]
-  const r=await chooseSmileScale({open:.33,mouth:.6},async k=>{seen.push(k);return render(k)})
-  assert.deepEqual(seen,SMILE_SCALES)
-  assert.equal(r.scale,.5)
-  assert.deepEqual(r.before,{open:.31,mouth:.64})
-  // Already matched at full scale, or a gain below the margin: unchanged.
-  assert.equal(await chooseSmileScale({open:.31,mouth:.64},async k=>render(k)),null)
-  assert.equal(await chooseSmileScale({open:.31,mouth:.635},async k=>render(k)),null)
-  // A gain smaller than the margin (0.0016 here) is not taken.
-  assert.equal(await chooseSmileScale({open:.3155,mouth:.6305},async k=>render(k)),null)
-  // Eyes alone would pick 0.25; with the mouth (0.62 at 0.75) the combined error picks 0.75.
-  assert.equal((await chooseSmileScale({open:.34,mouth:.62},async k=>render(k))).scale,.75)
-  // No measurement at full scale: no decision.
-  assert.equal(await chooseSmileScale({open:.33,mouth:.6},async k=>k===1?null:render(k)),null)
+test('mouth span measures detector corners relative to outer eyes',async()=>{
+  const {mouthSpan}=await import('../../src/app/auto-align/eye-open.js')
   const p=[];p[61]={x:-.3,y:0};p[291]={x:.3,y:0};p[33]={x:-.5,y:0};p[263]={x:.5,y:0}
   assert.equal(mouthSpan(p),.6)
 })
@@ -168,4 +152,24 @@ test('corner feedback corrects each side, respects sweep bounds and keeps the be
   assert.deepEqual(await cap(.75,false),[[0,0],[1,0]])
   assert.deepEqual(await cap(.751,false),[[0,0],[.75,0]])
   assert.deepEqual(await cap(0,true),[[0,0],[.5,0]])
+})
+
+test('only severe excess span offers a narrower pull and it must recover curvature and width',async()=>{
+  const {fitSmile}=await import('../../src/app/match-image/smile.js')
+  async function run(width,alt=.62,corner=.09,smile=.6){
+    const pulls=[]
+    const result=await fitSmile({mouth:.6,open:.3,left:.1,right:.1},smile,async (lift,pull)=>{
+      pulls.push(pull)
+      const full=pull===smile
+      const h=lift[0]?(full ? .1 : corner):.02
+      return {mouth:full?width:alt,open:.3,left:h,right:h}
+    })
+    return [result.pull,[...new Set(pulls)]]
+  }
+  assert.deepEqual(await run(.656),[.6,[.6]])
+  assert.deepEqual(await run(.686),[.2,[.6,.2]])
+  assert.deepEqual(await run(.686,.69),[.6,[.6,.2]])
+  assert.deepEqual(await run(.686,.62,.02),[.6,[.6,.2]])
+  assert.deepEqual(await run(.8),[.15,[.6,.15]])
+  assert.deepEqual(await run(.8,.62,.09,0),[0,[0]])
 })

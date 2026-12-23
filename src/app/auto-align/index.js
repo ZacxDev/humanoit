@@ -114,8 +114,9 @@ export async function computeAlign(ctx,pairs,face,scope,{base,progress,visibleJo
         fit.state=await refine(fit.state,fit.placements,fit.info,fit.valid)
         const front=views.find(v=>v.angle==='Front')
         const camera=front&&(fit.placements.find(([key])=>key===front.key)?.[1].camera??pairs.find(p=>p.key===front.key).item().camera)
-        // Measure smile before appearance. Mouth width has its own later fit.
-        if(front&&ctx.body.engine==='epic'&&eyeOpen&&(smileTarget||mouthWidth)){
+        // Only Epic maps photo expressions and fits width (planMatch).
+        // Other engines must not reinterpret an existing project smile.
+        if(front&&ctx.body.engine==='epic'&&eyeOpen&&smileTarget){
           const smile=await fitSmileScale(ctx,fit.state,{open:eyeOpen,mouth:mouthWidth,smileTarget},camera,progress,traceSmile)
           if(smile){fit.state=smile.state;fit.info.smile=smile.result;fit.info.changed++}
         }

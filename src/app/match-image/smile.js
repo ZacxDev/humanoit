@@ -46,3 +46,28 @@ export async function chooseLift(target,smile,measure){
   }
   return best
 }
+
+// The later width fit moves 40 slider units at about .0007 spans/unit.
+// If even a complete correction would leave another full range of excess,
+// try one narrower pull. Leave half the range for lift and appearance.
+// Public pull probes move roughly .18 spans per unit of smile.
+const widthRange=40*.0007
+export async function fitSmile(target,smile,measure){
+  let initial
+  async function trial(pull){
+    const result=await chooseLift(target,pull,async lift=>{
+      const read=await measure(lift,pull)
+      initial??=read
+      return read
+    })
+    return result&&{...result,pull,scale:smile?pull/smile:1}
+  }
+  const full=await trial(smile)
+  if(!full||!smile||!(target.mouth>0)||!(initial.mouth>target.mouth+2*widthRange))return full
+  const correction=(initial.mouth-target.mouth-widthRange/2)/.18
+  const pull=+Math.max(smile/4,smile-correction).toFixed(2)
+  const reduced=await trial(pull)
+  const spanError=r=>Math.abs(r.read.mouth-target.mouth)
+  const unlifted=Math.abs(initial.left-target.left)+Math.abs(initial.right-target.right)
+  return reduced&&reduced.error<unlifted&&spanError(reduced)<spanError(full)?reduced:full
+}
