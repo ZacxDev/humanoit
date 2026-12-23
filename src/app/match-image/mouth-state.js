@@ -209,13 +209,14 @@ export function mouthGeometry(points){
 // The channels that part the lips (OPENING) are what the states change; the
 // smile and everything else is kept. The amounts are rig reachability-grid
 // values (front renders of 7 identities): upperLip .4 shows one row of upper
-// teeth with the lower lip below it; the bite is the lower lip rolled in
-// under the upper teeth with the jaw drawn back (rig channels
-// mouthLowerLipRollIn and jawBack, which no Face-panel control drives);
+// teeth with the lower lip below it; the bite is the upper incisors resting
+// on a full lower lip (rig channels mouthLowerLipBiteL/R, which no Face-panel
+// control drives; round 12: the earlier roll-in + jawBack recipe rolled the
+// lower lip away and showed a tall tooth band unlike real bites);
 // jawOpen .3 with lowerLip .3 shows both rows and the cavity.
 export const OPENING=['jawOpen','upperLip','lowerLip','stretch']
 export const UPPER_LIP=.4,BITE_UPPER_LIP=.5,OPEN_JAW=.3,OPEN_LOWER_LIP=.3
-export const BITE_RAW={jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1}
+export const BITE_RAW={mouthLowerLipBiteL:1,mouthLowerLipBiteR:1}
 const round=v=>+Math.max(0,Math.min(1,v)).toFixed(2)
 export function mouthCandidates(expression={}){
   const rest=Object.fromEntries(Object.entries(expression).filter(([k])=>!OPENING.includes(k)))

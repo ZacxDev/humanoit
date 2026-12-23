@@ -124,7 +124,7 @@ test('candidates: the states change only the lip-parting channels and keep the s
     {name:'baseline',expression:{smile:.17,stretch:.37,upperLip:.25,browInner:.2},raw:{}},
     {name:'closed',expression:{smile:.17,browInner:.2},raw:{}},
     {name:'upper',expression:{smile:.17,browInner:.2,upperLip:.4},raw:{}},
-    {name:'bite',expression:{smile:.17,browInner:.2,upperLip:.5},raw:{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1}},
+    {name:'bite',expression:{smile:.17,browInner:.2,upperLip:.5},raw:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1}},
     {name:'open',expression:{smile:.17,stretch:.37,upperLip:.25,browInner:.2,jawOpen:.3,lowerLip:.3},raw:{}}])
   // Nothing parts the lips: no separate closed state.
   assert.deepEqual(mouthCandidates({smile:.5}).map(c=>c.name),['baseline','upper','bite','open'])
@@ -150,7 +150,7 @@ test('chooser: a photo that reads as a bite offers the bite, taken when it wins 
   const r=await chooseMouthState(photo,{smile:.17,stretch:.37,upperLip:.25},async c=>{seen.push(c.name);return {appearance:reads[c.name],geometry}})
   assert.deepEqual(seen,['baseline','closed','upper','bite','open','bite-','bite+'])
   assert.equal(r.name,'bite-')
-  assert.deepEqual(r.raw,{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1})
+  assert.deepEqual(r.raw,{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1})
   assert.deepEqual(r.expression,{smile:.17,upperLip:.35})
   assert.equal(r.before,.1667);assert.equal(r.after,.0417)
 })

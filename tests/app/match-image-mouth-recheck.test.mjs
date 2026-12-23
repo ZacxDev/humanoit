@@ -24,13 +24,13 @@ function withEyes(s){
 // Upper teeth over a full lower lip, and a bite (lower lip under the teeth to y 118).
 const UPPER=withEyes(scene([[86,100,TEETH]],{inner:[86,100]})),BITE=withEyes(scene([[86,118,TEETH]],{inner:[86,100]}))
 const BASELINE={name:'baseline',expression:{smile:.4,upperLip:.2},raw:{}}
-const CHOSEN={name:'bite',expression:{smile:.4,upperLip:.5},raw:{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1}}
+const CHOSEN={name:'bite',expression:{smile:.4,upperLip:.5},raw:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1}}
 
 // The stage renders whichever model it was handed; the stub detector shows the bite scene for a model posed with the
 // bite's raw channels, the upper-teeth scene otherwise.
 function stage(){
   let last=null
-  globalThis.stubDetect=async()=>{const s=last?.raw?.jawBack?BITE:UPPER;return {photo:s.pixels,points:s.points}}
+  globalThis.stubDetect=async()=>{const s=last?.raw?.mouthLowerLipBiteL?BITE:UPPER;return {photo:s.pixels,points:s.points}}
   const figure={group:{position:new Vector3()},update(m){last=m}}
   const renderer={getRenderTarget:()=>null,setRenderTarget(){},clear(){},readRenderTargetPixels(){},render(){}}
   return {stage:{renderer,figure,scene:{}},body:{jointNames:['head']},fitIdentity:(_,s)=>({raw:s.head.rawExpression,joints:[0,1.6,0]})}

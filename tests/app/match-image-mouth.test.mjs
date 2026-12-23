@@ -78,7 +78,7 @@ function withPhoto(){
   inner.forEach((k,i)=>{const x=i<=10?-.09+.018*i:.09-.018*(i-10),h=1-(x/.09)**2;points[k]={x,y:-.1+(i<=10?.01:-.01)*h,confidence:1}})
   return {...f,points,photo:photoPixels}
 }
-const bite={name:'bite',expression:{smile:.9,upperLip:.5},raw:{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1},before:.3,after:.1,tried:[]}
+const bite={name:'bite',expression:{smile:.9,upperLip:.5},raw:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},before:.3,after:.1,tried:[]}
 // Stand-in face parser: every pixel lips. The step must hand this same
 // function to the probe and the re-check, so photo and renders read alike.
 const parser=(rgba,size)=>new Uint8Array(size*size).fill(6)
@@ -106,7 +106,7 @@ test('mouth state runs after the appearance step and before the width step, and 
   // gave (the expression step replaced the editor's and cleared raw overrides).
   assert.deepEqual(seen[1],{width:16,chosen:'bite',baseline:{expression:{smile:.9},raw:{}},parse:parser})
   assert.deepEqual(ctx.s.head.expression,{smile:.9,upperLip:.5})
-  assert.deepEqual(ctx.s.head.rawExpression,{jawBack:1,mouthLowerLipRollInL:1,mouthLowerLipRollInR:1})
+  assert.deepEqual(ctx.s.head.rawExpression,{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1})
   assert.equal(log.edits,1)
   assert.match(log.toasts[0],/ · Mouth · bite · Mouth width \+12 · /)
 })
