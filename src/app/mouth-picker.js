@@ -66,7 +66,7 @@ export function mouthPicker(ctx){
   // photo match) or a new match replaces the offer; opening again resumes.
   async function prepare(){
     if(ctx.loading)return
-    const started=performance.now(),timing={},mine=generation
+    const mine=generation
     status.textContent='Rendering…'
     const {mouthChoiceProbe,fitMouthWidth}=await import('./auto-align/fit-iris.js')
     // The probes pose the shared figure: draw the project's own again once each
@@ -74,45 +74,32 @@ export function mouthPicker(ctx){
     const redraw=()=>{if(!ctx.loading)ctx.draw()}
     const probe=mouthChoiceProbe(ctx,info.state,info.camera)
     const stop=()=>{if(ctx.loading||mine!==generation)throw new DOMException('Stopped','AbortError')}
-    // Where the time goes (ms and calls per kind), and when each option was ready.
-    const timed=(kind,fn)=>async(...a)=>{
-      stop()
-      const t=performance.now()
-      try{return await fn(...a)}finally{const k=timing[kind]??={ms:0,n:0};k.ms+=Math.round(performance.now()-t);k.n++}
-    }
-    const at={}
+    const checked=fn=>(...a)=>{stop();return fn(...a)}
     try{
       await prepareChoices({...info,skip:new Set(choices.map(c=>c.family))},{
-        contact:timed('contact',(c,s)=>probe.contact(c,s)),
-        width:timed('width',async(s,target)=>(await fitMouthWidth(ctx,s,target,info.camera,async()=>stop(),true))?.result.value??null),
-        thumbnail:timed('thumbnail',s=>probe.thumbnail(s)),
+        contact:checked((c,s)=>probe.contact(c,s)),
+        width:checked(async(s,target)=>(await fitMouthWidth(ctx,s,target,info.camera,async()=>stop(),true))?.result.value??null),
+        thumbnail:checked(s=>probe.thumbnail(s)),
         progress:async text=>{
           stop()
           status.textContent=text.replace('Preparing mouth choices · ','Rendering ')+'…'
           await new Promise(r=>setTimeout(r,0))
         },
-        ready:c=>{at[c.family]={ready:Math.round(performance.now()-started)};ready(c)},
-        shown:c=>{redraw();at[c.family].shown=Math.round(performance.now()-started);shown(c)}
+        ready,
+        shown:c=>{redraw();shown(c)}
       })
     }catch(e){if(e?.name!=='AbortError')throw e}
     finally{
       probe.dispose()
       redraw()
     }
-    if(mine!==generation)return
-    const ms=Math.round(performance.now()-started)
-    status.textContent=''
-    root.dataset.prepareMs=String(ms)
-    root.dataset.readyMs=JSON.stringify(at)
-    console.info('[mouth-picker] choices ready in '+ms+' ms '+JSON.stringify({timing,at,choices:choices.map(c=>c&&
-      {family:c.family,name:c.name,touching:c.touching,mouthWidth:c.mouthWidth,probes:c.probes})}))
+    if(mine===generation)status.textContent=''
   }
 
   function hide(){panel.hidden=true;open.hidden=false;attr(open,{'aria-expanded':'false'});lift()}
 
   function offer(next){
     info=next;choices=[];owner=ctx.undo;generation++
-    delete root.dataset.prepareMs;delete root.dataset.readyMs
     status.textContent=''
     for(const {b,img} of cells.values()){b.disabled=true;b.classList.remove('ready');img.removeAttribute('src')}
     root.hidden=false
