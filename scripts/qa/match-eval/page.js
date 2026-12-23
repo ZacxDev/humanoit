@@ -64,11 +64,13 @@ export async function evaluate({bytes,type,crop,view,capture=false}){
       }
       return r
     }}
-  let checkpoint
-  if(capture)deps.mouthState=async(c,state,target,view,progress,parse)=>{
-    const pick=await defaults.mouthState(c,state,target,view,progress,parse)
-    if(pick?.tried)checkpoint={state:structuredClone(state),camera:view,tried:pick.tried,parse}
-    return pick
+  let recorder
+  if(capture){
+    const {mouthRecorder}=await import('./mouth-capture.js')
+    deps.mouthState=(c,state,target,view,progress,parse)=>{
+      recorder=mouthRecorder(c,state,parse,found.face.points)
+      return defaults.mouthState(c,state,target,view,progress,parse,recorder)
+    }
   }
   const toasts=[],notify=ctx.notify
   ctx.notify=(...a)=>{toasts.push(String(a[0]));return notify.apply(ctx,a)}
@@ -170,11 +172,9 @@ export async function evaluate({bytes,type,crop,view,capture=false}){
     }catch(e){result.viewHair={error:String(e?.message||e)}}
   }
   if(capture){
-    if(!checkpoint)throw Error('Mouth search did not run')
-    const {captureCandidates}=await import('./mouth-capture.js')
-    const start=performance.now()
-    result.mouthCapture=await captureCandidates(ctx,checkpoint,found.face.points)
-    result.mouthCapture.seconds=(performance.now()-start)/1000
+    if(!recorder?.result)throw Error(toasts.at(-1)??'Mouth search did not run')
+    result.mouthCapture=recorder.result
+    result.seconds-=recorder.result.seconds
   }
   return result
 }

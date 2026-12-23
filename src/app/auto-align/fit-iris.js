@@ -125,18 +125,23 @@ export async function fitMouthWidth(ctx,state,target,camera,progress){
 // the face parser (mouth-parser.js) both are read with. Returns
 // the chooser's result (kept: 'baseline' or a state) or nothing.
 const posed=(state,c)=>({...state,head:{...state.head,expression:{...c.expression},rawExpression:{...c.raw}}})
-async function readMouth(ctx,probe,state,c,parse){
+async function readMouth(ctx,probe,state,c,parse,capture){
   const r=await probe.read(ctx.fitIdentity(false,posed(state,c)))
+  capture?.before(probe,r)
   return r?.error?null:{appearance:mouthAppearance(r.photo,r.points,parse),geometry:mouthGeometry(r.points)}
 }
-export async function fitMouthState(ctx,state,target,camera,progress,parse){
+export async function fitMouthState(ctx,state,target,camera,progress,parse,capture){
   if(!target||!state.head||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
   const probe=frontProbe(ctx,state,camera)
   try{
-    return await chooseMouthState(target,state.head.expression??{},async c=>{
+    const pick=await chooseMouthState(target,state.head.expression??{},async c=>{
       await progress('Matching the mouth',true)
-      return readMouth(ctx,probe,state,c,parse)
+      return readMouth(ctx,probe,state,c,parse,capture)
     })
+    // Eval only: collect independent width fits after selection, before
+    // anything can change this probe's camera or the stage shadow maps.
+    if(capture&&pick)await capture.finish(probe,pick.tried)
+    return pick
   }finally{probe.dispose()}
 }
 

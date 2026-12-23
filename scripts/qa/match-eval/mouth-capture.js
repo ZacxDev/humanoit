@@ -1,6 +1,3 @@
-// Called only after the ordinary match and final evaluation render. Replay
-// the recorded recipes from the same checkpoint on one fixed probe camera.
-import {frontProbe} from '../../../src/app/auto-align/fit-iris.js'
 import {mouthSpan} from '../../../src/app/auto-align/eye-open.js'
 import {chooseMouthWidth,photoMouthRatio} from '../../../src/app/match-image/mouth.js'
 import {mouthAppearance,mouthGeometry} from '../../../src/app/match-image/mouth-state.js'
@@ -43,65 +40,69 @@ function binary(mask,cls,{w,h}){
   return c.toDataURL()
 }
 
-export async function captureCandidates(ctx,{state,camera,tried,parse},photoPoints){
+// Observe the exact frame that the chooser reads. A second render after
+// committing the match can have different shadows even at identical poses.
+export function mouthRecorder(ctx,state,parse,photoPoints){
   const {figure}=ctx.stage
-  // The mouth checkpoint predates the photo draft. Passing a groomless
-  // look to hair-studio.update detaches the committed custom asset. Keep
-  // it attached but invisible, preserving the checkpoint's stock hair.
-  const groom=ctx.s.look.groom
-  let replay=state
-  if(groom?.cut==='custom'&&!state.look.groom){
-    const look={...state.look,groom}
-    if(look.hair==='studio')look.showHair=false
-    replay={...state,look}
-  }
-  const probe=frontProbe(ctx,replay,camera)
-  const {canvas,view}=probe,{width,height}=canvas
   const target=photoMouthRatio(photoPoints),start=state.head.values?.mouthWidth??0
-  const frames=[]
-  let box,reference,crowns
-  try{
-    if(!target||tried[0]?.name!=='baseline')throw Error('Missing mouth reference')
-    for(const [index,candidate] of tried.entries()){
-      const pose=value=>ctx.fitIdentity(false,{...state,head:{...state.head,
-        values:{...state.head.values,mouthWidth:value},expression:{...candidate.expression},rawExpression:{...candidate.raw}}})
-      const first=await probe.read(pose(start))
-      if(!box){
-        if(first.error)throw Error('Baseline capture: '+first.error)
-        box=regions(first.points,width,height)
-        reference=crop(canvas,box.eyes)
-      }
-      function save(stage,detection,value){
-        const teeth=figure.group.getObjectByName('Teeth')
-        if(!teeth?.geometry.userData.dental)throw Error('Missing posed dental mesh')
-        // Tessellation and index ranges are invariant across dental styles.
-        crowns??=classifyCrowns(buildDentition().crowns)
-        const rect=box.mouth
-        const {mask,penetration}=renderMasks({body:figure.mesh,teeth,crowns,camera:view,width,height,rect})
-        const mid=detection.points?width/2+height*(detection.points[61].x+detection.points[291].x)/2-rect.x:rect.w/2
-        const measures={...measureMasks(mask,rect.w,rect.h,mid),penetration,mid,rect}
-        const read=detection.error?{error:detection.error}:{
-          appearance:mouthAppearance(detection.photo,detection.points,parse),geometry:mouthGeometry(detection.points)}
-        frames.push({index,stage,value,read,measures,card:card(canvas,box,reference),
-          masks:{upper:binary(mask,UPPER,rect),lower:binary(mask,LOWER,rect),lip:binary(mask,LIP,rect)}})
-      }
-      save('before',first,start)
-      const fit=await chooseMouthWidth(target,start,async value=>{
-        const r=value===start?first:await probe.read(pose(value))
-        return r.error?null:mouthSpan(r.points)
-      })
-      const value=fit?.value??start
-      save('after',await probe.read(pose(value)),value)
-      frames.at(-1).fit=fit
+  const frames=[],spans=[]
+  let box,reference,crowns,seconds=0
+
+  function save({canvas,view},index,stage,detection,value){
+    const {width,height}=canvas
+    if(!box){
+      if(detection.error)throw Error('Initial capture: '+detection.error)
+      box=regions(detection.points,width,height)
+      reference=crop(canvas,box.eyes)
     }
-    return {frames,target,start,box,view:view.matrixWorld.toArray(),projection:view.projectionMatrix.toArray()}
-  }finally{
-    probe.dispose()
-    const look={...ctx.s.look,shade:'studio'}
-    // An unavailable asset must not hide a capture failure in finally.
-    const missing=look.groom?.cut==='custom'&&!figure.studio?.asset
-    if(missing)look.showHair=false
-    figure.update(ctx.fitIdentity(false,ctx.s),look)
-    if(!missing)ctx.draw?.()
+    const teeth=figure.group.getObjectByName('Teeth')
+    if(!teeth?.geometry.userData.dental)throw Error('Missing posed dental mesh')
+    // Tessellation and index ranges are invariant across dental styles.
+    crowns??=classifyCrowns(buildDentition().crowns)
+    const rect=box.mouth
+    const {mask,penetration}=renderMasks({body:figure.mesh,teeth,crowns,camera:view,width,height,rect})
+    const mid=detection.points?width/2+height*(detection.points[61].x+detection.points[291].x)/2-rect.x:rect.w/2
+    const measures={...measureMasks(mask,rect.w,rect.h,mid),penetration,mid,rect}
+    // Recompute independently from the same detection, never copy the
+    // chooser's grid. The analyst can compare it with the original read.
+    const read=detection.error?{error:detection.error}:{
+      appearance:mouthAppearance(detection.photo,detection.points,parse),geometry:mouthGeometry(detection.points)}
+    frames.push({index,stage,value,read,measures,card:card(canvas,box,reference),
+      masks:{upper:binary(mask,UPPER,rect),lower:binary(mask,LOWER,rect),lip:binary(mask,LIP,rect)}})
+  }
+
+  return {
+    before(probe,detection){
+      const t=performance.now()
+      save(probe,spans.length,'before',detection,start)
+      spans.push(detection.error?null:mouthSpan(detection.points))
+      seconds+=(performance.now()-t)/1000
+    },
+    async finish(probe,tried){
+      if(!target||tried.length!==spans.length)throw Error('Incomplete mouth capture')
+      const t=performance.now()
+      const pose=(candidate,value)=>ctx.fitIdentity(false,{...state,head:{...state.head,
+        ...(value===start?{}:{values:{...state.head.values,mouthWidth:value}}),
+        expression:{...candidate.expression},rawExpression:{...candidate.raw}}})
+      try{
+        for(const [index,candidate] of tried.entries()){
+          const fit=await chooseMouthWidth(target,start,async value=>{
+            if(value===start)return spans[index]
+            const r=await probe.read(pose(candidate,value))
+            return r.error?null:mouthSpan(r.points)
+          })
+          const value=fit?.value??start
+          save(probe,index,'after',await probe.read(pose(candidate,value)),value)
+          frames.at(-1).fit=fit
+        }
+        const {view}=probe
+        this.result={frames,target,start,box,view:view.matrixWorld.toArray(),
+          projection:view.projectionMatrix.toArray(),seconds:seconds+(performance.now()-t)/1000}
+      }finally{
+        // Leave the same pose and look as a normal search. Do not redraw
+        // the editor or bind a later project's hair during the match.
+        figure.update(pose(tried.at(-1),start),{...state.look,shade:'studio'})
+      }
+    }
   }
 }
