@@ -1,0 +1,139 @@
+import {attr,button,div,h,pressed,span,tool} from './ui.js'
+import {FAMILIES,chooseMouth,currentChoice,prepareChoices} from './match-image/mouth-picker.js'
+import './mouth-picker.css'
+
+// After a photo match: a small "Mouth" chip in the viewport. Opening it
+// renders the mouth choices (match-image/mouth-picker.js) as thumbnails of
+// this character; one click applies a choice as one undoable edit.
+// load: the probe module (a test seam; auto-align/fit-iris.js).
+export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}){
+  const label=span('mp-current')
+  const open=button('',()=>expand(),'Smile','mp-chip floating')
+  open.append(span('','Mouth'),label,span('mp-change','Change'))
+  const status=attr(span('mp-status'),{role:'status','aria-live':'polite'})
+  const close=tool('X','Close mouth choices',()=>hide(true))
+  const grid=div('mp-grid')
+  const panel=attr(div('mp-panel',div('mp-head',h('strong','','Mouth'),status,close),grid),
+    {id:'mouth-picker-panel',role:'dialog','aria-label':'Mouth choices',tabindex:'-1'})
+  attr(open,{'aria-expanded':'false','aria-controls':panel.id})
+  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();hide(true)}})
+  panel.hidden=true
+  const root=div('mouth-picker',open,panel)
+  root.hidden=true
+  // choices: the options ready so far (each clickable as soon as it is here).
+  let info=null,choices=[],preparing=null,owner=null,generation=0
+  const cells=new Map()
+
+  function cell({id,label:name,hint}){
+    const img=h('img','mp-thumb')
+    img.alt=''
+    const b=h('button','mp-choice',div('mp-frame',img,span('mp-wait')),span('mp-label',name),hint?span('mp-hint',hint):null)
+    b.type='button';b.disabled=true;b.dataset.family=id
+    b.onclick=()=>{
+      const c=choices.find(x=>x?.family===id)
+      if(c&&chooseMouth(ctx,c))sync()
+    }
+    cells.set(id,{b,img})
+    return b
+  }
+  grid.replaceChildren(...FAMILIES.map(cell))
+
+  // The match toast sits above the open panel rather than over it.
+  const lift=()=>root.parentElement?.style.setProperty('--mouth-picker-h',panel.hidden?'0px':panel.offsetHeight+'px')
+  if(typeof ResizeObserver==='function')new ResizeObserver(lift).observe(panel)
+
+  // Clickable once its pose and width exist; the thumbnail follows.
+  function ready(choice){
+    choices=[...choices.filter(c=>c.family!==choice.family),choice]
+    cells.get(choice.family).b.disabled=false
+    sync()
+  }
+  function shown(choice){
+    const c=cells.get(choice.family)
+    if(choice.thumbnail)c.img.src=choice.thumbnail
+    c.b.classList.add('ready')
+  }
+
+  async function expand(){
+    if(!info)return
+    panel.hidden=false;open.hidden=true
+    attr(open,{'aria-expanded':'true'})
+    panel.focus()
+    lift()
+    if(choices.length===FAMILIES.length||preparing)return sync()
+    preparing=prepare().finally(()=>{preparing=null;sync()})
+    return preparing
+  }
+
+  // Runs beside the editor rather than as a blocking task, so each option
+  // can be clicked as it arrives. The probes are isolated (fit-iris.js
+  // frontProbe): after every fit and render the live model and the figure are
+  // the project's again, so nothing else ever sees a probe pose. It stops when another task starts (a new photo match, a save,
+  // a capture), a new match replaces the offer, the project changes, or the
+  // figure moves (compare mode places it by the camera, and the probe camera
+  // was aimed at the old place); opening again resumes. Other errors go to
+  // ctx.error.
+  async function prepare(){
+    if(ctx.loading)return
+    const mine=generation,place=ctx.stage.figure.group.position.clone()
+    for(const {b} of cells.values())b.classList.remove('stopped')
+    status.textContent='Rendering…'
+    let probe
+    const stop=()=>{
+      if(ctx.loading||mine!==generation||ctx.undo!==owner||!ctx.stage.figure.group.position.equals(place))
+        throw new DOMException('Stopped','AbortError')
+    }
+    const checked=fn=>(...a)=>{stop();return fn(...a)}
+    try{
+      const {mouthChoiceProbe,fitMouthWidth}=await load()
+      stop()
+      probe=mouthChoiceProbe(ctx,info.state,info.camera)
+      await prepareChoices({...info,prepared:choices},{
+        contact:checked((c,s)=>probe.contact(c,s)),
+        width:checked(async(s,target)=>(await fitMouthWidth(ctx,s,target,info.camera,async()=>stop(),true,true))?.result.value??null),
+        thumbnail:checked(s=>probe.thumbnail(s)),
+        progress:async text=>{
+          stop()
+          status.textContent=text.replace('Preparing mouth choices · ','Rendering ')+'…'
+          await new Promise(r=>setTimeout(r,0))
+        },
+        ready,
+        shown
+      })
+    }catch(e){if(e?.name!=='AbortError')ctx.error(e)}
+    finally{probe?.dispose()}
+    if(mine!==generation)return
+    status.textContent=''
+    // The options not ready stop waiting; opening again retries them.
+    for(const {b} of cells.values())if(!b.classList.contains('ready'))b.classList.add('stopped')
+  }
+
+  // focus: back to the chip (closed by the user); not when a new match or
+  // another project closes it.
+  function hide(focus=false){
+    const was=!panel.hidden
+    panel.hidden=true;open.hidden=false;attr(open,{'aria-expanded':'false'});lift()
+    if(focus&&was)open.focus()
+  }
+
+  function offer(next){
+    info=next;choices=[];owner=ctx.undo;generation++
+    status.textContent=''
+    for(const {b,img} of cells.values()){b.disabled=true;b.classList.remove('ready','stopped');img.removeAttribute('src')}
+    root.hidden=false
+    hide()
+    sync()
+  }
+
+  function sync(){
+    if(!info)return
+    // Another project (each session keeps its own undo history) hides it.
+    if(ctx.undo!==owner){root.hidden=true;info=null;hide();return}
+    const {expression,rawExpression,values}=info.state.head
+    const current=currentChoice(ctx.s,choices.length?choices:[{family:'matched',expression,raw:rawExpression,mouthWidth:values?.mouthWidth}])
+    label.textContent=FAMILIES.find(f=>f.id===current)?.label??'Edited'
+    for(const [id,{b}] of cells)pressed(b,id===current)
+  }
+
+  return {root,offer,sync,expand,hide}
+}

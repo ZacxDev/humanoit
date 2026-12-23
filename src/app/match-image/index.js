@@ -9,6 +9,7 @@ import {applyExpression,mouthWeight,blendshapesOf} from './expression.js'
 import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
 import {applyNose} from './nose/apply.js'
+import {mouthGeometry} from './mouth-poses.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
@@ -24,6 +25,8 @@ import {measureViewHair,viewHairColor} from './views.js'
 import {scanHair,draftDesign,draftHair,draftReason} from './hair-draft.js'
 
 const TOAST_MS=8000
+// The probe camera's largest turn or tilt (degrees) the mouth picker renders from.
+export const MOUTH_PICKER_TURN=15
 
 async function decode(file){
   const url=URL.createObjectURL(file)
@@ -256,7 +259,7 @@ export async function matchImage(ctx,file,deps=defaults){
       // hair design tools make (automation/design.js). Others keep only the colour.
       const hairCapable=original.engine==='epic'
       const base=ctx.snapshot()
-      let state=base,facePlacement
+      let state=base,facePlacement,mouthWidth=null
       const steps=[]
       const done=(step,applied,results=[])=>{
         state=applyStep(structuredClone(state),{step,applied})
@@ -344,6 +347,8 @@ export async function matchImage(ctx,file,deps=defaults){
             // the photo; a mouth the shape fit already sized has no target.
             const target=faceTargets(found.face).mouthWidth
             if(!deps.mouth||!facePlacement||!target)continue
+            // For the mouth picker: the width this fit starts from, and its target.
+            mouthWidth={start:state.head.values?.mouthWidth??0,target}
             const fit=await deps.mouth(ctx,state,target,facePlacement.camera,watch.progress)
             if(stopped())return {cancelled:true}
             if(fit)done(step,fit.result)
@@ -399,7 +404,14 @@ export async function matchImage(ctx,file,deps=defaults){
       const outside=outsidePaths(base,state,plan.allowedPaths,plan.deniedPaths)
       if(outside.length)return {error:'Photo match stopped: a fit changed '+outside.slice(0,3).join(', ')+
         (outside.length>3?' and '+(outside.length-3)+' more':'')+' outside the visible regions. Nothing was applied.'}
-      return {classified,plan,steps,changed:diffPaths(base,state)}
+      // The mouth picker needs a front face fit's registration on a
+      // near-frontal photo: its probes render from the same camera as the
+      // width fit (undefined when the placement carries none, as the width
+      // fit then uses). The match itself does not use any of this.
+      const cam=facePlacement?.camera
+      const mouthChoices=facePlacement&&found.face?.points&&Math.abs(cam?.yaw||0)<=MOUTH_PICKER_TURN&&Math.abs(cam?.pitch||0)<=MOUTH_PICKER_TURN?
+        {camera:cam,photo:mouthGeometry(found.face.points),start:mouthWidth?.start??state.head.values?.mouthWidth??0,widthTarget:mouthWidth?.target??null}:null
+      return {classified,plan,steps,changed:diffPaths(base,state),mouthChoices}
     }catch(e){
       if(e.name==='AbortError')return {cancelled:true}
       throw e
@@ -435,5 +447,7 @@ export async function matchImage(ctx,file,deps=defaults){
     if(!committed||ctx.s!==original)return
   }
   ctx.notify(summary(run),false,TOAST_MS)
+  // Offered after the commit, on the state it left; nothing runs until opened.
+  if(run.mouthChoices&&ctx.dom?.mouthPicker)ctx.dom.mouthPicker.offer({...run.mouthChoices,state:structuredClone(ctx.s)})
   return run
 }

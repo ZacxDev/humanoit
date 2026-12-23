@@ -1,5 +1,8 @@
 import {SRGBColorSpace,WebGLRenderTarget} from 'three'
+import {mouthRect,contactColumns} from './mouth-masks.js'
+import {mouthGeometry} from '../match-image/mouth-poses.js'
 import {probeView} from './probe-view.js'
+import {keepFrame} from '../../studio/stage.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
 import {irisPositions,refineIris,inwardError,refineSpacing,irisMotionGuard} from './iris-height.js'
@@ -9,11 +12,35 @@ import {chooseMouthWidth} from '../match-image/mouth.js'
 // Render the model from the reference camera and run the photo's face
 // detector on it: the same detector on both images includes corneal
 // refraction and actual lid/lash occlusion. Shared by the iris and eye
-// opening fits. Call dispose() when done.
-export function frontProbe(ctx,state,camera){
+// opening fits. Call dispose() when done. freshShadows (the mouth picker's
+// probes): redraw the shadow map for every render rather than reuse the last
+// one, and leave it marked stale for the viewport. isolate (the mouth
+// picker, which probes beside the live editor): the pose backend reuses its
+// output buffers, so a probe's fit overwrites the live model's arrays and a
+// probe render leaves the shared figure posed. Every isolated fit and render
+// keeps a copy of the live model's arrays, and afterwards writes them back,
+// restores ctx.activeFile and puts the figure back to the model and look the
+// stage last drew (stage.model, stage.pipeline.look; no render), all in one
+// synchronous step; nothing outside the probe can see a probe pose. Each isolated read draws twice, as a first read
+// does.
+export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
   const {renderer,figure,scene}=ctx.stage
   const w=640,h=768
-  const model=ctx.fitIdentity(false,state)
+  function hold(fn){
+    if(!isolate)return fn()
+    const live=ctx.model,active=ctx.activeFile,save=live?keepFrame(live):null
+    try{return fn()}
+    finally{
+      ctx.activeFile=active
+      if(live){
+        for(const k of Object.keys(live))if(ArrayBuffer.isView(live[k]))live[k].set(save[k])
+        if(live.skin)for(const k of Object.keys(live.skin))live.skin[k].set(save.skin[k])
+      }
+      const shown=ctx.stage.model
+      if(shown)figure.update(shown,ctx.stage.pipeline.look)
+    }
+  }
+  const model=isolate?hold(()=>keepFrame(ctx.fitIdentity(false,state))):ctx.fitIdentity(false,state)
   const view=probeView(ctx,model,camera,w,h)
   const surface=new WebGLRenderTarget(w,h,{colorSpace:SRGBColorSpace,samples:4})
   const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h})
@@ -23,22 +50,39 @@ export function frontProbe(ctx,state,camera){
   // had the previous expression/head (harris: mouth span 0.593 on every first
   // read, 0.789 on the next read of the same model). Draw it twice.
   let drawn=0
-  async function read(m){
+  const look={...state.look,shade:'studio'}
+  // Renders m into the probe canvas (synchronous).
+  function draw(m){
     const prev=renderer.getRenderTarget()
     try{
       do{
-        figure.update(m,{...state.look,shade:'studio'})
+        figure.update(m,look)
         renderer.setRenderTarget(surface)
         renderer.clear()
+        if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
         renderer.render(scene,view)
-      }while(!drawn++)
+      }while(!drawn++||isolate&&drawn%2)
       renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
-    }finally{renderer.setRenderTarget(prev)}
+    }finally{
+      renderer.setRenderTarget(prev)
+      // The shared shadow map now belongs to a temporary pose.
+      if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
+    }
     for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
     g.putImageData(frame,0,0)
+  }
+  async function read(m){
+    draw(m)
     return detect(canvas,true)
   }
-  return {model,read,dispose:()=>surface.dispose()}
+  // Fits s and reads its render: isolated when the probe is.
+  function readState(s){
+    hold(()=>draw(ctx.fitIdentity(false,s)))
+    return detect(canvas,true)
+  }
+  // Poses the figure as s for fn() alone (isolated probes).
+  const posed=(s,fn)=>hold(()=>{figure.update(ctx.fitIdentity(false,s),look);return fn()})
+  return {model,read,readState,posed,canvas,view,dispose:()=>surface.dispose()}
 }
 
 // Sample the final camera after registration: iris height, then (on a
@@ -104,16 +148,56 @@ export async function fitSmileScale(ctx,state,target,camera,progress){
 // Photo match: the mouthWidth slider whose render shows the photo's mouth
 // span to the same detector (see match-image/mouth.js). Run on the state
 // with its matched look; returns {state, result} or nothing.
-export async function fitMouthWidth(ctx,state,target,camera,progress){
+export async function fitMouthWidth(ctx,state,target,camera,progress,freshShadows=false,isolate=false){
   if(!(target>0)||!state.head)return
-  const probe=frontProbe(ctx,state,camera)
+  const probe=frontProbe(ctx,state,camera,freshShadows,isolate)
   const at=v=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth:v}}})
   try{
     const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,async v=>{
       await progress('Matching the mouth width',true)
-      const r=await probe.read(ctx.fitIdentity(false,at(v)))
+      const r=await probe.readState(at(v))
       return r?.error?null:mouthSpan(r.points)
     })
     if(result)return {state:at(result.value),result}
   }finally{probe.dispose()}
+}
+
+// The mouth picker's probe (match-image/mouth-picker.js), from the front
+// probe camera with fresh shadows: a pose's detector geometry and its 3D
+// incisor-to-lip contact, and a small render of a state cropped to the mouth.
+// No face parser. Isolated (frontProbe): the live model and figure are
+// never left posed. Call dispose() when done.
+export const THUMB={w:132,h:88,span:2.2,background:'#3b3d4a'}
+const posed=(s,c)=>({...s,head:{...s.head,expression:{...c.expression},rawExpression:{...c.raw}}})
+export function mouthChoiceProbe(ctx,state,camera){
+  const probe=frontProbe(ctx,state,camera,true,true)
+  return {
+    // {geometry, contact:{paired, touching}} (mouth-masks.js), or null.
+    async contact(c,s=state){
+      const r=await probe.readState(posed(s,c))
+      if(!r||r.error)return null
+      probe.mouthRect??=mouthRect(r.points,probe.canvas.width,probe.canvas.height)
+      // The masks read the figure's surfaces: posed as c only while they do.
+      return {geometry:mouthGeometry(r.points),contact:probe.posed(posed(s,c),()=>contactColumns(ctx.stage.figure,probe))}
+    },
+    // s: a whole state (pose and width written). Crops THUMB.span corner
+    // spans around the mouth, in the thumbnail's aspect, inside the frame.
+    async thumbnail(s){
+      const r=await probe.readState(s)
+      const a=r?.points?.[61],b=r?.points?.[291]
+      if(!a||!b)return null
+      // Points are in the probe canvas's own frame (detect.js undoes a retry's mirror).
+      const {width,height}=probe.canvas
+      const cx=width/2+(a.x+b.x)/2*height,cy=height/2-(a.y+b.y)/2*height
+      const w=Math.min(width,THUMB.span*height*Math.hypot(a.x-b.x,a.y-b.y)),hh=Math.min(height,w*THUMB.h/THUMB.w)
+      const x0=Math.max(0,Math.min(width-w,cx-w/2)),y0=Math.max(0,Math.min(height-hh,cy-hh/2))
+      const out=Object.assign(document.createElement('canvas'),{width:THUMB.w,height:THUMB.h})
+      const g=out.getContext('2d')
+      // The render's background is transparent: show it as a dark grey, not JPEG black.
+      g.fillStyle=THUMB.background;g.fillRect(0,0,THUMB.w,THUMB.h)
+      g.drawImage(probe.canvas,x0,y0,w,hh,0,0,THUMB.w,THUMB.h)
+      return out.toDataURL('image/jpeg',.9)
+    },
+    dispose:()=>probe.dispose()
+  }
 }
