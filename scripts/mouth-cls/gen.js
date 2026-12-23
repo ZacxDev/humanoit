@@ -42,10 +42,40 @@ function sample(seed,state){
   if(state==='upper'){amount=q(U(r,.25,.6));expression.upperLip=amount;variant+=amount<.325?'-':amount>.475?'+':''}
   if(state==='bite'){amount=q(U(r,.35,.65));expression.upperLip=amount;raw={...G.BITE_RAW};variant+=amount<.425?'-':amount>.575?'+':''}
   if(state==='open'){amount=q(U(r,.15,.6));expression.jawOpen=amount;expression.lowerLip=q(U(r,.2,.45));variant+=amount<.225?'-':amount>.375?'+':''}
+  // Round 11 (plan11.md) recipes: own random stream, so the shared draws (identity, look, camera) match v1 at a seed.
+  if(arg.recipes==='v2'){
+    const q2=rng(seed^0x51f15e),u=(lo,hi)=>q(U(q2,lo,hi)),p=x=>q2()<x
+    const keep={...rest};delete keep.smile
+    expression={...keep};raw={};amount=null
+    const side=()=>{if(p(.4))raw[p(.5)?'jawLeft':'jawRight']=u(0,.5)}
+    const raise=pr=>{if(p(pr)){raw.mouthUpperLipRaiseL=u(0,.7);raw.mouthUpperLipRaiseR=u(0,.7)}}
+    if(state==='closed'){expression.smile=u(0,1);if(p(.3)){raw.mouthLipsPressL=u(0,.6);raw.mouthLipsPressR=u(0,.6)}variant='closed'}
+    if(state==='upper'){
+      expression.smile=u(0,1)
+      for(;;){const ul=p(.7)?u(.2,1):0,l=p(.6)?u(0,1):0,r2=p(.6)?u(0,1):0
+        if(Math.max(ul,l,r2)>=.35){if(ul)expression.upperLip=ul;if(l)raw.mouthUpperLipRaiseL=l;if(r2)raw.mouthUpperLipRaiseR=r2;break}}
+      if(p(.3))raw.jawBack=u(0,1)
+      variant='upper'
+    }
+    if(state==='bite'){
+      expression.smile=u(0,.8)
+      if(p(.5)){raw.mouthLowerLipRollInL=u(.4,1);raw.mouthLowerLipRollInR=u(.4,1);raw.jawBack=u(.5,1);expression.upperLip=u(.15,.65);raise(.5);variant='bite-roll'}
+      else{let l,r2;do{l=u(.2,1);r2=u(.2,1)}while(Math.max(l,r2)<.7)
+        raw.mouthLowerLipBiteL=l;raw.mouthLowerLipBiteR=r2;expression.upperLip=u(.35,.7);raise(.5);variant='bite-lipbite'}
+      side()
+    }
+    if(state==='open'){
+      expression.smile=u(0,1);expression.jawOpen=u(.12,.6);expression.lowerLip=u(0,.45)
+      if(p(.5))expression.upperLip=u(0,.8)
+      if(p(.4)){raw.mouthLowerLipDepressL=u(0,.4);raw.mouthLowerLipDepressR=u(0,.4)}
+      variant='open'
+    }
+  }
   h.expression=expression;h.rawExpression=raw
   const lip=r()<.7?pick(r,lipColors):null,lower=lip&&r()<.5?pick(r,lipColors):lip
   const look={...G.base.look,skin:skinHex(r()),light:pick(r,moods),lightAngle:q(U(r,-70,70)),keyElevation:q(U(r,-5,60)),
     exposure:q(U(r,-.5,.5)),...(lip?{lipColor:lip,lipLowerColor:lower,lipLowerMix:lower!==lip?100:0}:{}),lipGloss:Math.round(U(r,0,100))}
+  // lipGloss U(0,100) was already drawn in v1 (look above); v2 keeps it.
   const camera={...G.cameraDefaults,pivot:0,yaw:q(U(r,-15,15)),pitch:q(U(r,-12,12)),roll:q(U(r,-6,6))}
   return {state:{...G.base,head:h,look},camera,meta:{id:id??'default',values,teeth,expression,raw,amount,variant,
     look:{skin:look.skin,light:look.light,lightAngle:look.lightAngle,keyElevation:look.keyElevation,exposure:look.exposure,lipColor:look.lipColor,lipGloss:look.lipGloss},
@@ -70,6 +100,14 @@ for(const {seed,state} of arg.specs){
     for(let p=0;p<n;p++)for(let k=0;k<3;k++)u8[3*p+k]=Math.round(255*crop[k*n+p])
     let b='';for(let i=0;i<u8.length;i+=32768)b+=String.fromCharCode(...u8.subarray(i,i+32768))
     const P=r.points,d=(a,b)=>Math.hypot(P[a].x-P[b].x,P[a].y-P[b].y)
+    if(arg.parse){
+      // Shortcut check (plan11): tooth-band height from the EasyPortrait parser's teeth rows, in lip-height units.
+      G.parse??=await (await import('/src/app/auto-align/detect.js')).loadMouthParser()
+      const {mouthAppearance,GRID}=await import('/src/app/match-image/mouth-state.js')
+      const a=mouthAppearance(r.photo,r.points,G.parse)
+      s.meta.band=a?+(a.teeth.reduce((x,y)=>x+y,0)*(GRID.t1-GRID.t0)/GRID.rows).toFixed(4):null
+      s.meta.teethCols=a?.teethCols??null
+    }
     rows.push({seed,state,variant:s.meta.variant,ok:true,meta:{...s.meta,gap:+(d(13,14)/d(61,291)).toFixed(4),
       spanPx:+(d(61,291)*r.photo.height).toFixed(1)},crop:btoa(b)})
   }catch(e){rows.push({seed,state,ok:false,error:String(e?.message||e).slice(0,200),meta:s.meta})}

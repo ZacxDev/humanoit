@@ -35,7 +35,7 @@ try{
     const specs=seeds.slice(i,i+ +batch).map(seed=>({seed,state:STATES[seed%4]}))
     let res
     for(let attempt=0;attempt<2&&!res;attempt++){
-      try{res=await page.evaluate(`(${fn.toString()})(${JSON.stringify({specs,size:120,field:2})})`)}
+      try{res=await page.evaluate(`(${fn.toString()})(${JSON.stringify({specs,size:120,field:2,recipes:process.env.RECIPES||'v1',parse:!!process.env.PARSE})})`)}
       catch(e){console.error('batch failed, reopening:',e.message.slice(0,200));await open()}
     }
     if(!res)throw Error('batch failed twice at seed '+specs[0].seed)
