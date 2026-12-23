@@ -44,7 +44,18 @@ function binary(mask,cls,{w,h}){
 }
 
 export async function captureCandidates(ctx,{state,camera,tried,parse},photoPoints){
-  const {figure}=ctx.stage,probe=frontProbe(ctx,state,camera)
+  const {figure}=ctx.stage
+  // The mouth checkpoint predates the photo draft. Passing a groomless
+  // look to hair-studio.update detaches the committed custom asset. Keep
+  // it attached but invisible, preserving the checkpoint's stock hair.
+  const groom=ctx.s.look.groom
+  let replay=state
+  if(groom?.cut==='custom'&&!state.look.groom){
+    const look={...state.look,groom}
+    if(look.hair==='studio')look.showHair=false
+    replay={...state,look}
+  }
+  const probe=frontProbe(ctx,replay,camera)
   const {canvas,view}=probe,{width,height}=canvas
   const target=photoMouthRatio(photoPoints),start=state.head.values?.mouthWidth??0
   const frames=[]
@@ -86,7 +97,11 @@ export async function captureCandidates(ctx,{state,camera,tried,parse},photoPoin
     return {frames,target,start,box,view:view.matrixWorld.toArray(),projection:view.projectionMatrix.toArray()}
   }finally{
     probe.dispose()
-    figure.update(ctx.fitIdentity(false,ctx.s),{...ctx.s.look,shade:'studio'})
-    ctx.draw?.()
+    const look={...ctx.s.look,shade:'studio'}
+    // An unavailable asset must not hide a capture failure in finally.
+    const missing=look.groom?.cut==='custom'&&!figure.studio?.asset
+    if(missing)look.showHair=false
+    figure.update(ctx.fitIdentity(false,ctx.s),look)
+    if(!missing)ctx.draw?.()
   }
 }

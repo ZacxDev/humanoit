@@ -103,3 +103,14 @@ test('blind scoring excludes unclear labels and unknown predictions',async()=>{
     .map(([a,b])=>({truth:{contact:a},prediction:{contact:b}}))
   assert.deepEqual(confusion(rows,'contact'),{tp:1,tn:1,fp:1,fn:0,unclear:1,unknown:1,precision:.5,recall:1,balancedAccuracy:.75})
 })
+
+test('one pixel of clearance is not contact on either side',()=>{
+  const {mask}=draw(mesh([[0,4,8,8,2]],true),mesh([[1,1,7,3,1],[1,5,7,6,1]]))
+  const m=measureMasks(mask,8,8,4)
+  assert.equal(m.columns[3].gap,1)
+  assert.equal(m.paired,6)
+  assert.equal(m.touching,0)
+  assert.equal(m.contact,false)
+  assert.equal(m.left.contact,false)
+  assert.equal(m.right.contact,false)
+})
