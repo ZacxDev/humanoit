@@ -9,6 +9,7 @@ import {lockedPanel,rigPanel} from './rig-panel.js'
 import {eyePanel} from './eye-panel.js'
 import {previewToolbar} from './preview-toolbar.js'
 import {previewDiagnostics} from './preview-diagnostics.js'
+import {mouthPicker as createMouthPicker} from './mouth-picker.js'
 import {navigation} from './nixie/navigation.js'
 import {filterFields} from './nixie/panels.js'
 import {setPref} from './preferences.js'
@@ -100,7 +101,8 @@ export function shell(ctx){
   const status=div('stage-status')
   const toast=attr(div('toast'),{role:'status','aria-live':'polite'})
   const busy=div('busy');busy.hidden=true
-  const viewport=div('viewport',host,gizmo.root,comparison,quick,status,diagnostics.panel,toast,busy)
+  const mouthPicker=createMouthPicker(ctx)
+  const viewport=div('viewport',host,gizmo.root,comparison,quick,status,diagnostics.panel,mouthPicker.root,toast,busy)
   stage.append(top,viewport)
   const preview=previewToolbar(ctx,stage,viewport,host,rack)
   const {finder,references,bar}=preview
@@ -261,6 +263,7 @@ export function shell(ctx){
     projects.update()
     undo.disabled=!ctx.undo.length&&!ctx.pending
     redo.disabled=!ctx.redo.length
+    mouthPicker.sync()
     ctx.eyes.quick.hidden=ctx.s.engine!=='epic'
     const {look}=ctx.s
     hair.hidden=ctx.s.engine!=='epic'||!!ctx.hairPreview
@@ -290,5 +293,5 @@ export function shell(ctx){
     preview.update()
     pressed(fullscreen,root.classList.contains('maximized'))
   }
-  return {root,preview,diagnostics,finder,references,stage,host,layout,nav,editor,gallery,showTool,bar,header,toast,busy,tabsUI,panel,library,update,updateView}
+  return {root,preview,diagnostics,finder,references,stage,host,layout,nav,editor,gallery,showTool,bar,header,toast,busy,tabsUI,panel,library,update,updateView,mouthPicker}
 }

@@ -62,7 +62,7 @@ export function neutralState(s){
 // material, pose, camera, or garment is independent of neutral rig data.
 export function identityKey(s){
   const {preset,targets,prior,detail,layers,bodyDelta,custom,clean,sourceRaw,reference,blend,head,digits,attachments}=neutralState(s)
-  for(const k of ['markerSize','markerSpeed','hideDuringDrag','pins','added','removed','symmetry','bounds','tissue'])delete head[k]
+  for(const k of ['markerSize','markerSpeed','hideDuringDrag','pins','added','removed','symmetry','bounds','tissue','mouthChoice'])delete head[k]
   if(head.teeth)delete head.teeth.jawOpen
   return JSON.stringify({preset,targets,prior,detail,layers,bodyDelta,custom,clean,sourceRaw,reference,blend,head,digits,
     creatorFit:Number.isFinite(targets?.[27])&&s.ranges?.creatorFit===true||undefined,

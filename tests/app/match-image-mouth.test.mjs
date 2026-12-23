@@ -137,3 +137,42 @@ test('mouth state: kept as detected, or not probed without a photo or a registra
     assert.doesNotMatch(log.toasts[0],/Mouth · /,variant)
   }
 })
+
+// The mouth picker (match-image/mouth-picker.js) is offered after the commit
+// with the chooser's rows, the width the width fit started from and its target,
+// and the family the automatic fit left on the committed state.
+test('mouth picker: offered after the match with the chooser rows and the automatic family',async()=>{
+  const tried=[{name:'baseline',expression:{smile:.9},raw:{},score:.3,read:{appearance:{},geometry:{}}}]
+  for(const [recheck,auto] of [[{keep:true,chosen:.1,baseline:.3},'bite'],[{keep:false,chosen:.3,baseline:.2},'closed']]){
+    const {ctx,log}=editor()
+    const offers=[]
+    ctx.dom.mouthPicker={offer:o=>offers.push(o)}
+    const {d}=stateDeps({pick:{...bite,tried},recheck})
+    await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    assert.equal(offers.length,1)
+    const [o]=offers
+    assert.deepEqual([o.auto,o.start,o.widthTarget,o.camera,o.tried,o.parse],[auto,4,photoMouthRatio(withPhoto().points),camera,tried,parser])
+    assert.deepEqual(o.state,ctx.s)
+    assert.notEqual(o.state,ctx.s)
+    assert.equal(o.state.head.values.mouthWidth,16)
+    assert.equal(log.edits,1)
+  }
+  // No chooser result, no picker.
+  const {ctx}=editor()
+  const offers=[]
+  ctx.dom.mouthPicker={offer:o=>offers.push(o)}
+  const {d}=stateDeps({pick:null})
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.equal(offers.length,0)
+})
+
+test('mouth picker: an unset width starts the picker from 0, as the width fit does',async()=>{
+  const {ctx}=editor()
+  ctx.s.head.values={}
+  const offers=[]
+  ctx.dom.mouthPicker={offer:o=>offers.push(o)}
+  const tried=[{name:'baseline',expression:{smile:.9},raw:{},score:.3,read:{appearance:{},geometry:{}}}]
+  const {d}=stateDeps({pick:{...bite,tried}})
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.equal(offers[0].start,0)
+})

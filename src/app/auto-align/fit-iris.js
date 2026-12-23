@@ -1,4 +1,5 @@
 import {SRGBColorSpace,WebGLRenderTarget} from 'three'
+import {mouthRect,touchingColumns} from './mouth-masks.js'
 import {probeView} from './probe-view.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
@@ -11,7 +12,7 @@ import {chooseMouthState,mouthAppearance,mouthGeometry,stateScore,readsAsBite} f
 // detector on it: the same detector on both images includes corneal
 // refraction and actual lid/lash occlusion. Shared by the iris and eye
 // opening fits. Call dispose() when done.
-export function frontProbe(ctx,state,camera){
+export function frontProbe(ctx,state,camera,freshShadows=false){
   const {renderer,figure,scene}=ctx.stage
   const w=640,h=768
   const model=ctx.fitIdentity(false,state)
@@ -31,15 +32,20 @@ export function frontProbe(ctx,state,camera){
         figure.update(m,{...state.look,shade:'studio'})
         renderer.setRenderTarget(surface)
         renderer.clear()
+        if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
         renderer.render(scene,view)
       }while(!drawn++)
       renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
-    }finally{renderer.setRenderTarget(prev)}
+    }finally{
+      renderer.setRenderTarget(prev)
+      // The shared shadow map now belongs to a temporary pose.
+      if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
+    }
     for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
     g.putImageData(frame,0,0)
     return detect(canvas,true)
   }
-  return {model,read,dispose:()=>surface.dispose()}
+  return {model,read,canvas,view,dispose:()=>surface.dispose()}
 }
 
 // Sample the final camera after registration: iris height, then (on a
@@ -107,7 +113,7 @@ export async function fitSmileScale(ctx,state,target,camera,progress){
 // with its matched look; returns {state, result} or nothing.
 export async function fitMouthWidth(ctx,state,target,camera,progress){
   if(!(target>0)||!state.head)return
-  const probe=frontProbe(ctx,state,camera)
+  const probe=frontProbe(ctx,state,camera,true)
   const at=v=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth:v}}})
   try{
     const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,async v=>{
@@ -125,13 +131,19 @@ export async function fitMouthWidth(ctx,state,target,camera,progress){
 // the face parser (mouth-parser.js) both are read with. Returns
 // the chooser's result (kept: 'baseline' or a state) or nothing.
 const posed=(state,c)=>({...state,head:{...state.head,expression:{...c.expression},rawExpression:{...c.raw}}})
+// A bite probe also carries `touching`: the columns where a posed upper
+// incisor meets the lower lip in a depth-tested CPU pass (mouth-masks.js).
 async function readMouth(ctx,probe,state,c,parse){
   const r=await probe.read(ctx.fitIdentity(false,posed(state,c)))
-  return r?.error?null:{appearance:mouthAppearance(r.photo,r.points,parse),geometry:mouthGeometry(r.points)}
+  if(!r||r.error)return null
+  probe.mouthRect??=mouthRect(r.points,probe.canvas.width,probe.canvas.height)
+  const appearance=mouthAppearance(r.photo,r.points,parse)
+  if(appearance&&c.name?.startsWith('bite'))appearance.touching=touchingColumns(ctx.stage.figure,probe)
+  return {appearance,geometry:mouthGeometry(r.points)}
 }
 export async function fitMouthState(ctx,state,target,camera,progress,parse){
   if(!target||!state.head||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
-  const probe=frontProbe(ctx,state,camera)
+  const probe=frontProbe(ctx,state,camera,true)
   try{
     return await chooseMouthState(target,state.head.expression??{},async c=>{
       await progress('Matching the mouth',true)
@@ -143,7 +155,7 @@ export async function fitMouthState(ctx,state,target,camera,progress,parse){
 // After the mouth width changed: score the chosen state and the baseline
 // again on the new width. Returns {keep, chosen, baseline} scores.
 export async function recheckMouthState(ctx,state,target,camera,chosen,baseline,progress,parse){
-  const probe=frontProbe(ctx,state,camera)
+  const probe=frontProbe(ctx,state,camera,true)
   try{
     await progress('Checking the mouth',true)
     const base=await readMouth(ctx,probe,state,baseline,parse),pick=await readMouth(ctx,probe,state,chosen,parse)
@@ -154,4 +166,36 @@ export async function recheckMouthState(ctx,state,target,camera,chosen,baseline,
     const contact=!chosen.name.startsWith('bite')||readsAsBite(pick.appearance)
     return {keep:contact&&a!=null&&a<b,chosen:a,baseline:b,reads:{chosen:pick,baseline:base}}
   }finally{probe.dispose()}
+}
+
+// The mouth picker's probe (match-image/mouth-picker.js): the chooser's
+// read of a candidate pose on `state`, and a small render of a pose cropped
+// to the mouth, both from the front probe camera. Call dispose() when done.
+export const THUMB={w:132,h:88,span:2.2,background:'#3b3d4a'}
+export function mouthChoiceProbe(ctx,state,camera,parse){
+  const probe=frontProbe(ctx,state,camera,true)
+  return {
+    // s: the state to pose c on (its width may differ from `state`'s).
+    measure:(c,s=state)=>readMouth(ctx,probe,s,c,parse),
+    // s: a whole state (the pose and width already written). Crops THUMB.span
+    // corner spans around the mouth's centre, in the thumbnail's aspect.
+    async thumbnail(s){
+      const r=await probe.read(ctx.fitIdentity(false,s))
+      const a=r?.points?.[61],b=r?.points?.[291]
+      if(!a||!b)return null
+      // Points are in the probe canvas's own frame (detect.js undoes a retry's mirror).
+      const {width,height}=probe.canvas
+      const cx=width/2+(a.x+b.x)/2*height,cy=height/2-(a.y+b.y)/2*height
+      const w=Math.min(width,THUMB.span*height*Math.hypot(a.x-b.x,a.y-b.y)),hh=Math.min(height,w*THUMB.h/THUMB.w)
+      // Keep the crop inside the probe frame rather than centred on the mouth.
+      const x0=Math.max(0,Math.min(width-w,cx-w/2)),y0=Math.max(0,Math.min(height-hh,cy-hh/2))
+      const out=Object.assign(document.createElement('canvas'),{width:THUMB.w,height:THUMB.h})
+      const g=out.getContext('2d')
+      // The render's background is transparent: show it as a dark grey, not JPEG black.
+      g.fillStyle=THUMB.background;g.fillRect(0,0,THUMB.w,THUMB.h)
+      g.drawImage(probe.canvas,x0,y0,w,hh,0,0,THUMB.w,THUMB.h)
+      return out.toDataURL('image/jpeg',.9)
+    },
+    dispose:()=>probe.dispose()
+  }
 }

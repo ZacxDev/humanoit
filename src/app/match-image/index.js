@@ -10,6 +10,7 @@ import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
 import {applyNose} from './nose/apply.js'
 import {mouthAppearance,mouthGeometry} from './mouth-state.js'
+import {familyOfPose} from './mouth-picker.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
@@ -263,7 +264,7 @@ export async function matchImage(ctx,file,deps=defaults){
       // hair design tools make (automation/design.js). Others keep only the colour.
       const hairCapable=original.engine==='epic'
       const base=ctx.snapshot()
-      let state=base,facePlacement,mouthPick=null
+      let state=base,facePlacement,mouthPick=null,mouthChoices=null
       const steps=[]
       const done=(step,applied,results=[])=>{
         state=applyStep(structuredClone(state),{step,applied})
@@ -355,6 +356,10 @@ export async function matchImage(ctx,file,deps=defaults){
             target.geometry=mouthGeometry(found.face.points)
             const pick=await deps.mouthState(ctx,state,target,facePlacement.camera,watch.progress,parse)
             if(stopped())return {cancelled:true}
+            // For the mouth picker: the chooser's rows and photo read, and the
+            // width the width fit starts from (unset reads as 0, as there).
+            if(pick?.tried?.[0]?.read)mouthChoices={target,parse,camera:facePlacement.camera,tried:pick.tried,
+              start:state.head.values?.mouthWidth??0,widthTarget:null}
             if(pick?.name){
               const baseline={expression:{...state.head.expression??{}},raw:{...state.head.rawExpression??{}}}
               done(step,{name:pick.name,expression:pick.expression,raw:pick.raw,baseline,before:pick.before,after:pick.after,tried:pick.tried,target})
@@ -367,6 +372,7 @@ export async function matchImage(ctx,file,deps=defaults){
             // the photo; a mouth the shape fit already sized has no target.
             const target=faceTargets(found.face).mouthWidth
             if(!deps.mouth||!facePlacement||!target)continue
+            if(mouthChoices)mouthChoices.widthTarget=target
             const fit=await deps.mouth(ctx,state,target,facePlacement.camera,watch.progress)
             if(stopped())return {cancelled:true}
             if(fit){
@@ -433,7 +439,7 @@ export async function matchImage(ctx,file,deps=defaults){
       const outside=outsidePaths(base,state,plan.allowedPaths,plan.deniedPaths)
       if(outside.length)return {error:'Photo match stopped: a fit changed '+outside.slice(0,3).join(', ')+
         (outside.length>3?' and '+(outside.length-3)+' more':'')+' outside the visible regions. Nothing was applied.'}
-      return {classified,plan,steps,changed:diffPaths(base,state)}
+      return {classified,plan,steps,changed:diffPaths(base,state),mouthChoices}
     }catch(e){
       if(e.name==='AbortError')return {cancelled:true}
       throw e
@@ -469,5 +475,11 @@ export async function matchImage(ctx,file,deps=defaults){
     if(!committed||ctx.s!==original)return
   }
   ctx.notify(summary(run),false,TOAST_MS)
+  if(run.mouthChoices&&ctx.dom?.mouthPicker){
+    // The family of the mouth the automatic fit left (a kept state or the
+    // detected pose), read off the committed channels.
+    run.mouthChoices.auto=familyOfPose(ctx.s.head.expression,ctx.s.head.rawExpression)
+    ctx.dom.mouthPicker.offer({...run.mouthChoices,state:structuredClone(ctx.s)})
+  }
   return run
 }
