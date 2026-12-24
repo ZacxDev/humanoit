@@ -367,3 +367,44 @@ test('contact masks: per column, the lowest incisor edge and the first lower-lip
   // No incisor: nothing pairs.
   assert.deepEqual(masks({lips:[[384,410]]}),{paired:0,touching:0})
 })
+
+test('missing corner target skips all smile probes and keeps mapped pull',async()=>{
+  const {fitSmileScale}=await import(ROOT+'src/app/auto-align/fit-iris.js')
+  const state={head:{expression:{smile:.8}}}
+  assert.equal(await fitSmileScale({},state,{open:.2,mouth:.5},null,async()=>{}),undefined)
+  assert.equal(state.head.expression.smile,.8)
+})
+
+test('photo smile keeps pull despite excess width and fits independent vertical channels',async()=>{
+  const {fitSmileScale}=await import(ROOT+'src/app/auto-align/fit-iris.js')
+  const state={look:{},head:{expression:{smile:.6},rawExpression:{eyeLookInL:.2}}}
+  const renderer={shadowMap:{},getRenderTarget:()=>null,setRenderTarget(){},clear(){},readRenderTargetPixels(){},
+    render(){assert.equal(this.shadowMap.needsUpdate,true);this.shadowMap.needsUpdate=false}}
+  const ctx={stage:{renderer,figure:{group:{position:new Vector3()},update(){}},scene:{}},
+    body:{jointNames:['head']},fitIdentity:()=>({joints:[0,1,0]})}
+  const pt=(x,y)=>({x,y})
+  let i=0
+  globalThis.stubDetect=async()=>({points:{33:pt(-2,1),263:pt(2,1),61:pt(-1,0),291:pt(1,i++?.24:0),13:pt(0,0),14:pt(0,0),
+    133:pt(-1,1),362:pt(1,1),159:pt(-1,1.2),145:pt(-1,1),386:pt(1,1.2),374:pt(1,1)}})
+  const fit=await fitSmileScale(ctx,state,{open:.2,mouth:.3,smileTarget:{left:.12,right:0,mild:false}},null,async()=>{})
+  assert.equal(fit.state.head.expression.smile,.6)
+  assert.deepEqual(fit.state.head.rawExpression,{eyeLookInL:.2,mouthCornerUpL:1,mouthCornerUpR:0})
+  assert.deepEqual(state.head.rawExpression,{eyeLookInL:.2})
+  assert.equal(renderer.shadowMap.needsUpdate,true)
+})
+
+test('picker fits and previews every mouth option with the matched vertical lift',async()=>{
+  const state={head:{expression:{smile:.6},rawExpression:{mouthCornerUpL:.42,mouthCornerUpR:.15}}}
+  const check=s=>assert.equal(s.head.rawExpression.mouthCornerUpL,.42)
+  await prepareChoices({state,start:0,widthTarget:.5},{
+    thumbnail:check,width:check,contact:(c,s)=>{check(s);assert.equal(c.raw.mouthCornerUpR,.15)}})
+})
+
+test('corner fitting leaves manual overrides and post-rig smile styles alone',async()=>{
+  const {fitSmileScale}=await import(ROOT+'src/app/auto-align/fit-iris.js')
+  const keys=['mouthCornerPullL','mouthCornerUpR','mouthCornerDownL','CTRL_expressions.mouthCornerWideR','mouthCornerNarrowL']
+  for(const head of [{smileStyle:{curve:.35}},...keys.map(k=>({rawExpression:{[k]:.3}}))]){
+    const state={head:{...head,expression:{smile:.75}}}
+    assert.equal(await fitSmileScale({},state,{smileTarget:{left:.1,right:.15}},null,async()=>{}),undefined)
+  }
+})

@@ -23,11 +23,12 @@ const mocks={
     return {state:{...state,head:{shape:2}},info:{mode:'face',changed:1},
       placements:views.map(view=>[view.key,{x:999}])}
   }`,
-  'fit-iris':'export const fitIris=async()=>null,fitSmileScale=async()=>null',
+  'fit-iris':'export const fitIris=async()=>null,fitSmileScale=async ctx=>{ctx.smileCalls++}',
   'iris-height':'export const neutralEyes=()=>true,irisPositions=()=>({height:1})'
 }
 const bundle=await build({
-  entryPoints:['src/wizard/photo-fit.js'],bundle:true,write:false,format:'esm',
+  stdin:{contents:`export {fitPhotos} from './src/wizard/photo-fit.js'
+    export {computeAlign} from './src/app/auto-align/index.js'`,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',
   plugins:[{name:'synthetic-fit',setup(builder){
     builder.onLoad({filter:/\/(platform|auto-align)\/[^/]+\.js$/},({path})=>{
       const source=mocks[path.split('/').pop().slice(0,-3)]
@@ -35,7 +36,7 @@ const bundle=await build({
     })
   }}]
 })
-const {fitPhotos}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const {fitPhotos,computeAlign}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 
 function fixture(t,nodeId='body'){
   const state=createWizard(),controller=new AbortController()
@@ -101,4 +102,16 @@ test('rejects locked, paused, missing or external inputs without invoking a dete
   delete state.nodes.previews.outputs['body-front']
   await assert.rejects(fitPhotos(options),/separate fitting image/)
   assert.deepEqual(ctx.inputs,[])
+})
+
+test('front alignment dispatches smile fitting only on Epic even with a target',async t=>{
+  const {ctx}=fixture(t)
+  const pair={key:'front',angle:'Front',item:()=>({}),layer:{querySelector:()=>({src:'face'})}}
+  for(const engine of ['momentum','epic']){
+    ctx.s.engine=ctx.body.engine=engine
+    ctx.smileCalls=0
+    const r=await computeAlign(ctx,[pair],true,'face',{progress:async()=>{},eyeOpen:.3,smileTarget:{left:.1,right:.1}})
+    assert.equal(r.outcome.state.head.shape,2)
+    assert.equal(ctx.smileCalls,engine==='epic'?1:0)
+  }
 })

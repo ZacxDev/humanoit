@@ -130,3 +130,51 @@ test('mouth picker: offered up to and including a 15 degree turn or tilt of the 
   }
   assert.deepEqual(offered,[1,1,1,0,0,0,0])
 })
+
+test('experiment 0 trace leaves the complete ordinary fit and picker offer unchanged',async()=>{
+  async function fit(tracing){
+    const {ctx,log}=editor(),{deps:d}=deps(widthFit)
+    const stages=[],offers=[]
+    ctx.dom.mouthPicker={offer:o=>offers.push(o)}
+    d.nose=async()=>({skipped:'control'})
+    if(tracing)d.traceStage=(region,head)=>stages.push([region,head.expression?.smile,head.values?.mouthWidth])
+    const result=await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    return {stages,ordinary:{result,state:ctx.s,log,offers}}
+  }
+  const control=await fit(false),observed=await fit(true)
+  assert.deepEqual(observed.ordinary,control.ordinary)
+  assert.deepEqual(observed.stages.filter(([k])=>['face','appearance','mouth','nose'].includes(k)),[
+    ['face',.9,4],['appearance',.9,4],['mouth',.9,16],['nose',.9,16]
+  ])
+})
+
+test('a mild corner target is only sent after this photo mapped an expression',async()=>{
+  for(const mapped of [false,true]){
+    const {ctx}=editor()
+    ctx.s.head.expression={smile:.8}
+    const f=face()
+    f.blendshapes={mouthSmileLeft:.04,mouthSmileRight:.04,browInnerUp:mapped ? .3 : 0}
+    const p=(x,y)=>({x,y,confidence:1})
+    Object.assign(f.points,{33:p(-.2,.1),263:p(.2,.1),61:p(-.1,.01),291:p(.1,.01),13:p(0,0),14:p(0,0)})
+    const {deps:d}=deps(null,{face:f})
+    const compute=d.compute,seen=[]
+    d.compute=async(...a)=>{seen.push(a[4].smileTarget?.mild);return compute(...a)}
+    await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    assert.deepEqual(seen,[mapped?true:undefined])
+    assert.deepEqual(ctx.s.head.expression,mapped?{browInner:.3}:{smile:.8})
+  }
+})
+
+test('a pull-only result reports scaling and a one-sided lift reports fitted corners',async()=>{
+  for(const lift of [[0,0],[0,.1]]){
+    const {ctx,log}=editor(),{deps:d}=deps(null)
+    const compute=d.compute
+    d.compute=async(...a)=>{
+      const r=await compute(...a)
+      r.results[0].smile={scale:.75,lift}
+      return r
+    }
+    await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+    assert.match(log.toasts[0],lift[1]?/Smile corners fitted/:/Smile ×0\.75/)
+  }
+})

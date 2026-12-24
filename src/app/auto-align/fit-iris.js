@@ -6,7 +6,8 @@ import {keepFrame} from '../../studio/stage.js'
 import {adjusted,sliders} from '../../precision/solve/parameters.js'
 import {detect} from './detect.js'
 import {irisPositions,refineIris,inwardError,refineSpacing,irisMotionGuard} from './iris-height.js'
-import {eyeOpening,mouthSpan,chooseSmileScale} from './eye-open.js'
+import {eyeOpening,mouthSpan} from './eye-open.js'
+import {corners,fitSmile} from '../match-image/smile.js'
 import {chooseMouthWidth} from '../match-image/mouth.js'
 
 // Render the model from the reference camera and run the photo's face
@@ -81,7 +82,7 @@ export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
     return detect(canvas,true)
   }
   // Poses the figure as s for fn() alone (isolated probes).
-  const posed=(s,fn)=>hold(()=>{figure.update(ctx.fitIdentity(false,s),look);return fn()})
+  const posed=(s,fn)=>hold(()=>{const m=ctx.fitIdentity(false,s);figure.update(m,look);return fn(m)})
   return {model,read,readState,posed,canvas,view,dispose:()=>surface.dispose()}
 }
 
@@ -128,20 +129,30 @@ export async function fitIris(ctx,state,target,camera,valid,progress,baseline=st
   }finally{probe.dispose()}
 }
 
-// Photo match: scale the applied smile so the render's eyes and mouth match
-// the photo's as the detector sees them (see chooseSmileScale).
-export async function fitSmileScale(ctx,state,target,camera,progress){
-  const smile=state.head?.expression?.smile
-  if(!(smile>0)||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
-  const probe=frontProbe(ctx,state,camera)
-  const scaled=k=>({...state,head:{...state.head,expression:{...state.head.expression,smile:+(smile*k).toFixed(2)}}})
+// Same isolated camera for both sides and any width correction.
+export async function fitSmileScale(ctx,state,target,camera,progress,trace){
+  if(!target.smileTarget||Math.abs(camera?.yaw||0)>15||Math.abs(camera?.pitch||0)>15)return
+  const {head}=state,smile=head.expression?.smile??0
+  // Custom style adds pull/lift again after raw controls. Do not stack
+  // this stock-head calibration on a manually styled mouth.
+  const style=head.smileStyle
+  if(style?.curve||style?.asymmetry||style?.gumExposure)return
+  if(Object.keys(head.rawExpression??{}).some(k=>/^(CTRL_expressions\.)?mouthCorner/.test(k)))return
+  const pose=([mouthCornerUpL,mouthCornerUpR],pull)=>({...state,head:{...head,
+    expression:pull===smile?head.expression:{...head.expression,smile:pull},
+    rawExpression:{...head.rawExpression,mouthCornerUpL,mouthCornerUpR}}})
+  const probe=frontProbe(ctx,state,camera,true,true)
   try{
-    const result=await chooseSmileScale(target,async k=>{
-      await progress('Matching the smile',true)
-      const r=await probe.read(ctx.fitIdentity(false,scaled(k)))
-      return r?.error?null:{open:eyeOpening(r.points),mouth:mouthSpan(r.points)}
+    const best=await fitSmile({...target.smileTarget,open:target.open,mouth:target.mouth},smile,async (lift,pull)=>{
+      await progress('Matching smile corners',true)
+      const candidate=pose(lift,pull),r=await probe.readState(candidate)
+      const c=!r?.error&&corners(r)
+      const reading=c?{...c,lift,open:eyeOpening(r.points),mouth:mouthSpan(r.points)}:null
+      if(trace)probe.posed(candidate,m=>trace.trial(smile?pull/smile:1,pull,r,reading,ctx,m,probe.view,candidate.head))
+      return reading
     })
-    if(result)return {state:scaled(result.scale),result}
+    trace?.selected(best?.scale??1,{...target,lift:best?.lift})
+    if(best&&(best.scale!==1||best.lift.some(Boolean)))return {state:pose(best.lift,best.pull),result:best}
   }finally{probe.dispose()}
 }
 

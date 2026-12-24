@@ -98,6 +98,30 @@
    "reason": "Accepted by the operator as a measured trade-off of following upstream 1.2 off the Unreal assets, not judged good. Derivation row; drafted cut in place of the retired Short Casual, 0.02 over tol. Measured at 4274860 (round 4 of the 1.2 merge eval).",
    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
    "rebaselined": "renderer re-baseline (GPU/OpenGL), no code change: bar 2.68 (SwiftShader) → 2.42 (GPU/OpenGL) at 9d7450b; the trade-off above is history, measured on SwiftShader"
+  },
+  {
+   "face": "n_levandowski",
+   "from": 8.11,
+   "to": 9.1,
+   "pr": "#45",
+   "reason": "Accepted by the operator on 2026-12-23 (PR #45 round-0 Q1) as smile trade-offs: the old scale search halved this closed smile (.33); the fit keeps the mapped smile (.65) with an asymmetric corner lift. Visible-skin dE on common-visible sites (4/4) at 182a13c: current 11.43, no lift 11.00, smile off 8.92, hair hidden 11.30; skinRaw.dE current 9.10, smile off 7.29. The smile-off variant restores (and beats) the old 8.11 bar; hiding hair changes little. Measured at 182a13c (35-row public match-eval, GPU).",
+   "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)"
+  },
+  {
+   "face": "smilingmodel",
+   "from": 1.84,
+   "to": 2.94,
+   "pr": "#45",
+   "reason": "Accepted by the operator on 2026-12-23 (PR #45 round-0 Q1) as smile trade-offs: the old scale search cut this smile to 75% (.70); the fit keeps it (.94) and lifts both corners (.75). Visible-skin dE on common-visible sites (4/4) at 182a13c: current 3.95, no lift 3.43, smile off 1.69, hair hidden 3.92; skinRaw.dE current 2.94, smile off 0.66. The smile-off variant restores (and beats) the old 1.84 bar; hiding hair changes little. Known open item on this face: full pull plus lift pinches the corner. Measured at 182a13c (35-row public match-eval, GPU).",
+   "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)"
+  },
+  {
+   "face": "chawla-face",
+   "from": 10.93,
+   "to": 11.45,
+   "pr": "#45",
+   "reason": "Accepted by the operator on 2026-12-23 (PR #45) as a smile trade-off, not judged good. The narrower-pull retry for severe mouth-span overshoot takes this face from full pull .89 to .64 (lift 0/.01, width -40 -> 0): skinRaw.dE with the smile on rises 10.15 (182a13c) -> 11.45 (b858966), while the smile-off variant is unchanged (13.67 -> 13.62). By eye the render is nearly identical to 182a13c (slightly narrower smile). Measured at b858966 (35-row public match-eval, GPU).",
+   "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)"
   }
  ]
 }

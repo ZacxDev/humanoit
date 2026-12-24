@@ -10,13 +10,16 @@ import {pigmentGroom} from './hair-pigment.js'
 import {photoMouthRatio} from './mouth.js'
 import {applyNose} from './nose/apply.js'
 import {mouthGeometry} from './mouth-poses.js'
+import {smileTarget} from './smile.js'
 import {eyeOpening} from '../auto-align/eye-open.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
 // a render) and, when the posed mouth drops the lip corners, mouth width.
-export function faceTargets(face){
+export function faceTargets(face,expressionMapped=true){
   const out={eyeOpen:eyeOpening(face.points)}
   if(mouthWeight(blendshapesOf(face))<1)out.mouthWidth=photoMouthRatio(face.points)
+  const target=expressionMapped&&smileTarget(face)
+  if(target)out.smileTarget=target
   return out
 }
 import {freckleScore,freckleLook} from './freckles.js'
@@ -226,7 +229,7 @@ function summary(run){
       const shown=applied.changed.some(r=>r.mode==='neck')?applied.changed:results
       for(const {mode,changed:n} of shown)parts.push(fitLabels[mode]+(n?' · '+n+(n===1?' control':' controls'):' unchanged'))
       const face=results.find(r=>r.mode==='face')
-      if(face?.smile)parts.push('Smile ×'+face.smile.scale+' (eyes and mouth matched to the photo)')
+      if(face?.smile)parts.push(face.smile.lift?.some(Boolean)?'Smile corners fitted':'Smile ×'+Number(face.smile.scale.toFixed(2)))
     }
   }
   parts.push(...plan.notes)
@@ -387,7 +390,9 @@ export async function matchImage(ctx,file,deps=defaults){
           const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
           const fit=await deps.compute(ctx,[pair],step.face,step.scope,
             {base:state,progress:watch.progress,visibleJoints:plan.visibleJoints,mouthAware:!!step.mouthAware,
-            ...(step.face&&step.angle==='Front'?faceTargets(found.face):{}),
+            // Without a completed expression step, the pull belongs to the project.
+            ...(step.face&&step.angle==='Front'?faceTargets(found.face,
+              steps.some(s=>s.step.region==='expression'&&s.applied)):{}),
             ...(step.face?{}:{hands:found.hands?.length?found.hands:undefined})})
           if(stopped())return {cancelled:true}
           const {outcome,results=[]}=fit??{}
@@ -399,7 +404,7 @@ export async function matchImage(ctx,file,deps=defaults){
           if(e?.name==='AbortError')throw e
           // Name the step; nothing has been committed yet.
           return {error:regionNames[step.region]+' failed: '+(e?.message||String(e))+'. Nothing was applied.'}
-        }
+        }finally{deps.traceStage?.(step.region,state.head)}
       }
       const outside=outsidePaths(base,state,plan.allowedPaths,plan.deniedPaths)
       if(outside.length)return {error:'Photo match stopped: a fit changed '+outside.slice(0,3).join(', ')+
