@@ -168,3 +168,42 @@ A regression is either fixed or recorded as accepted. Nothing else.
 * `mapped`, `trials`, `scale`, `stages`, `committed`, `rig`, `final` trace expression transfer. Corner fitting starts at full pull and can test one reduced pull for severe excess span. Each valid trial logs anatomical L/R in `reading.lift` and signed elevations in `reading.left/right`. `target.lift` records the selected pair. Clipped or missing corner landmarks leave the mapped expression intact. A null scale means no search ran. A missing stage was not planned. Pose status is skipped without a body registration, pending when the existing draw budget is exhausted without stability, failed on error, settled on consecutive equal readbacks. Elapsed time includes detection.
 * Files ending in `.exp0-NAME.png` are diagnostic RGB frames. `-hair.png` encodes effective visible strand opacity over occluder depth. `-skin.png` is the opaque head surface passing depth before transparent strand exclusion. Combine the two for hair-free skin. Skin samples require category 3 and no predicted hair on the photo, visible head and zero hair alpha on the render. Samples correspond by normalized site offset in each eye frame. Each disc has 317 offsets. Fewer than 20 common samples marks it missing. Aggregate each Lab channel by median at each site and then median across supported sites. Always inspect site coverage and missingness alongside legacy scores.
 * `current` is the fresh-shadow matched condition and doubles as `draft` if one was applied. All three smile counterfactuals clear fitted vertical lift. `off` and `unscaled` change the smile scalar. `asymmetric` keeps the current scalar's coupled cheek/dimple effects and overrides just the two pulls. `preset` and `hidden` reuse the same fitted model and camera. Inspect skipped variants and detector failures. The mouth, cheek and jaw mesh anchors are proxies, not exact detector correspondences.
+
+### Probe history and geometry
+
+Full front Epic fits log three span columns in the row's geometry and
+public geometry.tsv, outside the scoring version. Neutral is 3D anchor
+distance in mm on the fitted identity with expression and raw channels
+cleared. Posed is projected mesh distance in pixels through the final
+640×768 face camera. Detector is 2D distance in the same pixel units
+(including the 80% retry crop at native scale). The projection matrix
+product is recorded for parity. The correspondences in parity.js use the
+face solver's anchors. Jaw proxy 136/365 differs from the scored 172/397,
+and bridge-base 6/2 differs from 168/2. Nasion-chin avoids guessing an
+anatomical hairline. Compare deltas within each column, not 3D mm to pixels.
+A missing measurement is unavailable. No geometry column updates the gate.
+
+Run three separate public-only directories with `--parity A`, a repeat of
+`--parity A`, and `--parity B`. B adds one discarded isolated full-smile
+read just after the appearance solver. These diagnostic runs cannot update
+the gate.
+
+Use `compare-parity.mjs` with a comma-separated list of public keys and
+three distinct directories in order A, repeat A, B. For a noise self-check,
+supply a third independent A run in place of B. The output marks this with
+`selfCheck: true`. It tests repeatability only. BA always means the third
+run minus the first.
+
+The comparator checks committed controls and discrete decisions exactly.
+For each floating field it compares the third run's maximum absolute
+difference from A against the A/repeat maximum across the same cohort
+(landmark coordinates pooled by axis, 1e-12 rounding allowance). A single
+repeat gives a noisy estimate. Inspect `outside` and the self-check before
+attributing excess drift to the probe.
+
+| Exit | Status | Meaning |
+| --- | --- | --- |
+| 0 | `pass` | Decisions match and numeric drift is within spread. |
+| 1 | `decision-change` | A committed decision or control digest changed in the repeat or third run, even if numeric drift also occurred. |
+| 2 | `invalid` | Invalid inputs, incompatible readings or a mismatched camera. Input errors may only print to stderr. |
+| 3 | `numeric-drift` | Decisions and digests match but numeric drift exceeds the observed repeat spread. |

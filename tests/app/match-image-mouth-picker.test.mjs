@@ -228,25 +228,25 @@ test('probe reads never leave a probe pose: after every fit and read the live mo
   // The picker's width fit: every detector read starts with the project's state already back.
   const reads=[]
   globalThis.stubDetect=async()=>{reads.push(ctx.isLive());return {points:face(0)}}
-  await fitMouthWidth(ctx,state,.6,undefined,async()=>{},true,true)
+  await fitMouthWidth(ctx,state,.6,undefined,async()=>{},true)
   seen.push(ctx.isLive())
   assert.deepEqual(seen,[true,true,true,true])
   assert.equal(reads.length,3)
   assert.deepEqual(reads,[true,true,true])
 })
 
-test('frontProbe defaults (the match\'s own fits): no fresh shadows, not isolated, the first read drawn twice and the rest once',async()=>{
+test('width refreshes each draw while bare frontProbe defaults remain unchanged',async()=>{
   const ctx=stage(),state={head:{expression:{},rawExpression:{},values:{mouthWidth:0}},look:{}}
   let reads=0
   globalThis.stubDetect=async()=>{reads++;return {points:face(0)}}
   await fitMouthWidth(ctx,state,.6,undefined,async()=>{})
   assert.equal(reads,3)
-  assert.deepEqual(ctx.shadows,[false,false,false,false])
-  assert.equal(ctx.stage.renderer.shadowMap.needsUpdate,false)
+  assert.deepEqual(ctx.shadows,[true,true,true,true])
+  assert.equal(ctx.stage.renderer.shadowMap.needsUpdate,true)
   // Not isolated: the figure is left as the last read posed it (the match commits and redraws after).
   assert.equal(ctx.updates.includes(ctx.SHOWN),false)
   assert.equal(ctx.activeFile,'probe')
-  // frontProbe itself (the iris, smile and eye fits call it with no options).
+  // frontProbe itself (the iris fit calls it with no options).
   const bare=stage(),probe=frontProbe(bare,state,undefined)
   await probe.read({raw:{},expr:{}});await probe.read({raw:{},expr:{}})
   probe.dispose()
@@ -407,4 +407,65 @@ test('corner fitting leaves manual overrides and post-rig smile styles alone',as
     const state={head:{...head,expression:{smile:.75}}}
     assert.equal(await fitSmileScale({},state,{smileTarget:{left:.1,right:.15}},null,async()=>{}),undefined)
   }
+})
+
+test('discarding a fresh smile probe cannot change the downstream mouth width',async()=>{
+  async function run(discard){
+    const ctx=stage(),renderer=ctx.stage.renderer
+    const state={head:{expression:{smile:.6},values:{mouthWidth:0}},look:{}}
+    // Stand-in for a stale viewport shadow, refreshed only on a requested draw.
+    let bias=.02
+    renderer.render=()=>{
+      if(renderer.shadowMap.needsUpdate)bias=0
+      renderer.shadowMap.needsUpdate=false
+    }
+    globalThis.stubDetect=async()=>{
+      const span=.6+.001*ctx.widths.at(-1)+bias
+      return {points:{33:pt(0,1),263:pt(1,1),61:pt(0,0),291:pt(span,0)}}
+    }
+    if(discard){
+      const probe=frontProbe(ctx,state,null,true,true)
+      try{await probe.readState(state)}finally{probe.dispose()}
+    }
+    return (await fitMouthWidth(ctx,state,.63,null,async()=>{}))?.result.value
+  }
+  assert.deepEqual([await run(false),await run(true)],[30,30])
+})
+
+test('only parity B probes and discards the candidate without changing the fit',async()=>{
+  const {pathDeps}=await import(ROOT+'scripts/qa/match-eval/probe-path.js')
+  for(const arm of ['A','B']){
+    const ctx=stage(),state={head:{values:{mouthWidth:0},expression:{smile:.4}},look:{}}
+    const record={arm,probed:false}
+    const fit={state,info:{}},defaults={appearance:async()=>fit}
+    const deps={...defaults,...pathDeps(defaults,record,()=>null)}
+    assert.equal(await deps.appearance(ctx,state,null,null,'all'),fit)
+    assert.equal(record.probed,arm==='B')
+    assert.equal(ctx.shadows.length,arm==='A'?0:2)
+    assert.equal(state.head.expression.smile,.4)
+  }
+})
+
+test('meshSpans measures neutral 3D millimetres and posed world-to-camera pixels',async()=>{
+  const {meshSpans}=await import(ROOT+'scripts/qa/match-eval/probe-path.js')
+  const {Matrix4}=await import('three')
+  const rest=new Float64Array(18000*3),positions=new Float64Array(rest.length)
+  rest.set([.003,.004,.012],6135*3)
+  positions.set([.125,0,1],6135*3)
+  positions.set([0,.125,2],3896*3)
+  const settings={expression:{smile:.7},rawExpression:{mouthCornerUpL:.4},preset:'test'}
+  const anchor=new Float64Array(1)
+  const head={mirrorVertex:v=>v+100,apply:(model,s)=>{
+    assert.equal(model.positions,anchor)
+    assert.deepEqual(s,{expression:{},rawExpression:{},preset:'test'})
+    return {head:{anchor:rest}}
+  }}
+  const ctx={body:{head,anchor},s:{head:settings},stage:{figure:{mesh:{matrixWorld:new Matrix4().makeScale(2,3,1)}}}}
+  const view={projectionMatrix:new Matrix4().makeScale(.5,.25,1),matrixWorldInverse:new Matrix4().makeTranslation(2,4,0)}
+  const result=meshSpans(ctx,{positions},view)
+  assert.equal(result.neutralMM.mouthWidth,13)
+  assert.equal(result.posedPx.mouthWidth,40)
+  assert.equal(result.posedPx.outerEyes,36)
+  assert.deepEqual(result.camera,[.5,0,0,0,0,.25,0,0,0,0,1,0,1,1,0,1])
+  assert.equal(settings.expression.smile,.7)
 })

@@ -88,3 +88,78 @@ test('smile controls remove fitted corner lift from all counterfactual renders',
   assert.equal(v.current.head.rawExpression.mouthCornerUpR,.3)
   assert.equal(v.off.head.rawExpression.eyeLookInL,.1)
 })
+
+test('parity geometry distinguishes head depth, projected span and mirrored detector sides',async()=>{
+  const {landmarks,spans,detectorSpans}=await import('../../scripts/qa/match-eval/parity.js')
+  const ids=landmarks(v=>v+100)
+  assert.deepEqual([ids[291],ids[61],ids[6],ids[2],ids[152]],[6135,6235,2935,17148,2977])
+  const p=[]
+  p[291]={x:3,y:4,z:12};p[61]=pt(0,0)
+  p[159]=pt(0,0);p[145]=pt(0,.125)
+  assert.equal(spans(p).mouthWidth,13)
+  const detector=detectorSpans({points:p,photo:{height:8},retry:true})
+  assert.equal(detector.mouthWidth,40)
+  assert.equal(detector.leftLid,1)
+  assert.equal(detector.rightLid,null)
+})
+
+test('parity allows measured floating spread only, never a width or control change',async()=>{
+  const {compareParity}=await import('../../scripts/qa/match-eval/compare-parity.mjs')
+  const row=(x,width=4,head='abc')=>[{image:{key:'sample'},parity:{controls:{head}},
+    steps:[{region:'mouth',mouth:{value:width}}],render:{points:[{x,y:0}]}}]
+  const test=probe=>compareParity(row(0),row(.0001),probe)
+  assert.equal(test(row(.0001)).pass,true)
+  const sample=value=>{
+    const rows=row(0)
+    rows[0].steps.push({region:'hair',hair:{path:'draft',measure:{coverage:value}}})
+    return rows
+  }
+  assert.equal(compareParity(sample(1),sample(1),sample(1.01)).status,'numeric-drift')
+  assert.deepEqual(test(row(.0002)).outside,['render.points.x'])
+  assert.deepEqual(test(row(0,6)).changes[0].fields,['width'])
+  assert.deepEqual(test(row(0,4,'xyz')).changes[0].fields,['controls'])
+  assert.equal(compareParity(row(0),row(0,6),row(0)).pass,false)
+})
+
+test('parity CLI separates decision changes, invalid runs and excess noise, including A/A/A',async t=>{
+  const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const {spawnSync}=await import('node:child_process')
+  const root=await mkdtemp(join(tmpdir(),'parity-'))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const dirs=['a','repeat','third'].map(k=>join(root,k))
+  for(const dir of dirs){
+    await mkdir(dir)
+    await writeFile(join(dir,'meta.json'),JSON.stringify({renderer:'synthetic'}))
+  }
+  const write=(i,arm,x,head='fixed',width=4,probed=arm==='B')=>{
+    const span={outerEyes:10}
+    const row={image:{key:'harris'},faceFit:true,parity:{arm,probed,controls:{head}},
+      steps:[{region:'mouth',mouth:{value:width}}],render:{points:[{x,y:0}]},
+      geometry:{neutralMM:span,posedPx:span,detectorPx:span,camera:Array(16).fill(0)}}
+    return writeFile(join(dirs[i],'harris.json'),JSON.stringify(row))
+  }
+  const run=()=>spawnSync(process.execPath,['scripts/qa/match-eval/compare-parity.mjs','harris',...dirs],{encoding:'utf8'})
+  await write(0,'A',0)
+  await write(1,'A',.001)
+  await write(2,'B',.002)
+  const numeric=run()
+  assert.equal(numeric.status,3)
+  assert.equal(JSON.parse(numeric.stdout).status,'numeric-drift')
+  await write(2,'B',.002,'edited')
+  assert.equal(run().status,1)
+  await write(2,'B',0,'fixed',6)
+  assert.equal(run().status,1)
+  await write(2,'B',0,'fixed',4,false)
+  assert.equal(run().status,2)
+  await write(2,'A',.001)
+  const repeat=run()
+  assert.equal(repeat.status,0)
+  assert.equal(JSON.parse(repeat.stdout).selfCheck,true)
+  await write(2,'A',.002)
+  assert.equal(run().status,3)
+  await write(2,'B',.001)
+  await write(1,'A',0,'edited')
+  assert.equal(run().status,1)
+})

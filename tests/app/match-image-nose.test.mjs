@@ -458,12 +458,12 @@ test('step: "Loading the nose models" only once the models are installed; the ch
 // getContext().isContextLost() reads `gl.lost`.
 function probeRig({frame=buf=>{for(let i=0;i<buf.length;i++)buf[i]=i%251},onDraw=()=>{}}={}){
   const canvas=new EventTarget(),gl={lost:false},log={draws:0}
-  const renderer={domElement:canvas,getContext:()=>({isContextLost:()=>gl.lost}),getRenderTarget:()=>null,setRenderTarget(){},
-    clear(){},render(){log.draws++;onDraw(gl)},readRenderTargetPixels(target,x,y,w,h,buf){frame(buf)}}
+  const renderer={shadowMap:{needsUpdate:false},domElement:canvas,getContext:()=>({isContextLost:()=>gl.lost}),getRenderTarget:()=>null,setRenderTarget(){},
+    clear(){},render(){log.draws++;onDraw(gl,renderer.shadowMap);renderer.shadowMap.needsUpdate=false},readRenderTargetPixels(target,x,y,w,h,buf){frame(buf)}}
   const ctx={stage:{renderer,scene:{},figure:{mesh:{matrixWorld:new Matrix4()},group:{position:new Vector3()},update(){}}},body:{jointNames:['head']}}
   // Head vertices spread over a few cm about the origin, so the views are well formed.
   const positions=new Float32Array(3*(Math.max(...Object.values(VERTEX).flat())+1)).map((_,i)=>((i*7919)%97)/1000-.05)
-  return {probe:noseProbe(ctx,{look:{}},{}),model:{positions,joints:[0,0,0]},canvas,gl,log}
+  return {renderer,probe:noseProbe(ctx,{look:{}},{}),model:{positions,joints:[0,0,0]},canvas,gl,log}
 }
 
 test('probe: a lost WebGL context or a blank frame is never returned as a view',async()=>{
@@ -522,4 +522,14 @@ test('step: a context lost after the last render (the probe reports it) also ski
   lost=true
   const r=await fitNoseToPhoto(ctx,state,{},{},{points:[{x:-.2,y:.25},{x:.2,y:-.25}]},{net:echo,probe:late,pixels:()=>photo})
   assert.deepEqual(r,{skipped:'3D view lost during the fit (WebGL context lost)',notice:true})
+})
+
+test('every native chin and nose draw refreshes shadows and invalidates them for the viewport',async()=>{
+  const reads=[]
+  const {probe,model,renderer}=probeRig({onDraw:(_,shadow)=>reads.push(shadow.needsUpdate)})
+  try{
+    for(const kind of ['chin','nose','nose'])await probe.render(model,kind)
+    assert.deepEqual(reads,[true,true,true,true])
+    assert.equal(renderer.shadowMap.needsUpdate,true)
+  }finally{probe.dispose()}
 })
