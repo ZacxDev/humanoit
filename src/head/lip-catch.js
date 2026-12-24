@@ -95,6 +95,36 @@ function volume(faces,origin){
   return sum
 }
 
+// Screened graph Laplacian on displacement, with zero displacement
+// outside the strip. Rejected faces add local springs to the starting pose.
+export function relax(rows,weight){
+  const field=new Float64Array(rows.length)
+  for(let pass=0;pass<64;pass++){
+    let change=0
+    for(let i=0;i<rows.length;i++){
+      const {links,target,pin}=rows[i]
+      let sum=0
+      for(const j of links)if(j>=0)sum+=field[j]
+      const value=(target+weight*sum)/(1+weight*links.length+pin)
+      change=Math.max(change,Math.abs(value-field[i]))
+      field[i]=value
+    }
+    if(change<1e-10)break
+  }
+  return field
+}
+
+function strip(moves,faces){
+  const rows=[...moves.values()]
+  rows.forEach((m,i)=>{m.index=i;m.pin=0;m.neighbours=new Set()})
+  for(const {ids} of faces)for(const i of ids){
+    const m=moves.get(i)
+    if(m)for(const j of ids)if(i!==j)m.neighbours.add(j)
+  }
+  for(const m of rows)m.links=Array.from(m.neighbours,j=>moves.get(j)?.index??-1)
+  return rows
+}
+
 export function lipCatch(p,anchor,mesh,settings,closedFrame){
   const side=settings.lipCatch
   if(!mesh||(side!=='L'&&side!=='R')||!settings.rawExpression?.['mouthLowerLipBite'+side])return p
@@ -137,36 +167,54 @@ export function lipCatch(p,anchor,mesh,settings,closedFrame){
   const intersects=crownTest(shape,jaws,box.expandByScalar(.01))
   for(const face of faces)face.hit=intersects(face.t)
   const origin=box.getCenter(new Vector3()),initial=volume(faces,origin)
-  const forward=new Vector3(0,0,1).transformDirection(jaw)
-  function place(height){
-    for(const m of moves.values()){
-      m.v.copy(m.base).addScaledVector(m.delta,m.fade).addScaledVector(forward,height*m.pad*m.fade)
-    }
+  const rows=strip(moves,faces),normal=new Vector3()
+  function solve(target){
+    for(const m of rows)m.target=target(m)*m.fade
+    return relax(rows,1)
   }
-  // Displacing every pad vertex along one axis makes signed volume affine
-  // in pad height. Re-solve after each local reduction in travel.
-  const normal=new Vector3()
-  for(let step=0;step<32;step++){
-    place(0)
-    const compressed=volume(faces,origin)
+  function safe(){
+    for(const {v} of rows)v.set(Math.fround(v.x),Math.fround(v.y),Math.fround(v.z))
+    const rejected=new Set()
+    for(const f of faces){
+      if(f.normal.dot(f.t.getNormal(normal))<=0||(!f.hit&&intersects(f.t)))
+        for(const i of f.ids)if(moves.has(i))rejected.add(moves.get(i))
+    }
+    for(const m of rejected)m.pin=m.pin>=1024?Infinity:Math.max(8,m.pin*8)
+    return !rejected.size
+  }
+
+  // Resolve contact first. No outward pad contributes to this safety check.
+  for(let step=0;step<24;step++){
+    for(const axis of ['x','y','z']){
+      const field=solve(m=>m.delta[axis])
+      for(const m of rows)m.v[axis]=m.base[axis]+field[m.index]
+    }
+    if(safe())break
+    if(step===23)return p
+  }
+  // Freeze the accepted contact patch. A second field distributes its
+  // displaced volume along the jaw's forward axis. Oriented volume is
+  // affine in the amplitude because all pad offsets are parallel.
+  const compressed=volume(faces,origin)
+  const forward=new Vector3(0,0,1).transformDirection(jaw)
+  for(const m of rows){
+    m.contact=m.v.clone()
+    m.pin=0
+  }
+  for(let step=0;step<24;step++){
+    const field=solve(m=>m.pad)
+    function place(amplitude){
+      for(const m of rows)m.v.copy(m.contact).addScaledVector(forward,amplitude*field[m.index])
+    }
     place(.001)
     const gain=volume(faces,origin)-compressed
     if(Math.abs(gain)<1e-14)return p
     const height=.001*(initial-compressed)/gain
+    if(!(height>0&&height<.01))return p
     place(height)
-    for(const {v} of moves.values())v.set(Math.fround(v.x),Math.fround(v.y),Math.fround(v.z))
-    const rejected=new Set()
-    for(const f of faces){
-      if(f.normal.dot(f.t.getNormal(normal))<=0||(!f.hit&&intersects(f.t)))
-        for(const i of f.ids)if(moves.has(i))rejected.add(i)
-    }
-    if(!rejected.size){
+    if(safe()){
       for(const [i,m] of moves)m.v.toArray(p,i*3)
       return p
-    }
-    for(const i of rejected){
-      const m=moves.get(i)
-      m.fade=m.fade<.001?0:m.fade*.5
     }
   }
   return p

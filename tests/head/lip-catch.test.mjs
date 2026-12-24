@@ -55,3 +55,14 @@ test('only the flagged lower lip moves, with identical preview and fitted geomet
     assert.deepEqual(fit(settings).anchor,before)
   }
 })
+
+test('connected displacement shares a target with its neighbour and respects fixed boundary pins',async()=>{
+  const {relax}=await import('../../src/head/lip-catch.js')
+  // Unit target weights, unit edge weights. Each node also touches a fixed vertex.
+  const rows=[{target:8,links:[1,-1],pin:0},{target:0,links:[0,-1],pin:0}]
+  const result=relax(rows,1)
+  assert.ok(Math.abs(result[0]-3)<1e-6)
+  assert.ok(Math.abs(result[1]-1)<1e-6)
+  rows[1].pin=Infinity
+  assert.equal(relax(rows,1)[1],0)
+})
