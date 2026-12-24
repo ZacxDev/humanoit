@@ -64,3 +64,13 @@ test('a blocked or full cache still permits editing, and old private study keys 
   assert.throws(()=>directFile('Addons/footsie2/fit.bin'),/Unknown/)
   assert.throws(()=>directFile('Addons/faces/unknown.face'),/Unknown/)
 })
+
+test('optional hairstyle comparison reads verified cache entries without a download',async()=>{
+  const {cachedObject}=await import('../../src/platform/library-cache.js')
+  const record=pin('abc'),{options,data}=fixture(()=>assert.fail('unexpected network'))
+  assert.equal(await cachedObject(record,options.open),undefined)
+  data.set('/library/'+record.sha256,new Response('bad'))
+  assert.equal(await cachedObject(record,options.open),undefined)
+  data.set('/library/'+record.sha256,new Response('abc'))
+  assert.equal(new TextDecoder().decode(await cachedObject(record,options.open)),'abc')
+})

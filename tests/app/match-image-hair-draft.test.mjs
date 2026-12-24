@@ -211,3 +211,77 @@ test('a re-match whose colour is refused corrects the new shell only when the pr
   assert.equal(t.ctx.s.look.groom.shellTint,true)
   assert.notEqual(t.ctx.s.look.hairColor,'#6b5a4f')
 })
+
+test('draft competes only with installed styles and only the winner persists',async()=>{
+  for(const winner of ['library:fringed',null,'failure']){
+    const t=harness({styles:[fringed,{...open,installed:false}]})
+    let seen
+    t.deps.previewStyles=t.deps.hairStyles
+    t.deps.selectedPreset=t.deps.groomFor
+    t.deps.compareHair=async(ctx,{styles})=>{
+      seen=styles.map(s=>s.id)
+      if(winner==='failure')throw Error('lost renderer')
+      return {winner}
+    }
+    await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
+    assert.deepEqual(seen,['library:fringed'])
+    const preset=winner==='library:fringed'
+    assert.equal(t.log.persisted,preset?0:1)
+    assert.deepEqual(t.log.groomFor,preset?[winner]:[])
+    assert.equal(t.ctx.s.look.groom.libraryId,preset?winner:'')
+  }
+})
+
+test('hair masks align to eyes, preserve opacity, distinguish paired ends and veto obstruction',async()=>{
+  const {grid,compareMasks,preferPreset}=await import('../../src/app/match-image/hair-score.js')
+  const points={33:{x:-.125,y:0},263:{x:.125,y:0}}
+  const shape=fn=>grid({width:384,height:384,data:Uint8Array.from({length:384*384},(_,i)=>fn(i%384-192,Math.floor(i/384)-192))},points,255)
+  const waves=shape((x,y)=>y<-60||Math.abs(x)>80&&Math.abs(x)<110&&y<153?255:0)
+  const flat=shape((x,y)=>y<-30?255:0)
+  const curtain=shape((x,y)=>y<-60||Math.abs(x)>32&&Math.abs(x)<110&&y<153?255:0)
+  const thin=shape((x,y)=>y<-60?128:0)
+  const exact=compareMasks(waves,waves),bad=compareMasks(waves,flat)
+  assert.equal(exact.iou,1)
+  assert.equal(exact.loss,0)
+  assert.equal(exact.photo.ends,2)
+  assert.equal(exact.photo.tails,false)
+  const tied=shape((x,y)=>y<-60||Math.abs(x)>80&&Math.abs(x)<(y>70&&y<100?88:110)&&y<165?255:0)
+  assert.equal(compareMasks(tied,tied).photo.tails,true)
+  assert.ok(bad.fringe>.2)
+  assert.equal(preferPreset(bad,exact),true)
+  assert.equal(preferPreset(exact,exact),false)
+  assert.equal(preferPreset(bad,compareMasks(waves,curtain)),false)
+  assert.equal(compareMasks(thin,thin).photo.crown,exact.photo.crown)
+  assert.ok(compareMasks(thin,waves).fringe>0)
+  assert.equal(grid({},{}),null)
+})
+
+test('hair preference needs a clear gain, matching outline and no new local obstruction',async()=>{
+  const {preferPreset}=await import('../../src/app/match-image/hair-score.js')
+  const clear={eyes:[0,0],face:[0,0,0,0],fringe:[0,0]}
+  const draft={photo:clear,style:clear,loss:.25,iou:.75,coverage:0,fringe:0}
+  const preset={...draft,loss:.1}
+  assert.equal(preferPreset(draft,preset),true)
+  assert.equal(preferPreset(draft,{...preset,loss:.201}),false)
+  assert.equal(preferPreset(draft,{...preset,iou:.729}),false)
+  assert.equal(preferPreset(draft,{...preset,iou:.73}),true)
+  for(const k of Object.keys(clear)){
+    const style={...clear,[k]:[.051,0]}
+    assert.equal(preferPreset(draft,{...preset,style}),false)
+    style[k][0]=.05
+    assert.equal(preferPreset(draft,{...preset,style}),true)
+  }
+  assert.equal(preferPreset(draft,null),false)
+})
+
+test('a cancelled comparison never stores either preview or applies a hairstyle',async()=>{
+  const t=harness({styles:[fringed]})
+  t.deps.previewStyles=t.deps.hairStyles
+  t.deps.selectedPreset=t.deps.groomFor
+  t.deps.compareHair=async ctx=>{
+    ctx.s=structuredClone(ctx.s)
+    return {winner:fringed.id}
+  }
+  await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
+  assert.deepEqual([t.log.edits.length,t.log.persisted,t.log.groomFor],[0,0,[]])
+})

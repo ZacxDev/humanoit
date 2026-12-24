@@ -89,6 +89,9 @@ export const defaults={
   // research-only hair (hair-studio/export-terms.js photoDraft), so hiding
   // research hair does not turn it off.
   draftHair,
+  previewStyles:async()=>(await import('./hair-probe.js')).previewStyles(),
+  selectedPreset:async style=>(await import('./hair-probe.js')).selectedPreset(style),
+  compareHair:async(...args)=>(await import('./hair-probe.js')).compareHair(...args),
   // The studio renders a custom cut from its attached wig; ctx.edit does
   // not load attachments, so attach it before the edit draws.
   attachGroom:async(ctx,item)=>{
@@ -302,18 +305,43 @@ export async function matchImage(ctx,file,deps=defaults){
             // (round 3 of the merge eval: a fringed fallback lifted skin error
             // on two bare-forehead faces for one gain). `path` records which
             // one ran.
-            let style=null,path=null,draftError=null,pick=null
+            let style=null,path=null,draftError=null,pick=null,comparison=null,draftAsset
             if(measure?.confident&&hairCapable&&deps.draftHair){
               try{
                 const scan=(deps.scanHair??scanHair)(found.hair,found.face.points,deps.pixels(photo.image))
                 const design=draftDesign(scan.spec,{fringe:measure.fringe>=FRINGE})
                 const drafted=await deps.draftHair(design)
+                draftAsset=drafted.asset
                 const traits=groomAttributes(drafted.fibers)??{}
                 style={source:'draft',id:'',name:drafted.name,groom:drafted.groom,item:drafted.item,persist:drafted.persist,
                   length:traits.length??null,fringe:traits.fringe??null,belowChin:traits.belowChin,exact:true,family:design.family,
                   warnings:scan.warnings??[]}
                 path='draft'
               }catch(e){draftError=e?.message||String(e)}
+            }
+            // Compare actual coverage before accepting a draft. A failed
+            // probe keeps the draft. The unprobed fallback below retains
+            // its stricter catalogue fringe exclusion.
+            if(style&&facePlacement&&deps.compareHair&&!stopped()){
+              try{
+                const styles=(await deps.previewStyles()).filter(s=>s.installed!==false&&s.source==='library')
+                if(styles.length&&!stopped()){
+                  const lookFor=candidate=>applyStep({look:{...state.look},attachments:{}},
+                    {step,applied:{style:candidate,color}}).look
+                  comparison=await deps.compareHair(ctx,{state,camera:facePlacement.camera,mask,face:found.face,
+                    draft:{...style,asset:draftAsset},styles,lookFor,progress:watch.progress})
+                  const winner=styles.find(s=>s.id===comparison?.winner)
+                  if(winner&&!stopped()){
+                    const {source,id,name,length,fringe}=winner
+                    pick=pickHairStyle(measure,[{source,id,name,length,fringe}])
+                    style={...pick,...await deps.selectedPreset(winner)}
+                    path='library'
+                  }
+                }else comparison={skipped:'No installed preset'}
+              }catch(e){
+                if(e.name==='AbortError')throw e
+                comparison={skipped:'Hair comparison unavailable'}
+              }
             }
             if(!style&&measure?.confident&&hairCapable){
               const photoBangs=measure.fringe>=FRINGE
@@ -326,7 +354,7 @@ export async function matchImage(ctx,file,deps=defaults){
               !hairCapable?'hairstyle: this character has no hair':
               !measure?.confident?'hairstyle: too little hair in view':!style?'hairstyle: '+(draftError?draftReason(draftError):'no installed style')+
               (pick?.download?' · '+pick.download.name+' matches · download it in Settings → Packages':''):null
-            if(color||style)done(step,{color,style,measure,why,colorWhy,path,draftError})
+            if(color||style)done(step,{color,style,measure,why,colorWhy,path,draftError,comparison})
             // Without a mask the hairstyle reason only repeats the colour's.
             else steps.push({step,skipped:colorWhy+(why&&mask?' · '+why:'')})
             continue
@@ -436,7 +464,7 @@ export async function matchImage(ctx,file,deps=defaults){
     // Only when a wig is involved: a pack's, or an existing one being replaced.
     const wig=!!(groom&&(groom.item||original.attachments?.groom))
     const resync=()=>ctx.restoreAssets?.().catch(e=>ctx.error?.(e))
-    // A drafted cut's strand asset is stored only now, when the match commits.
+    // A previewed strand asset is stored only now, when the match commits.
     if(groom?.persist)await groom.persist()
     if(groom?.item)await deps.attachGroom(ctx,groom.item)
     if(ctx.s!==original){if(wig)await resync();return}

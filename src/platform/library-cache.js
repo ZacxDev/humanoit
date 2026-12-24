@@ -86,3 +86,10 @@ export function directFile(key,signal){
   if(!item?.distributable||item.bundled)throw Error('Unknown library file.')
   return readLibraryObject(files[key],key.endsWith('.jpg')?'':item.title,signal)
 }
+
+// Optional previews must not start a library download on a cache miss.
+export async function cachedObject(pin,open=()=>caches.open(cacheName)){
+  const cache=await open()
+  return verified(await cache.match('/library/'+pin.sha256),pin)
+}
+export const cachedFile=key=>cachedObject(files[key])

@@ -126,7 +126,7 @@ export async function draftHair(design){
     // This browser drafted it: the only place the research-label exemption comes from.
     await recordDraft(item.id)
   }
-  return {groom,color,item,name,fibers:data.fibers,persist}
+  return {groom,color,item,name,fibers:data.fibers,asset:bytes,persist}
 }
 
 // The toast's words for why no draft was made (scanHair and the hair step's

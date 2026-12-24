@@ -168,3 +168,17 @@ A regression is either fixed or recorded as accepted. Nothing else.
 * `mapped`, `trials`, `scale`, `stages`, `committed`, `rig`, `final` trace expression transfer. Corner fitting starts at full pull and can test one reduced pull for severe excess span. Each valid trial logs anatomical L/R in `reading.lift` and signed elevations in `reading.left/right`. `target.lift` records the selected pair. Clipped or missing corner landmarks leave the mapped expression intact. A null scale means no search ran. A missing stage was not planned. Pose status is skipped without a body registration, pending when the existing draw budget is exhausted without stability, failed on error, settled on consecutive equal readbacks. Elapsed time includes detection.
 * Files ending in `.exp0-NAME.png` are diagnostic RGB frames. `-hair.png` encodes effective visible strand opacity over occluder depth. `-skin.png` is the opaque head surface passing depth before transparent strand exclusion. Combine the two for hair-free skin. Skin samples require category 3 and no predicted hair on the photo, visible head and zero hair alpha on the render. Samples correspond by normalized site offset in each eye frame. Each disc has 317 offsets. Fewer than 20 common samples marks it missing. Aggregate each Lab channel by median at each site and then median across supported sites. Always inspect site coverage and missingness alongside legacy scores.
 * `current` is the fresh-shadow matched condition and doubles as `draft` if one was applied. All three smile counterfactuals clear fitted vertical lift. `off` and `unscaled` change the smile scalar. `asymmetric` keeps the current scalar's coupled cheek/dimple effects and overrides just the two pulls. `preset` and `hidden` reuse the same fitted model and camera. Inspect skipped variants and detector failures. The mouth, cheek and jaw mesh anchors are proxies, not exact detector correspondences.
+
+### Experiment 2 · hairstyle comparison
+
+For a successful front draft with a registered camera, inspect the hair step's
+`hair.comparison`. It records `draft`, installed `candidates` with per-style
+results, and the winning library id (null keeps the draft), or a skip reason.
+The separate exp0 preset ablation still uses the historical fringe filter.
+Each comparison scores the same photo support against visible strand opacity
+in outer-eye spans. Higher IoU is better. Lower fringe, coverage (cheeks and
+jaw), side volume and total loss are better. Photo and style profiles retain
+the spatial measurements. Missing part, crown or end evidence is null.
+Paired low clusters with a narrower region above are a tail proxy. Review
+actual ties, texture and face occlusion on full-head renders. The score and
+the extra measurements are outside the skin gate.
