@@ -114,6 +114,14 @@
    "pr": "#45",
    "reason": "Accepted by the operator on 2026-12-23 (PR #45 round-0 Q1) as smile trade-offs: the old scale search cut this smile to 75% (.70); the fit keeps it (.94) and lifts both corners (.75). Visible-skin dE on common-visible sites (4/4) at 182a13c: current 3.95, no lift 3.43, smile off 1.69, hair hidden 3.92; skinRaw.dE current 2.94, smile off 0.66. The smile-off variant restores (and beats) the old 1.84 bar; hiding hair changes little. Known open item on this face: full pull plus lift pinches the corner. Measured at 182a13c (35-row public match-eval, GPU).",
    "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)"
+  },
+  {
+   "face": "chawla-face",
+   "from": 10.93,
+   "to": 11.45,
+   "pr": "#45",
+   "reason": "Accepted by the operator on 2026-12-23 (PR #45) as a smile trade-off, not judged good. The narrower-pull retry for severe mouth-span overshoot takes this face from full pull .89 to .64 (lift 0/.01, width -40 -> 0): skinRaw.dE with the smile on rises 10.15 (182a13c) -> 11.45 (b858966), while the smile-off variant is unchanged (13.67 -> 13.62). By eye the render is nearly identical to 182a13c (slightly narrower smile). Measured at b858966 (35-row public match-eval, GPU).",
+   "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 5080/PCIe/SSE2, OpenGL 4.5.0)"
   }
  ]
 }
