@@ -188,10 +188,22 @@ Run three separate public-only directories with `--parity A`, a repeat of
 read just after the appearance solver. These diagnostic runs cannot update
 the gate.
 
-Use compare-parity.mjs with a comma-separated list of public keys and
-directories in order A repeat B. Require identical committed control hashes
-and discrete decisions. Numeric drift for each field across the paired
-cohort must fit within its maximum A/repeat spread (landmark coordinates
-pooled by axis, 1e-12 rounding allowance). BA gives signed span changes.
-Exit 1 signals divergence, 2 an invalid comparison. Inspect controls,
-repeat and outliers before drawing conclusions from small differences.
+Use `compare-parity.mjs` with a comma-separated list of public keys and
+three distinct directories in order A, repeat A, B. For a noise self-check,
+supply a third independent A run in place of B. The output marks this with
+`selfCheck: true`. It tests repeatability only. BA always means the third
+run minus the first.
+
+The comparator checks committed controls and discrete decisions exactly.
+For each floating field it compares the third run's maximum absolute
+difference from A against the A/repeat maximum across the same cohort
+(landmark coordinates pooled by axis, 1e-12 rounding allowance). A single
+repeat gives a noisy estimate. Inspect `outside` and the self-check before
+attributing excess drift to the probe.
+
+| Exit | Status | Meaning |
+| --- | --- | --- |
+| 0 | `pass` | Decisions match and numeric drift is within spread. |
+| 1 | `decision-change` | A committed decision or control digest changed in the repeat or third run, even if numeric drift also occurred. |
+| 2 | `invalid` | Invalid inputs, incompatible readings or a mismatched camera. Input errors may only print to stderr. |
+| 3 | `numeric-drift` | Decisions and digests match but numeric drift exceeds the observed repeat spread. |

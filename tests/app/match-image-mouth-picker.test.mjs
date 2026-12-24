@@ -445,3 +445,27 @@ test('only parity B probes and discards the candidate without changing the fit',
     assert.equal(state.head.expression.smile,.4)
   }
 })
+
+test('meshSpans measures neutral 3D millimetres and posed world-to-camera pixels',async()=>{
+  const {meshSpans}=await import(ROOT+'scripts/qa/match-eval/probe-path.js')
+  const {Matrix4}=await import('three')
+  const rest=new Float64Array(18000*3),positions=new Float64Array(rest.length)
+  rest.set([.003,.004,.012],6135*3)
+  positions.set([.125,0,1],6135*3)
+  positions.set([0,.125,2],3896*3)
+  const settings={expression:{smile:.7},rawExpression:{mouthCornerUpL:.4},preset:'test'}
+  const anchor=new Float64Array(1)
+  const head={mirrorVertex:v=>v+100,apply:(model,s)=>{
+    assert.equal(model.positions,anchor)
+    assert.deepEqual(s,{expression:{},rawExpression:{},preset:'test'})
+    return {head:{anchor:rest}}
+  }}
+  const ctx={body:{head,anchor},s:{head:settings},stage:{figure:{mesh:{matrixWorld:new Matrix4().makeScale(2,3,1)}}}}
+  const view={projectionMatrix:new Matrix4().makeScale(.5,.25,1),matrixWorldInverse:new Matrix4().makeTranslation(2,4,0)}
+  const result=meshSpans(ctx,{positions},view)
+  assert.equal(result.neutralMM.mouthWidth,13)
+  assert.equal(result.posedPx.mouthWidth,40)
+  assert.equal(result.posedPx.outerEyes,36)
+  assert.deepEqual(result.camera,[.5,0,0,0,0,.25,0,0,0,0,1,0,1,1,0,1])
+  assert.equal(settings.expression.smile,.7)
+})
