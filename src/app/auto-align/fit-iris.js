@@ -53,11 +53,11 @@ export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
   let drawn=0
   const look={...state.look,shade:'studio'}
   // Renders m into the probe canvas (synchronous).
-  function draw(m){
+  function draw(m,appearance=look){
     const prev=renderer.getRenderTarget()
     try{
       do{
-        figure.update(m,look)
+        figure.update(m,appearance)
         renderer.setRenderTarget(surface)
         renderer.clear()
         if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
@@ -78,7 +78,7 @@ export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
   }
   // Fits s and reads its render: isolated when the probe is.
   function readState(s){
-    hold(()=>draw(ctx.fitIdentity(false,s)))
+    hold(()=>draw(ctx.fitIdentity(false,s),s.look===state.look?look:{...s.look,shade:'studio'}))
     return detect(canvas,true)
   }
   // Poses the figure as s for fn() alone (isolated probes).

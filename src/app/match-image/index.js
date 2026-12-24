@@ -75,6 +75,7 @@ export const defaults={
   detect:detectPhoto,
   pixels,
   compute:async(...args)=>(await import('../auto-align/index.js')).computeAlign(...args),
+  eyes:async(...args)=>(await import('../auto-align/fit-eyes.js')).fitEyes(...args),
   appearance:async(...args)=>(await import('../appearance/solve.js')).computeAppearance(...args),
   mouth:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthWidth(...args),
   // The closed-loop nose fit (nose/step.js). Never interactive: without its installed models it skips.
@@ -159,6 +160,8 @@ function applyStep(s,{step,applied}){
   if(step.region==='nose')return applyNose(s,applied)
   if(step.region==='appearance'){
     applyAppearance(s,applied)
+    if(applied.eyes?.tint)s.look={...s.look,...applied.eyes.tint}
+    if(applied.eyes?.anatomy)s.head={...s.head,anatomy:applied.eyes.anatomy}
     if(applied.freckles?.values)s.look={...s.look,...applied.freckles.values}
     return s
   }
@@ -384,7 +387,18 @@ export async function matchImage(ctx,file,deps=defaults){
             // surroundings), written only above threshold.
             const shot=found.face.photo
             const freckles=shot?.data?freckleLook(freckleScore(shot,found.face.points)):null
-            done(step,{...fit,browsHidden:hidden,freckles})
+            const applied={...fit,browsHidden:hidden,freckles}
+            if(deps.eyes&&step.mode==='all'&&facePlacement&&fit.info.skin?.changed){
+              const preview=applyStep(structuredClone(state),{step,applied})
+              try{
+                applied.eyes=await deps.eyes(ctx,preview,found.face,placement.camera,watch.progress)
+              }catch(e){
+                if(e.name==='AbortError')throw e
+                applied.eyes={error:e.message}
+              }
+              if(stopped())return {cancelled:true}
+            }
+            done(step,applied)
             continue
           }
           const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})

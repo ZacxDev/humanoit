@@ -168,3 +168,15 @@ A regression is either fixed or recorded as accepted. Nothing else.
 * `mapped`, `trials`, `scale`, `stages`, `committed`, `rig`, `final` trace expression transfer. Corner fitting starts at full pull and can test one reduced pull for severe excess span. Each valid trial logs anatomical L/R in `reading.lift` and signed elevations in `reading.left/right`. `target.lift` records the selected pair. Clipped or missing corner landmarks leave the mapped expression intact. A null scale means no search ran. A missing stage was not planned. Pose status is skipped without a body registration, pending when the existing draw budget is exhausted without stability, failed on error, settled on consecutive equal readbacks. Elapsed time includes detection.
 * Files ending in `.exp0-NAME.png` are diagnostic RGB frames. `-hair.png` encodes effective visible strand opacity over occluder depth. `-skin.png` is the opaque head surface passing depth before transparent strand exclusion. Combine the two for hair-free skin. Skin samples require category 3 and no predicted hair on the photo, visible head and zero hair alpha on the render. Samples correspond by normalized site offset in each eye frame. Each disc has 317 offsets. Fewer than 20 common samples marks it missing. Aggregate each Lab channel by median at each site and then median across supported sites. Always inspect site coverage and missingness alongside legacy scores.
 * `current` is the fresh-shadow matched condition and doubles as `draft` if one was applied. All three smile counterfactuals clear fitted vertical lift. `off` and `unscaled` change the smile scalar. `asymmetric` keeps the current scalar's coupled cheek/dimple effects and overrides just the two pulls. `preset` and `hidden` reuse the same fitted model and camera. Inspect skipped variants and detector failures. The mouth, cheek and jaw mesh anchors are proxies, not exact detector correspondences.
+
+### Eye fit experiment
+
+Use separate output directories for `--eyes original`, `--eyes tint`,
+`--eyes shape` and `--eyes both`. The first three are diagnostic overrides.
+The combined fit is the product path. Each mode logs `eyes.photo` and
+`eyes.render` in image order, with five temporal-to-nasal lid gaps, iris
+centre in canthal coordinates, signed upper clearance in eye widths,
+tilt in radians, under-eye a* and rim minus under-eye a*. A positive
+clearance estimates upper scleral show. Verify actual exposure by eye.
+`eyes.fit.trials` contains pre-width probe readings. Score the final renders
+separately. Null indicates unavailable data. Preserve the original skin gate.

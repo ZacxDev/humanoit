@@ -408,3 +408,35 @@ test('corner fitting leaves manual overrides and post-rig smile styles alone',as
     assert.equal(await fitSmileScale({},state,{smileTarget:{left:.1,right:.15}},null,async()=>{}),undefined)
   }
 })
+
+test('eye probes vary the actual look and lid margins independently, preserving project inputs',async()=>{
+  const {fitEyes}=await import(ROOT+'src/app/auto-align/fit-eyes.js')
+  const detection=(red,upper)=>{
+    const points=[],pt=(x,y)=>({x:x/256,y:y/256,confidence:1})
+    for(const [o,i,c,top,lower,x,s] of [[33,133,468,159,[163,144,145,153,154],-75,1],
+      [263,362,473,386,[390,373,374,380,381],75,-1]]){
+      points[o]=pt(x,0);points[i]=pt(x+s*50,0)
+      points[c]=pt(x+s*25,0);points[c+1]=pt(x+s*17,0);points[c+3]=pt(x+s*33,0)
+      for(let j=0;j<5;j++){
+        points[top+2-j]=pt(x+s*(9+j*8),upper)
+        points[lower[j]]=pt(x+s*(9+j*8),-5)
+      }
+    }
+    const data=new Uint8ClampedArray(256*256*4).fill(150)
+    for(let i=134*256;i<138*256;i++)data[4*i]+=red/4
+    return {points,photo:{width:256,height:256,data},blendshapes:{mouthSmileLeft:.7,mouthSmileRight:.7}}
+  }
+  let pose,red
+  const figure={group:{position:new Vector3()},update(m,look){red=look.skinLidRed}}
+  const renderer={shadowMap:{},getRenderTarget:()=>null,setRenderTarget(){},clear(){},readRenderTargetPixels(){},render(){}}
+  const ctx={stage:{renderer,figure,scene:{}},body:{jointNames:['head'],triangles:[],
+    head:{apply:()=>({head:{anchor:new Float32Array(3)}})}},
+    fitIdentity(_,s){pose=s.head.anatomy?.left?.lidUpper;return {joints:[0,1,0]}}}
+  globalThis.stubDetect=async()=>detection(red,pose===-25?8:11)
+  const state={look:{skinLidRed:-100,skinEyeRed:0},head:{expression:{smile:.7}}}
+  const fit=await fitEyes(ctx,state,detection(0,8),null,async()=>{})
+  assert.deepEqual(fit.tint,{skinEyeRed:0,skinLidRed:0})
+  assert.deepEqual(fit.anatomy,{left:{lidUpper:-25},right:{lidUpper:-25}})
+  assert.equal(state.look.skinLidRed,-100)
+  assert.equal(state.head.anatomy,undefined)
+})

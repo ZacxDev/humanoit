@@ -3,6 +3,7 @@
 // face camera), then render the committed character from that camera and
 // read the render with the same detectors.
 import * as three from 'three'
+import {eyeProfile} from '../../../src/app/match-image/eyes.js'
 import {matchImage,defaults} from '../../../src/app/match-image/index.js'
 import {classify} from '../../../src/app/match-image/classify.js'
 import {planMatch} from '../../../src/app/match-image/plan.js'
@@ -73,7 +74,7 @@ async function renderPose(ctx,body,ratio){
 // moves. Measured on 4 rows in both modes: identical on the 2 with no face
 // steps (p_hips1, p_walk21); on the 2 close-ups the arm mean moved +2.3° and
 // +3.8° (obama, p_crossed3). Compare pose-only runs with pose-only runs.
-export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,ablate=false}){
+export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,ablate=false,eyeMode}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
   let blob=new Blob([new Uint8Array(bytes)],{type})
@@ -96,6 +97,7 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
   let found,camera=null,faceFit=false,body=null
   let pixels=null
   const deps={...defaults,traceStage:log?.stage,
+    ...(eyeMode?{eyes:eyeMode==='original'?null:(...args)=>defaults.eyes(...args,eyeMode)}:{}),
     detect:async image=>(found=await defaults.detect(image)),
     pixels:image=>(pixels=defaults.pixels(image)),
     // The hair draft and nose fit (fork/main since #31/#34) are face-scope steps too.
@@ -153,6 +155,7 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
   const result={seconds,toasts,steps,notes:plan?.notes??[],classified:classified&&{...classified,head:slimHead(classified.head)},camera,faceFit,gates,look:{before:lookBefore,after:lookOf(ctx.s.look)},
     found:found&&{face:slimFace(face),pose:found.pose&&{points:found.pose.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))},
       hair:rle(found.hair),hands:found.hands?.length??0,error:found.error,segment:!!found.segment,segmentError:found.segmentError??null},
+    ...(eyeMode?{eyes:{mode:eyeMode,photo:eyeProfile(face),fit:run?.steps?.find(s=>s.step.region==='appearance')?.applied?.eyes}}:{}),
     region:M.regionClass(classified,plan?.steps??[]),planned:plan?.steps?.map(s=>s.region)??[]}
   // Photo-side colour targets. The match no longer white-balances the photo,
   // so the balanced target (skin) is the raw one; both are kept so older runs
@@ -206,6 +209,7 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
     const mask=await segmentHair(shot).catch(()=>null)
     result.renderPng=canvas.toDataURL('image/png')
     log?.final(r)
+    if(eyeMode)result.eyes.render=eyeProfile(r)
     if(!r.error)result.render={...slimFace(r),recropped:!!r.recropped,skin:M.skinLab(r.photo,r.points,mask),hair:M.hairLab(r.photo,mask,r.points)}
     else result.render={error:r.error}
   }

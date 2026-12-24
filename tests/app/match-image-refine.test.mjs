@@ -173,3 +173,40 @@ test('only severe excess span offers a narrower pull and it must recover curvatu
   assert.deepEqual(await run(.8),[.15,[.6,.15]])
   assert.deepEqual(await run(.8,.62,.09,0),[0,[0]])
 })
+
+test('lid profile has five roll-corrected gaps, upper iris clearance and local rim colour',async()=>{
+  const {eyeProfile}=await import('../../src/app/match-image/eyes.js')
+  const points=[],pt=(x,y)=>({x:-y/256,y:x/256,confidence:1})
+  for(const [o,i,c,top,bottom,x,sign] of [[33,133,468,159,145,-75,1],[263,362,473,386,374,75,-1]]){
+    points[o]=pt(x,0);points[i]=pt(x+sign*50,0)
+    points[c]=pt(x+sign*25,0);points[c+1]=pt(x+sign*17,0);points[c+3]=pt(x+sign*33,0)
+    for(let k=-2;k<=2;k++){
+      points[top-k]=pt(x+sign*(25+k*8),10-k*k)
+      points[(bottom===145?[163,144,145,153,154]:[390,373,374,380,381])[k+2]]=pt(x+sign*(25+k*8),-5)
+    }
+  }
+  const photo={width:256,height:256,data:new Uint8Array(256*256*4).fill(150)}
+  const [a,b]=eyeProfile({points,photo})
+  assert.deepEqual(a.gaps.map(v=>+v.toFixed(5)),[.22,.28,.3,.28,.22])
+  assert.equal(+a.clearance.toFixed(5),.04)
+  assert.equal(a.rim,0)
+  assert.equal(b.gaze[0],.5)
+  assert.equal(eyeProfile({points,photo:{...photo,data:new Uint8Array(photo.data.length)}})[0].rim,null)
+  points[159].confidence=0
+  assert.equal(eyeProfile({points,photo}),null)
+})
+
+test('eye comparison rejects one-sided harm, missing rim evidence and gaze drift',async()=>{
+  const {betterTint,betterShape,needsShape}=await import('../../src/app/match-image/eyes.js')
+  const pair=(gap,rim,clearance=0,x=.5)=>Array.from({length:2},()=>({gaps:Array(5).fill(gap),rim,under:10,clearance,gaze:[x,0]}))
+  const target=pair(.24,3),base=pair(.29,-2,.025),good=pair(.25,2)
+  assert.ok(betterTint(target,base,good))
+  assert.ok(!betterTint(target,base,pair(.25,null)))
+  assert.ok(!betterTint(target,base,[good[0],pair(.25,-5)[1]]))
+  assert.ok(needsShape(target,base,.6))
+  assert.ok(!needsShape(target,base,.1))
+  assert.ok(!needsShape(target,pair(.2,2),.8))
+  assert.ok(betterShape(target,base,good))
+  assert.ok(!betterShape(target,base,pair(.25,2,0,.56)))
+  assert.ok(!betterShape(target,base,[good[0],pair(.31,2)[1]]))
+})

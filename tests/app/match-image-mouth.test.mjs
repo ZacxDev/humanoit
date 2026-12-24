@@ -178,3 +178,17 @@ test('a pull-only result reports scaling and a one-sided lift reports fitted cor
     assert.match(log.toasts[0],lift[1]?/Smile corners fitted/:/Smile ×0\.75/)
   }
 })
+
+test('post-smile eye refinement sees the applied look and commits only accepted channels',async()=>{
+  const {ctx,log}=editor(),{deps:d}=deps(null)
+  const seen=[]
+  d.appearance=async(_,state)=>({state:{...state,look:{...state.look,skinLidRed:-100}},info:{skin:{changed:1}}})
+  d.eyes=async(_,state,photo,cam)=>{
+    seen.push([state.look.skinLidRed,state.head.expression.smile,cam.yaw])
+    return {tint:{skinLidRed:-50,skinEyeRed:-35},anatomy:{left:{lidLower:25},right:{lidLower:25}}}
+  }
+  await matchImage(ctx,{name:'p.jpg',type:'image/jpeg'},d)
+  assert.deepEqual(seen,[[-100,.9,1]])
+  assert.deepEqual([ctx.s.look.skinLidRed,ctx.s.look.skinEyeRed,ctx.s.head.anatomy.left.lidLower],[-50,-35,25])
+  assert.equal(log.edits,1)
+})

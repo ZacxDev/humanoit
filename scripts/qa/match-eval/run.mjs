@@ -5,7 +5,7 @@
 // them with download.mjs first.
 //
 //   HUMANOIT_URL=http://127.0.0.1:5875/ CHROME=$(which chromium) \
-//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only] [--software] [--smile-trace] [--ablate-fit]
+//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only] [--software] [--smile-trace] [--ablate-fit] [--eyes original|tint|shape|both]
 //
 // Renders on the host GPU by default (renderer.mjs GPU_ARGS, ANGLE/OpenGL);
 //   the run exits 3 without a report if the page reports a software,
@@ -37,8 +37,10 @@ import {renderMode,chromiumArgs,rendererProblem,withTimeout,NO_GPU_HINT} from '.
 // An unknown option (e.g. the removed --gpu) is a usage error: exit 2.
 let arg
 try{({values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
-  'smile-trace':{type:'boolean'},'ablate-fit':{type:'boolean'},only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},software:{type:'boolean',default:false},
+  eyes:{type:'string'},'smile-trace':{type:'boolean'},'ablate-fit':{type:'boolean'},only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},software:{type:'boolean',default:false},
   manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}}))}catch(e){console.error(`usage: ${e.message}`);process.exit(2)}
+const eyeMode=arg.eyes
+if(eyeMode!==undefined&&!['original','tint','shape','both'].includes(eyeMode))throw Error('Invalid --eyes mode')
 const mode=renderMode({software:arg.software})
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').replace(/\/?$/,'/')
 const sha=execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8'}).trim()
@@ -72,7 +74,8 @@ const renderer=await withTimeout((async()=>{
 const chromiumVersion=browser.version()
 let gpuDriver=null
 try{gpuDriver=execFileSync('nvidia-smi',['--query-gpu=driver_version','--format=csv,noheader'],{encoding:'utf8',timeout:5000}).trim().split('\n')[0]||null}catch{}
-const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides,mode,poseOnly:arg['pose-only'],renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
+const recorded=eyeMode&&eyeMode!=='both'?[...overrides,{file:'eyes',from:'both',to:eyeMode}]:overrides
+const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides:recorded,eyeMode,mode,poseOnly:arg['pose-only'],renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
 const problem=rendererProblem(mode,renderer)&&[probeError,rendererProblem(mode,renderer)].filter(Boolean).join(': ')
 await writeMeta(problem)
 console.error('renderer',mode,renderer,'chromium',chromiumVersion,'driver',gpuDriver)
@@ -118,7 +121,7 @@ async function one(image){
       if(why){fatal??=why;throw new Error(why)}
     }
     const bytes=[...await readFile(join(arg.images,image.file??image.key+'.jpg'))]
-    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{trace:!!(arg['smile-trace']||arg['ablate-fit']),ablate:!!arg['ablate-fit'],bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region,poseOnly:arg['pose-only']})
+    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{eyeMode,trace:!!(arg['smile-trace']||arg['ablate-fit']),ablate:!!arg['ablate-fit'],bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region,poseOnly:arg['pose-only']})
   }catch(e){result={error:String(e?.message||e)}}
   for(const [o,n] of applied)if(n!==1)result={...result,error:`override ${o.file} '${o.from}' matched ${n}× (must be exactly 1)`}
   await context.close()
