@@ -402,7 +402,8 @@ test('picker fits and previews every mouth option with the matched vertical lift
 
 test('corner fitting leaves manual overrides and post-rig smile styles alone',async()=>{
   const {fitSmileScale}=await import(ROOT+'src/app/auto-align/fit-iris.js')
-  for(const head of [{smileStyle:{curve:.35}},{rawExpression:{mouthCornerPullL:.3}}]){
+  const keys=['mouthCornerPullL','mouthCornerUpR','mouthCornerDownL','CTRL_expressions.mouthCornerWideR','mouthCornerNarrowL']
+  for(const head of [{smileStyle:{curve:.35}},...keys.map(k=>({rawExpression:{[k]:.3}}))]){
     const state={head:{...head,expression:{smile:.75}}}
     assert.equal(await fitSmileScale({},state,{smileTarget:{left:.1,right:.15}},null,async()=>{}),undefined)
   }

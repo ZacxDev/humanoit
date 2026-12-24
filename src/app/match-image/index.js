@@ -15,10 +15,10 @@ import {eyeOpening} from '../auto-align/eye-open.js'
 
 // Front face fit targets measured on the photo itself: eye opening (fitted on
 // a render) and, when the posed mouth drops the lip corners, mouth width.
-export function faceTargets(face){
+export function faceTargets(face,expressionMapped=true){
   const out={eyeOpen:eyeOpening(face.points)}
   if(mouthWeight(blendshapesOf(face))<1)out.mouthWidth=photoMouthRatio(face.points)
-  const target=smileTarget(face)
+  const target=expressionMapped&&smileTarget(face)
   if(target)out.smileTarget=target
   return out
 }
@@ -229,7 +229,7 @@ function summary(run){
       const shown=applied.changed.some(r=>r.mode==='neck')?applied.changed:results
       for(const {mode,changed:n} of shown)parts.push(fitLabels[mode]+(n?' · '+n+(n===1?' control':' controls'):' unchanged'))
       const face=results.find(r=>r.mode==='face')
-      if(face?.smile)parts.push(face.smile.lift?'Smile corners fitted':'Smile ×'+face.smile.scale)
+      if(face?.smile)parts.push(face.smile.lift?.some(Boolean)?'Smile corners fitted':'Smile ×'+Number(face.smile.scale.toFixed(2)))
     }
   }
   parts.push(...plan.notes)
@@ -390,7 +390,9 @@ export async function matchImage(ctx,file,deps=defaults){
           const pair=headlessPair(photo.image,step.angle,step.face,{height:deps.bodyHeight(ctx)})
           const fit=await deps.compute(ctx,[pair],step.face,step.scope,
             {base:state,progress:watch.progress,visibleJoints:plan.visibleJoints,mouthAware:!!step.mouthAware,
-            ...(step.face&&step.angle==='Front'?faceTargets(found.face):{}),
+            // Without a completed expression step, the pull belongs to the project.
+            ...(step.face&&step.angle==='Front'?faceTargets(found.face,
+              steps.some(s=>s.step.region==='expression'&&s.applied)):{}),
             ...(step.face?{}:{hands:found.hands?.length?found.hands:undefined})})
           if(stopped())return {cancelled:true}
           const {outcome,results=[]}=fit??{}

@@ -137,7 +137,7 @@ export async function fitSmileScale(ctx,state,target,camera,progress,trace){
   // this stock-head calibration on a manually styled mouth.
   const style=head.smileStyle
   if(style?.curve||style?.asymmetry||style?.gumExposure)return
-  if(Object.keys(head.rawExpression??{}).some(k=>/^(CTRL_expressions\.)?mouthCorner(Up|Pull)[LR]$/.test(k)))return
+  if(Object.keys(head.rawExpression??{}).some(k=>/^(CTRL_expressions\.)?mouthCorner/.test(k)))return
   const pose=([mouthCornerUpL,mouthCornerUpR],pull)=>({...state,head:{...head,
     expression:pull===smile?head.expression:{...head.expression,smile:pull},
     rawExpression:{...head.rawExpression,mouthCornerUpL,mouthCornerUpR}}})
