@@ -217,7 +217,12 @@ export async function prepareChoices(info,deps){
       if(fitted!=null)mouthWidth=fitted
     }
     const choice={family:id,expression:{...pose.expression},raw:{...pose.raw},mouthWidth}
-    if(tucked)choice.tucked=true
+    if(side){
+      const roll=rollKey(side)
+      choice.roll=choice.raw[roll]??choice.raw['CTRL_expressions.'+roll]??0
+      choice.lift=choice.raw['mouthUpperLipRaise'+side]
+      if(tucked)choice.tucked=true
+    }
     out.set(id,choice)
     deps.ready?.(choice)
     choice.thumbnail=await deps.thumbnail(posed(pose,mouthWidth))

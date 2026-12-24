@@ -73,7 +73,7 @@ export function sideCandidates(expression,side){
 export function tuckCandidates(pose,side){
   const roll='mouthLowerLipRollIn'+side
   if(pose.raw[roll]!=null||pose.raw['CTRL_expressions.'+roll]!=null)return []
-  return [[.75,.65],[.5,.65],[.5,.45]].map(([amount,lift])=>({
-    ...pose,raw:{...pose.raw,['mouthLowerLipBite'+side]:1,['mouthUpperLipRaise'+side]:lift,[roll]:amount}
+  return [.75,.5].map(amount=>({
+    ...pose,raw:{...pose.raw,['mouthLowerLipBite'+side]:1,['mouthUpperLipRaise'+side]:.65,[roll]:amount}
   }))
 }
