@@ -159,9 +159,9 @@ export async function fitSmileScale(ctx,state,target,camera,progress,trace){
 // Photo match: the mouthWidth slider whose render shows the photo's mouth
 // span to the same detector (see match-image/mouth.js). Run on the state
 // with its matched look; returns {state, result} or nothing.
-export async function fitMouthWidth(ctx,state,target,camera,progress,freshShadows=true,isolate=false){
+export async function fitMouthWidth(ctx,state,target,camera,progress,isolate=false){
   if(!(target>0)||!state.head)return
-  const probe=frontProbe(ctx,state,camera,freshShadows,isolate)
+  const probe=frontProbe(ctx,state,camera,true,isolate)
   const at=v=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth:v}}})
   try{
     const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,async v=>{

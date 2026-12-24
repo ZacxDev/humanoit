@@ -36,7 +36,7 @@ export function blankFrame(buf){
   return true
 }
 
-export function noseProbe(ctx,state,camera,freshShadows=true){
+export function noseProbe(ctx,state,camera){
   const {renderer,figure,scene}=ctx.stage
   const surface=new WebGLRenderTarget(NATIVE,NATIVE,{colorSpace:SRGBColorSpace,samples:4})
   const buf=new Uint8Array(NATIVE*NATIVE*4)
@@ -75,13 +75,13 @@ export function noseProbe(ctx,state,camera,freshShadows=true){
         renderer.clear()
         // The stage disables automatic shadow updates. Each candidate
         // owns its lighting, regardless of earlier discarded probes.
-        if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
+        if(renderer.shadowMap)renderer.shadowMap.needsUpdate=true
         renderer.render(scene,view)
       }while(!drawn++)
       renderer.readRenderTargetPixels(surface,0,0,NATIVE,NATIVE,buf)
     }finally{
       renderer.setRenderTarget(prev)
-      if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
+      if(renderer.shadowMap)renderer.shadowMap.needsUpdate=true
     }
     if(isLost())throw new RenderLost('WebGL context lost')
     if(blankFrame(buf))throw new RenderLost('blank render')

@@ -94,7 +94,7 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
   const diagnostics=trace?await import('./diagnostics.js'):null
   const log=diagnostics?.traceLog()
   let found,camera=null,faceFit=false,body=null
-  const record=parity?{arm:parity.slice(-1),legacy:parity.startsWith('legacy-'),probed:false}:null
+  const record=parity?{arm:parity,probed:false}:null
   const paths=record?await import('./probe-path.js'):null
   let pixels=null
   const deps={...defaults,traceStage:log?.stage,
@@ -194,10 +194,7 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
     const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h}),g=canvas.getContext('2d'),frame=g.createImageData(w,h)
     const prev=renderer.getRenderTarget()
     try{
-      const look={...ctx.s.look,shade:'studio'}
-      if(record?.arm==='C'&&record.probed)look.skinLidRed=record.tint
-      if(record)record.renderTint=look.skinLidRed??0
-      figure.update(model,look)
+      figure.update(model,{...ctx.s.look,shade:'studio'})
       renderer.setRenderTarget(surface);renderer.clear();renderer.render(scene,view)
       renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
       log?.rig(ctx,model,view)

@@ -27,7 +27,3 @@ export function detectorSpans(face){
   if(!face?.points)return null
   return spans(face.points.map(p=>p&&{x:p.x*face.photo.height,y:p.y*face.photo.height}),face.retry)
 }
-
-// C tests only the frozen look. D makes the same intervention before
-// downstream solvers. Pick a direction with at least 25 units of travel.
-export function tint(value=0){return value>0?value-25:value+25}

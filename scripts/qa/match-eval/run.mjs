@@ -5,7 +5,7 @@
 // them with download.mjs first.
 //
 //   HUMANOIT_URL=http://127.0.0.1:5875/ CHROME=$(which chromium) \
-//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only] [--software] [--smile-trace] [--ablate-fit] [--parity A|B|C|D|legacy-A|legacy-B]
+//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only] [--software] [--smile-trace] [--ablate-fit] [--parity A|B]
 //
 // Renders on the host GPU by default (renderer.mjs GPU_ARGS, ANGLE/OpenGL);
 //   the run exits 3 without a report if the page reports a software,
@@ -40,8 +40,8 @@ try{({values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eva
   parity:{type:'string'},'smile-trace':{type:'boolean'},'ablate-fit':{type:'boolean'},only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},software:{type:'boolean',default:false},
   manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}}))}catch(e){console.error(`usage: ${e.message}`);process.exit(2)}
 const parity=arg.parity
-if(parity!==undefined&&(!/^(?:[ABCD]|legacy-[AB])$/.test(parity)||arg['pose-only']||arg.extra||arg.overrides)){
-  console.error('Use --parity A|B|C|D|legacy-A|legacy-B on public full fits without overrides')
+if(parity!==undefined&&(!['A','B'].includes(parity)||arg['pose-only']||arg.extra||arg.overrides)){
+  console.error('Use --parity A|B on public full fits without overrides')
   process.exit(2)
 }
 const mode=renderMode({software:arg.software})

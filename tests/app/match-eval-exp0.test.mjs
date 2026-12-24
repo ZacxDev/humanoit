@@ -90,7 +90,7 @@ test('smile controls remove fitted corner lift from all counterfactual renders',
 })
 
 test('parity geometry distinguishes head depth, projected span and mirrored detector sides',async()=>{
-  const {landmarks,spans,detectorSpans,tint}=await import('../../scripts/qa/match-eval/parity.js')
+  const {landmarks,spans,detectorSpans}=await import('../../scripts/qa/match-eval/parity.js')
   const ids=landmarks(v=>v+100)
   assert.deepEqual([ids[291],ids[61],ids[6],ids[2],ids[152]],[6135,6235,2935,17148,2977])
   const p=[]
@@ -101,7 +101,6 @@ test('parity geometry distinguishes head depth, projected span and mirrored dete
   assert.equal(detector.mouthWidth,40)
   assert.equal(detector.leftLid,1)
   assert.equal(detector.rightLid,null)
-  assert.deepEqual([-100,0,100].map(tint),[-75,25,75])
 })
 
 test('parity allows measured floating spread only, never a width or control change',async()=>{

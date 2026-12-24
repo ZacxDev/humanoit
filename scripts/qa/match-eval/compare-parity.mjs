@@ -1,4 +1,4 @@
-// node compare-parity.mjs keys.csv A repeat B [C D]  (keys.csv is a comma-separated argument)
+// node compare-parity.mjs keys.csv A repeat B  (keys.csv is a comma-separated argument)
 import {isDeepStrictEqual as same} from 'node:util'
 import {pathToFileURL} from 'node:url'
 import {readParity} from './report.mjs'
@@ -11,7 +11,7 @@ function decisions(row){
     smile:step('face')?.face,expression:step('expression')?.expression,
     width:step('mouth')?.mouth?.value,appearance:step('appearance')?.info,
     nose:nose&&[nose.dx,nose.x,nose.start,nose.stop,nose.evaluations,nose.iterations],
-    hair:step('hair')?.hair,renderTint:row.parity.renderTint}
+    hair:step('hair')?.hair}
 }
 
 // Maximum absolute repeat spread for each readout across the same cohort.
@@ -55,25 +55,14 @@ function difference(a,b){
 }
 
 async function main(csv,...dirs){
-  if(!csv||![2,3,5].includes(dirs.length)||new Set(dirs).size!==dirs.length)throw Error('Provide keys A repeat B [C D]')
+  if(!csv||dirs.length!==3||new Set(dirs).size!==dirs.length)throw Error('Provide keys A repeat B')
   const keys=csv.split(',')
   const renderers=await Promise.all(dirs.map(runRenderer))
   if(!renderers[0]||!renderers.every(r=>same(r,renderers[0])))throw Error('Renderer mismatch')
-  const [a,r,b,c,d]=await Promise.all(dirs.map(dir=>readParity(dir,keys)))
-  if(dirs.length===2){
-    const baseline=a.map((x,i)=>{
-      const y=r[i],before=decisions(x),after=decisions(y)
-      if(!x.parity.legacy||y.parity.legacy||x.parity.arm!=='A'||y.parity.arm!=='A')throw Error('Provide legacy A then fixed A')
-      return {key:x.image.key,fields:Object.keys(before).filter(k=>!same(before[k],after[k])),
-        width:[before.width,after.width],nose:[before.nose?.[0],after.nose?.[0]],geometry:difference(x,y)}
-    })
-    console.log(JSON.stringify({baseline},null,2))
-    return
-  }
-  const legacy=a[0].parity.legacy
-  for(const [j,rows] of [a,r,b,c,d].entries())for(const row of rows??[]){
-    const p=row.parity,arm='AABCD'[j]
-    if(p.arm!==arm||p.legacy!==legacy||!p.controls||!Number.isFinite(p.tint)||p.probed!==(j>=2)||p.probeError)
+  const [a,r,b]=await Promise.all(dirs.map(dir=>readParity(dir,keys)))
+  for(const [j,rows] of [a,r,b].entries())for(const row of rows??[]){
+    const p=row.parity,arm='AAB'[j]
+    if(p.arm!==arm||p.legacy||!p.controls||p.probed!==(j>=2)||p.probeError)
       throw Error(row.image.key+' invalid arm/probe '+arm)
   }
   const result=compareParity(a,r,b)
@@ -83,20 +72,9 @@ async function main(csv,...dirs){
       row.invalid='camera mismatch'
       result.pass=false
     }
-    if(c){
-      if(!same(x.parity.controls,c[i].parity.controls)||c[i].parity.renderTint!==x.parity.tint||
-        d[i].parity.renderTint!==x.parity.tint||!same(x.geometry.camera,c[i].geometry.camera)||
-        !same(x.geometry.camera,d[i].geometry.camera)){
-        row.invalid='frozen fit, camera or tint mismatch'
-        result.pass=false
-      }
-      const before=decisions(c[i]),after=decisions(d[i])
-      Object.assign(row,{CA:difference(x,c[i]),DC:difference(c[i],d[i]),
-        downstream:{width:[before.width,after.width],nose:[before.nose?.[0],after.nose?.[0]]}})
-    }
     return row
   })
-  console.log(JSON.stringify({legacy,...result,pairs},(_,v)=>v===Infinity?'incompatible':v,2))
+  console.log(JSON.stringify({...result,pairs},(_,v)=>v===Infinity?'incompatible':v,2))
   if(!result.pass)process.exitCode=1
 }
 if(import.meta.url===pathToFileURL(process.argv[1]).href){

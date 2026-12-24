@@ -1,6 +1,6 @@
 // The mouth picker's viewport UI (src/app/mouth-picker.js) on a fake DOM and
 // fake probes: preparing beside the editor, stopping and resuming, errors,
-// the probe wiring (fresh shadows, restoring the project's figure), the
+// the probe wiring (restoring the project's figure), the
 // owner check and the keyboard.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -25,7 +25,7 @@ function setup({onContact,onWidth,onThumb,onLoad}={}){
     thumbnail:async s=>{calls.push(['thumbnail']);await onThumb?.(s);return 'data:x'},dispose(){calls.push(['dispose'])}}
   const load=async()=>(await onLoad?.(),{
     mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe},
-    fitMouthWidth:async(c,s,target,camera,progress,fresh,isolate)=>{calls.push(['width',target,fresh,isolate]);await progress();await onWidth?.(s);return {result:{value:20}}}})
+    fitMouthWidth:async(c,s,target,camera,progress,isolate)=>{calls.push(['width',target,isolate]);await progress();await onWidth?.(s);return {result:{value:20}}}})
   const picker=mouthPicker(ctx,{load})
   const viewport=doc.createElement('div');viewport.append(picker.root)
   const offer={state:structuredClone(ctx.s),camera:{yaw:1},start:4,photo:null,widthTarget:.8}
@@ -36,13 +36,13 @@ function setup({onContact,onWidth,onThumb,onLoad}={}){
     chip:picker.root.querySelector('.mp-chip'),panel:picker.root.querySelector('.mp-panel'),probe}
 }
 
-test('prepare: all five options from the match\'s state and camera; the width fit has fresh shadows and is isolated',async()=>{
+test('prepare: all five options from the match\'s state and camera; the width fit is isolated',async()=>{
   const t=setup()
   await t.picker.expand()
   assert.deepEqual(t.view(),['matched:on+img','closed:on+img','smile:on+img','bite:on+img','open:on+img'])
   assert.equal(t.status(),'')
   assert.deepEqual(t.calls[0],['probe',true,{yaw:1}])
-  assert.deepEqual(t.calls.filter(c=>c[0]==='width'),Array(4).fill(['width',.8,true,true]))
+  assert.deepEqual(t.calls.filter(c=>c[0]==='width'),Array(4).fill(['width',.8,true]))
   assert.equal(t.calls.filter(c=>c[0]==='dispose').length,1)
   assert.equal(t.chip.textContent,'MouthMatchedChange')
   // Clicking an option applies it.

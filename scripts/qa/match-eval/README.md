@@ -183,22 +183,15 @@ and bridge-base 6/2 differs from 168/2. Nasion-chin avoids guessing an
 anatomical hairline. Compare deltas within each column, not 3D mm to pixels.
 A missing measurement is unavailable. No geometry column updates the gate.
 
-Run separate public-only directories with --parity legacy-A, legacy-A
-repeat, legacy-B, A, A repeat, B, C and D. The legacy modes opt out of the
-new width and nose shadow refresh. A has no extra probe. B, C and D make
-one discarded isolated full-smile read just after the appearance solver.
-C changes only the final face render's lower-lid tint. D applies that same
-25-unit shift before downstream fits. The shift goes toward lower values
-for positive controls, toward higher values otherwise. Only D commits it.
-Diagnostic modes are marked as overrides and cannot update the gate.
+Run three separate public-only directories with `--parity A`, a repeat of
+`--parity A`, and `--parity B`. B adds one discarded isolated full-smile
+read just after the appearance solver. These diagnostic runs cannot update
+the gate.
 
 Use compare-parity.mjs with a comma-separated list of public keys and
-directories in order A repeat B [C D]. Two directories, legacy-A then
-fixed A, report baseline movement separately. Require identical committed
-control hashes and discrete decisions. Numeric drift for each field across
-the paired cohort must fit within its maximum A/repeat spread (landmark
-coordinates pooled by axis, 1e-12 rounding allowance). Missing or malformed
-arms are errors. BA, CA and DC give signed span changes. The C comparison
-requires matching frozen controls, camera and intervention. Exit 1 signals
-divergence, 2 an invalid comparison. Inspect controls, repeat and outliers
-before drawing conclusions from small differences.
+directories in order A repeat B. Require identical committed control hashes
+and discrete decisions. Numeric drift for each field across the paired
+cohort must fit within its maximum A/repeat spread (landmark coordinates
+pooled by axis, 1e-12 rounding allowance). BA gives signed span changes.
+Exit 1 signals divergence, 2 an invalid comparison. Inspect controls,
+repeat and outliers before drawing conclusions from small differences.

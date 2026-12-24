@@ -228,7 +228,7 @@ test('probe reads never leave a probe pose: after every fit and read the live mo
   // The picker's width fit: every detector read starts with the project's state already back.
   const reads=[]
   globalThis.stubDetect=async()=>{reads.push(ctx.isLive());return {points:face(0)}}
-  await fitMouthWidth(ctx,state,.6,undefined,async()=>{},true,true)
+  await fitMouthWidth(ctx,state,.6,undefined,async()=>{},true)
   seen.push(ctx.isLive())
   assert.deepEqual(seen,[true,true,true,true])
   assert.equal(reads.length,3)
@@ -432,17 +432,16 @@ test('discarding a fresh smile probe cannot change the downstream mouth width',a
   assert.deepEqual([await run(false),await run(true)],[30,30])
 })
 
-test('parity paths probe the same candidate and only D writes the early tint',async()=>{
+test('only parity B probes and discards the candidate without changing the fit',async()=>{
   const {pathDeps}=await import(ROOT+'scripts/qa/match-eval/probe-path.js')
-  for(const arm of ['A','B','C','D']){
-    const ctx=stage(),state={head:{values:{mouthWidth:0},expression:{smile:.4}},look:{skinLidRed:0}}
-    const record={arm,legacy:false}
-    const deps=pathDeps({appearance:async()=>({state:{...state,look:{skinLidRed:-60}},info:{skin:{changed:1}}})},record,()=>null)
-    const fit=await deps.appearance(ctx,state,null,null,'all')
-    assert.equal(record.tint,-35)
-    assert.equal(fit.state.look.skinLidRed,arm==='D'?-35:-60)
+  for(const arm of ['A','B']){
+    const ctx=stage(),state={head:{values:{mouthWidth:0},expression:{smile:.4}},look:{}}
+    const record={arm,probed:false}
+    const fit={state,info:{}},defaults={appearance:async()=>fit}
+    const deps={...defaults,...pathDeps(defaults,record,()=>null)}
+    assert.equal(await deps.appearance(ctx,state,null,null,'all'),fit)
+    assert.equal(record.probed,arm==='B')
     assert.equal(ctx.shadows.length,arm==='A'?0:2)
-    assert.equal(state.look.skinLidRed,0)
     assert.equal(state.head.expression.smile,.4)
   }
 })

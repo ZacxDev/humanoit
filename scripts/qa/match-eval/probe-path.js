@@ -1,18 +1,15 @@
 import {Vector3} from 'three'
 import {frontProbe} from '../../../src/app/auto-align/fit-iris.js'
 import {applyAppearance} from '../../../src/app/appearance/apply.js'
-import {landmarks,spans,tint} from './parity.js'
+import {landmarks,spans} from './parity.js'
 
 export function pathDeps(defaults,record,getCamera){
-  const {arm,legacy}=record
+  if(record.arm==='A')return {}
   return {
-    ...(legacy?{mouth:(...args)=>defaults.mouth(...args,false),nose:(...args)=>defaults.nose(...args,false)}:{}),
     async appearance(ctx,state,pair,data,mode,progress){
       const fit=await defaults.appearance(ctx,state,pair,data,mode,progress)
       if(mode!=='all')return fit
       const preview=applyAppearance({...state},fit)
-      record.tint=tint(preview.look.skinLidRed)
-      if(arm==='A')return fit
       const probe=frontProbe(ctx,preview,getCamera(),true,true)
       try{
         const candidate={...preview,head:{...preview.head,expression:{...preview.head.expression,smile:1}}}
@@ -20,9 +17,7 @@ export function pathDeps(defaults,record,getCamera){
         record.probed=true
         record.probeError=detected?.error??null
       }finally{probe.dispose()}
-      if(arm!=='D')return fit
-      return {...fit,state:{...fit.state,look:{...preview.look,skinLidRed:record.tint}},
-        info:{...fit.info,skin:{...fit.info.skin,changed:1}}}
+      return fit
     }
   }
 }
