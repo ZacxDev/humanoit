@@ -85,14 +85,18 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
     }
     const checked=fn=>(...a)=>{stop();return fn(...a)}
     try{
-      const {mouthChoiceProbe,fitMouthWidth}=await load()
+      const {mouthChoiceProbe}=await load()
       stop()
       probe=mouthChoiceProbe(ctx,info.state,info.camera)
       await prepareChoices({...info,prepared:choices},{
+        idle:()=>new Promise(resolve=>{
+          if(globalThis.requestIdleCallback)globalThis.requestIdleCallback(resolve,{timeout:100})
+          else setTimeout(resolve,0)
+        }),
         pause:()=>new Promise(r=>setTimeout(r,0)),
         side:probe.side&&checked(s=>probe.side(s)),
         contact:checked((c,s)=>probe.contact(c,s)),
-        width:checked(async(s,target)=>(await fitMouthWidth(ctx,s,target,info.camera,async()=>stop(),true))?.result.value??null),
+        width:checked((s,target)=>probe.width(s,target,stop)),
         thumbnail:checked(s=>probe.thumbnail(s)),
         progress:async text=>{
           stop()

@@ -122,7 +122,10 @@ export function sideContacts(figure,probe,rig){
   if(!teeth?.geometry.userData.dental||!body?.geometry.attributes.lipBand)return null
   body.updateWorldMatrix(true,false)
   const {width,height}=probe.canvas,camera=probe.view
-  const point=i=>new Vector3().fromBufferAttribute(body.geometry.attributes.position,i)
+  // Rig indices address the welded posed surface. Makeup can replace
+  // mesh.geometry with UV-split vertices in a different order. Keep
+  // rasterizing the displayed mesh, which has the matching lip band.
+  const point=i=>new Vector3().fromBufferAttribute(figure.geometry.attributes.position,i)
     .applyMatrix4(body.matrixWorld).project(camera)
   const left=point(6135),right=point(rig.mirrorVertex(6135)),center=point(2905)
   const mid=Math.round(Math.abs(left.x-right.x)*width*.32)

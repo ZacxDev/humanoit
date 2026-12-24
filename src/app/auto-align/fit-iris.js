@@ -182,12 +182,45 @@ export const THUMB={w:132,h:88,span:2.2,background:'#3b3d4a'}
 const posed=(s,c)=>({...s,head:{...s.head,expression:{...c.expression},rawExpression:{...c.raw}}})
 export function mouthChoiceProbe(ctx,state,camera){
   const probe=frontProbe(ctx,state,camera,true,true)
+  // A preparation has one fitted identity, look and camera. Only these
+  // three inputs vary. Cache spans and side counts, plus the last detector read
+  // while its matching RGB frame is still in the probe canvas.
+  const spans=new Map(),masks=new Map()
+  const key=s=>JSON.stringify([s.head.values?.mouthWidth??0,s.head.expression,s.head.rawExpression])
+  let last
+  async function frame(s){
+    const id=key(s)
+    if(last?.id===id)return last.read
+    last=null
+    const read=await probe.readState(s)
+    if(read&&!read.error){
+      last={id,read}
+      const span=mouthSpan(read.points)
+      if(span>0)spans.set(id,span)
+    }
+    return read
+  }
   return {
+    async width(s,target,stop){
+      const result=await chooseMouthWidth(target,s.head.values?.mouthWidth??0,async mouthWidth=>{
+        stop()
+        const candidate={...s,head:{...s.head,values:{...s.head.values,mouthWidth}}}
+        const id=key(candidate)
+        if(!spans.has(id))await frame(candidate)
+        return spans.get(id)??null
+      })
+      return result?.value??null
+    },
     // CPU-only depth read, with the same synchronous isolation as RGB.
-    side:s=>probe.posed(s,()=>sideContacts(ctx.stage.figure,probe,ctx.body.head)),
+    side(s){
+      // Both searches use the same closed reference at the starting width.
+      const id=key(s)
+      if(!masks.has(id))masks.set(id,probe.posed(s,()=>sideContacts(ctx.stage.figure,probe,ctx.body.head)))
+      return masks.get(id)
+    },
     // {geometry, contact:{paired, touching}} (mouth-masks.js), or null.
     async contact(c,s=state){
-      const r=await probe.readState(posed(s,c))
+      const r=await frame(posed(s,c))
       if(!r||r.error)return null
       probe.mouthRect??=mouthRect(r.points,probe.canvas.width,probe.canvas.height)
       // The masks read the figure's surfaces: posed as c only while they do.
@@ -196,7 +229,7 @@ export function mouthChoiceProbe(ctx,state,camera){
     // s: a whole state (pose and width written). Crops THUMB.span corner
     // spans around the mouth, in the thumbnail's aspect, inside the frame.
     async thumbnail(s){
-      const r=await probe.readState(s)
+      const r=await frame(s)
       const a=r?.points?.[61],b=r?.points?.[291]
       if(!a||!b)return null
       // Points are in the probe canvas's own frame (detect.js undoes a retry's mirror).

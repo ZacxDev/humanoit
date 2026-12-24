@@ -10,8 +10,8 @@ export const FAMILIES=[
   {id:'smile',label:'Upper teeth'},
   {id:'bite',label:'Lip bite'},
   {id:'open',label:'Open'},
-  {id:'biteLeft',label:'Left bite',hint:"character’s left"},
-  {id:'biteRight',label:'Right bite',hint:"character’s right"}
+  {id:'biteLeft',label:'Left bite',hint:'their left'},
+  {id:'biteRight',label:'Right bite',hint:'their right'}
 ]
 
 // The bite probes are ranked without any photo comparison (the user asked
@@ -94,6 +94,7 @@ async function cornerChoice(side,detected,closed,keepRaw,posed,start,target,deps
     return sideScore(read?.[side],read?.[other],height)
   }
   const height=rest(start)
+  if(!(height>0))return null
   let best=null
   for(const c of sideCandidates(detected,side).map(keepRaw)){
     await deps.pause?.()
@@ -134,10 +135,14 @@ export async function prepareChoices(info,deps){
   const canonical=mouthPoses(detected)
   const out=new Map()
   const families=FAMILIES.filter(f=>deps.side||!sides[f.id])
-  let n=0
+  let n=0,sideStarted=false
   for(const id of ORDER){
     const side=sides[id]
     if(side&&!deps.side)continue
+    if(side&&!sideStarted){
+      sideStarted=true
+      await deps.idle?.()
+    }
     const done=info.prepared?.find(c=>c?.family===id)
     if(done){
       if(!('thumbnail' in done)){

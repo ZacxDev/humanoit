@@ -568,3 +568,107 @@ test('mirrored mouth masks lead to the same anatomical buttons and commits',asyn
     }
   }
 })
+
+test('matched face uses welded mouth landmarks with a non-null fitted camera and split makeup mesh',async()=>{
+  const {probeView}=await import(ROOT+'src/app/auto-align/probe-view.js')
+  const camera={ortho:false,size:95,pivot:0,focal:68,frame:.28,yaw:6,pitch:-3,roll:1,x:0,y:0}
+  const state={head:{expression:{smile:.55},values:{mouthWidth:14}},look:{creatorMaterials:{enabled:true}}}
+  const ctx=stage()
+  ctx.body.head={mirrorVertex:i=>i===6135?1234:0}
+  const view=probeView(ctx,ctx.LIVE,camera,640,768)
+  const point=(x,y,z=0)=>new Vector3(x/320-1,1-y/384,z).unproject(view).toArray()
+  const {figure}=ctx.stage
+  const welded=figure.geometry=new BufferGeometry()
+  const positions=new Float32Array(6200*3)
+  positions.set(point(400,400),6135*3)
+  positions.set(point(240,400),1234*3)
+  positions.set(point(320,400),2905*3)
+  welded.setAttribute('position',new Float32BufferAttribute(positions,3))
+  // The display buffer has UV splits. Those same numeric indices are
+  // nowhere near the seam. Its actual mouth triangles are still correct.
+  const display=new BufferGeometry(),p=new Float32Array(6300*3)
+  p.set(point(10,50),2905*3);p.set(point(11,50),6135*3);p.set(point(9,50),1234*3)
+  p.set([...point(280,402),...point(360,402),...point(360,417),...point(280,417)])
+  display.setAttribute('position',new Float32BufferAttribute(p,3))
+  display.setAttribute('lipBand',new Float32BufferAttribute(Array(6300).fill([1,-1,1]).flat(),3))
+  display.setIndex([0,1,2,0,2,3])
+  const teeth=new BufferGeometry()
+  teeth.userData.dental=true
+  teeth.setAttribute('position',new Float32BufferAttribute([...point(324,394),...point(352,394),...point(352,402),...point(324,402)],3))
+  teeth.setIndex([...Array(buildDentition().crowns[5].first).fill(0),0,1,2,0,2,3])
+  ctx.stage.figure={...figure,mesh:new Mesh(display),group:{position:new Vector3(),getObjectByName:()=>new Mesh(teeth)}}
+  const probe=mouthChoiceProbe(ctx,state,camera)
+  try{
+    const {L,R}=probe.side(state)
+    assert.equal(L.touching,28)
+    assert.equal(R.touching,0)
+    assert.ok(R.height>5)
+    const count=ctx.widths.length
+    assert.equal(probe.side(state).L.touching,28)
+    assert.equal(ctx.widths.length,count)
+    probe.side({...state,head:{...state.head,values:{mouthWidth:12}}})
+    assert.equal(ctx.widths.length,count+1)
+    assert.ok(ctx.isLive())
+  }finally{probe.dispose()}
+})
+
+test('picker reuses matched and width reads only for the identical pose in one preparation',async()=>{
+  const ctx=stage(),state={head:{values:{mouthWidth:0},expression:{smile:.4},rawExpression:{}},look:{}}
+  const probe=mouthChoiceProbe(ctx,state,null)
+  let reads=0
+  globalThis.stubDetect=async()=>{
+    reads++
+    const p=face()
+    p[291].x=p[61].x+.45*(.6+.001*ctx.widths.at(-1))
+    return {points:p}
+  }
+  try{
+    await probe.thumbnail(state)
+    await probe.contact({expression:state.head.expression,raw:{}},state)
+    assert.equal(reads,1)
+    const width=await probe.width(state,.63,()=>{})
+    assert.equal(width,30)
+    assert.equal(reads,4)
+    const fitted={...state,head:{...state.head,values:{mouthWidth:width}}}
+    await probe.thumbnail(fitted)
+    assert.equal(reads,4)
+    await probe.thumbnail({...fitted,head:{...fitted.head,rawExpression:{mouthLowerLipBiteL:1}}})
+    assert.equal(reads,5)
+    assert.equal(ctx.isLive(),true)
+  }finally{probe.dispose()}
+})
+
+test('both side searches start only after an idle boundary following all original thumbnails',async()=>{
+  const events=[]
+  await prepareChoices({state:{head:{expression:{}}},start:0},{
+    contact:async()=>({contact:{paired:1,touching:1}}),
+    thumbnail:async()=>null,shown:c=>events.push(c.family),
+    idle:async()=>events.push('idle'),side:()=>{events.push('mask');return null}})
+  assert.deepEqual(events.slice(0,7),['matched','bite','closed','smile','open','idle','mask'])
+  assert.equal(events.filter(e=>e==='idle').length,1)
+})
+
+test('first five choices finish before side work, with no duplicate start or thumbnail render',async()=>{
+  const ctx=stage(),state={head:{expression:{smile:.55},rawExpression:{},values:{mouthWidth:0}},look:{}}
+  const probe=mouthChoiceProbe(ctx,state,null)
+  let reads=0,firstSide
+  const ready={}
+  globalThis.stubDetect=async()=>{
+    reads++
+    assert.ok(ctx.isLive())
+    const p=face()
+    p[291].x=p[61].x+.45*(.6+.001*ctx.widths.at(-1))
+    return {points:p}
+  }
+  try{
+    await prepareChoices({state,start:0,widthTarget:.63},{
+      contact:probe.contact,thumbnail:probe.thumbnail,
+      width:(s,target)=>probe.width(s,target,()=>{}),
+      idle:async()=>{firstSide=reads},
+      side:()=>null,ready:c=>{ready[c.family]=reads}
+    })
+    assert.deepEqual(ready,{matched:0,bite:7,closed:10,smile:14,open:18})
+    assert.equal(firstSide,18)
+    assert.equal(reads,18)
+  }finally{probe.dispose()}
+})

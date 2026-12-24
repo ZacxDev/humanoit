@@ -23,9 +23,9 @@ function setup({onContact,onWidth,onThumb,onLoad}={}){
     edit(write){write(ctx.s)}}
   const probe={contact:async(c,s)=>{calls.push(['contact',c.name]);await onContact?.(c);return {geometry:{curve:0,eye:.3,span:1},contact:{touching:5,paired:5}}},
     thumbnail:async s=>{calls.push(['thumbnail']);await onThumb?.(s);return 'data:x'},dispose(){calls.push(['dispose'])}}
+  probe.width=async(s,target,stop)=>{calls.push(['width',target]);stop();await onWidth?.(s);return 20}
   const load=async()=>(await onLoad?.(),{
-    mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe},
-    fitMouthWidth:async(c,s,target,camera,progress,isolate)=>{calls.push(['width',target,isolate]);await progress();await onWidth?.(s);return {result:{value:20}}}})
+    mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe}})
   const picker=mouthPicker(ctx,{load})
   const viewport=doc.createElement('div');viewport.append(picker.root)
   const offer={state:structuredClone(ctx.s),camera:{yaw:1},start:4,photo:null,widthTarget:.8}
@@ -42,7 +42,7 @@ test('prepare: all five options from the match\'s state and camera; the width fi
   assert.deepEqual(t.view(),['matched:on+img','closed:on+img','smile:on+img','bite:on+img','open:on+img'])
   assert.equal(t.status(),'')
   assert.deepEqual(t.calls[0],['probe',true,{yaw:1}])
-  assert.deepEqual(t.calls.filter(c=>c[0]==='width'),Array(4).fill(['width',.8,true]))
+  assert.deepEqual(t.calls.filter(c=>c[0]==='width'),Array(4).fill(['width',.8]))
   assert.equal(t.calls.filter(c=>c[0]==='dispose').length,1)
   assert.equal(t.chip.textContent,'MouthMatchedChange')
   // Clicking an option applies it.
