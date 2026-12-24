@@ -1,12 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {catchOffset} from '../../src/head/lip-catch.js'
+import {Vector3} from 'three'
+import {slide} from '../../src/head/lip-catch.js'
 
-test('incisal catch depresses the overlapping strip and rounds the adjacent lip',()=>{
-  assert.deepEqual(catchOffset(0,3,3,1),[-2.34,-2.4375])
-  assert.deepEqual(catchOffset(0,-3,5,1),[0,3])
-  assert.deepEqual(catchOffset(14,3,3,1),[0,0])
-  assert.deepEqual(catchOffset(0,3,3,0),[0,0])
+test('slide clears the nearest crown plane and keeps tangential motion',()=>{
+  // Outward normals along +Z (front) and -Y (underside), in millimetres.
+  const planes=[[0,1,5],[-1,0,-2]]
+  assert.deepEqual(slide(4,4,planes),[4,5.15])
+  assert.deepEqual(slide(2.5,3,planes),[1.85,3])
+  assert.deepEqual(slide(1,4,planes),[1,4])
 })
 
 test('only the flagged lower lip moves, with identical preview and fitted geometry',async()=>{
@@ -30,6 +32,25 @@ test('only the flagged lower lip moves, with identical preview and fitted geomet
       outward=Math.max(outward,dz)
     }
     assert.ok(inward<-.001&&outward>.001)
+    // Check oriented patch volume independently on the final Float32 mesh.
+    const origin=new Vector3(0,1.53,.12),ids=data.triangles
+    function facet(p,j){
+      const point=k=>new Vector3().fromArray(p,3*ids[j+k]).sub(origin)
+      const a=point(0),b=point(1),c=point(2)
+      return b.sub(a).cross(c.sub(a))
+    }
+    let swept=0
+    for(let j=0;j<ids.length;j+=3){
+      if(![0,1,2].some(k=>{
+        const i=3*ids[j+k]
+        return i<anchor.length&&[0,1,2].some(u=>anchor[i+u]!==before[i+u])
+      }))continue
+      const n=facet(anchor,j),old=facet(before,j)
+      assert.ok(n.dot(old)>0,'moved triangle preserves orientation')
+      const a=new Vector3()
+      swept+=n.dot(a.fromArray(anchor,3*ids[j]).sub(origin))-old.dot(a.fromArray(before,3*ids[j]).sub(origin))
+    }
+    assert.ok(Math.abs(swept)*1e9/6<.01,'signed volume change below .01 cubic mm')
     assert.deepEqual(head.previewPose(cfg)(raw).subarray(0,anchor.length),anchor)
     assert.deepEqual(fit(settings).anchor,before)
   }
