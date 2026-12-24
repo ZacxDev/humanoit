@@ -701,20 +701,34 @@ test('deep bite uses local roll only after width, preserves the free lip and cle
   const on={height:8,touching:20,visible:10,clear:0,lower:0,incisor:80}
   const samples=[]
   const options=await prepareChoices({state,start:0,widthTarget:.65,prepared},{
-    thumbnail:async()=>null,width:async()=>-12,
+    thumbnail:async()=>null,width:async s=>{
+      const r=s.head.rawExpression
+      assert.equal(r.mouthLowerLipBiteL??r.mouthLowerLipBiteR,.85)
+      return -12
+    },
     side:s=>{
       const r=s.head.rawExpression
       const side=r.mouthLowerLipBiteL?'L':r.mouthLowerLipBiteR?'R':null
-      if(!side)return {L:free,R:free}
+      const fitted=s.head.values.mouthWidth===-12
+      // The free side is R for a left bite and L for a right bite.
+      if(!side)return fitted?{L:free,R:free}:{L:{...free,height:11},R:{...free,height:9}}
       const roll=r['mouthLowerLipRollIn'+side]
       if(roll)samples.push([side,s.head.values.mouthWidth,roll])
-      const bite=roll?{...on,height:6.8,visible:7}:on
-      const rest=roll?{...free,height:side==='R'&&roll===.75?7:8}:free
+      // The lighter pressure wins before width. Both tucks must restore full pressure.
+      const pressure=r['mouthLowerLipBite'+side]
+      if(roll)assert.equal(pressure,1)
+      const bite=roll?{...on,height:6.8,visible:7}:{...on,incisor:pressure===.85?100:80}
+      const oldHeight=side==='L'?(fitted?9:12):(fitted?9.5:9)
+      const tuckHeight=side==='R'&&roll===.75?7.8:8
+      const rest={...free,height:roll?tuckHeight:oldHeight}
       return side==='L'?{L:bite,R:rest}:{L:rest,R:bite}
     }})
-  assert.deepEqual(samples,[['L',-12,.75],['R',-12,.75],['R',-12,.5]])
   const left=options[5],right=options[6]
-  assert.deepEqual([left.roll,left.lift,right.roll,right.lift],[.75,.65,.5,.65])
+  assert.equal(left.roll,.75,'8 clears the fitted winner floor (7.2), but not the starting winner floor (9.6)')
+  assert.equal(right.tucked,true,'8 clears the fitted closed floor (8), but not the starting closed floor (8.8)')
+  assert.equal(right.roll,.5,'7.8 clears the fitted winner floor (7.6) but fails the closed floor (8)')
+  assert.deepEqual([left.lift,right.lift],[.65,.65])
+  assert.deepEqual(samples,[['L',-12,.75],['R',-12,.75],['R',-12,.5]])
   const ctx=editor(structuredClone(state))
   chooseMouth(ctx,left,options)
   assert.deepEqual(ctx.s.head.rawExpression,{mouthCornerUpL:.25,mouthUpperLipRaiseL:.65,mouthLowerLipBiteL:1,mouthLowerLipRollInL:.75})
@@ -727,6 +741,26 @@ test('deep bite uses local roll only after width, preserves the free lip and cle
   assert.notEqual(currentChoice(ctx.s,options),'biteLeft')
   chooseMouth(ctx,{family:'open',expression:{jawOpen:.3},raw:{}},options)
   assert.deepEqual(ctx.s.head.rawExpression,{mouthCornerUpL:.25,mouthLowerLipRollInL:.31})
+})
+
+test('the second tuck probe waits for the pause after the first rejection',async()=>{
+  const prepared=['matched','bite','closed','smile','open','biteRight'].map(family=>({family,thumbnail:null}))
+  const free={height:10,touching:0,visible:0,clear:20,lower:0,incisor:0}
+  const on={...free,height:8,touching:20,visible:10,incisor:80}
+  const events=[]
+  await prepareChoices({state:{head:{}},start:0,prepared},{
+    thumbnail:async()=>null,
+    pause:async()=>{
+      if(!events.length)return
+      await Promise.resolve()
+      events.push('resumed')
+    },
+    side:s=>{
+      const r=s.head.rawExpression
+      if(r.mouthLowerLipRollInL)events.push(r.mouthLowerLipRollInL)
+      return {L:r.mouthLowerLipBiteL?on:free,R:free}
+    }})
+  assert.deepEqual(events,[.75,'resumed',.5])
 })
 
 test('two failed tuck probes keep the original side pose and report its roll and lift',async()=>{
@@ -763,10 +797,11 @@ test('tuck requires 15% less lip, keeps 80% of both references, and rejects expo
 
 test('tuck probes leave the free side alone and skip a manual roll on the bite side',async()=>{
   const {tuckCandidates}=await import(ROOT+'src/app/match-image/mouth-poses.js')
-  const pose={expression:{smile:.53},raw:{mouthCornerUpR:.35,mouthLowerLipRollInR:.22}}
+  const pose={expression:{smile:.53},raw:{mouthLowerLipBiteL:.85,mouthCornerUpR:.35,mouthLowerLipRollInR:.22}}
   const options=tuckCandidates(pose,'L')
   assert.deepEqual(options.map(c=>[c.raw.mouthLowerLipRollInL,c.raw.mouthUpperLipRaiseL]),[[.75,.65],[.5,.65]])
   for(const c of options){
+    assert.equal(c.raw.mouthLowerLipBiteL,1)
     assert.deepEqual(c.expression,{smile:.53})
     assert.equal(c.raw.mouthLowerLipRollInR,.22)
     assert.equal(c.raw.mouthCornerUpR,.35)
