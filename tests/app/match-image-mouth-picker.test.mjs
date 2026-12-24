@@ -596,6 +596,15 @@ test('matched face uses welded mouth landmarks with a non-null fitted camera and
     assert.equal(L.touching,28)
     assert.equal(R.touching,0)
     assert.ok(R.height>5)
+    // Reflect the actual camera in clip space, leaving the rig and the
+    // dental geometry unchanged. Contact must still be anatomical left.
+    const {sideContacts}=await import(ROOT+'src/app/auto-align/mouth-masks.js')
+    const read=()=>sideContacts(ctx.stage.figure,{view,canvas:{width:640,height:768}},ctx.body.head)
+    const counts=()=>{const m=read();return [m.L.touching,m.R.touching]}
+    assert.deepEqual(counts(),[28,0])
+    for(const i of [0,4,8,12])view.projectionMatrix.elements[i]*=-1
+    view.projectionMatrixInverse.copy(view.projectionMatrix).invert()
+    assert.deepEqual(counts(),[28,0])
     const count=ctx.widths.length
     assert.equal(probe.side(state).L.touching,28)
     assert.equal(ctx.widths.length,count)

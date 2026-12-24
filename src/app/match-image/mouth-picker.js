@@ -131,6 +131,7 @@ async function cornerChoice(side,detected,closed,keepRaw,posed,start,target,deps
 //   widthTarget: the width fit's target, or null when the match ran none;
 //   prepared: choices from an earlier, stopped preparation (kept; one
 //   stopped between ready and its thumbnail gets the thumbnail now).
+//   unavailable: side choices already ruled out for this offer.
 // deps: contact(pose, state) -> {geometry, contact:{paired,touching}};
 // width(state, target) -> fitted width or null; thumbnail(state) -> image
 // URL; progress(text); ready(choice) as soon as a choice's pose and width
@@ -151,6 +152,7 @@ export async function prepareChoices(info,deps){
   let n=0,sideStarted=false
   for(const id of ORDER){
     const side=sides[id]
+    if(side&&info.unavailable?.has(id))continue
     if(side&&!sideStarted){
       sideStarted=true
       await deps.idle?.()
@@ -182,7 +184,10 @@ export async function prepareChoices(info,deps){
       pose=rankBite(rows)
     }else if(side){
       const result=await cornerChoice(side,detected,forSide(canonical.closed),forSide,posed,start,widthTarget,deps)
-      if(!result)continue
+      if(!result){
+        deps.unavailable?.(id)
+        continue
+      }
       pose=result.pose
       mouthWidth=result.mouthWidth
     }else pose=keepRaw(canonical[id])

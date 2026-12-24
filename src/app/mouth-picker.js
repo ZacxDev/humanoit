@@ -23,17 +23,19 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
   // choices: the options ready so far (each clickable as soon as it is here).
   let info=null,choices=[],preparing=null,owner=null,generation=0
   const cells=new Map()
+  let unavailable=new Set()
 
   function cell({id,label:name,hint}){
     const img=h('img','mp-thumb')
     img.alt=''
-    const b=h('button','mp-choice',div('mp-frame',img,span('mp-wait')),span('mp-label',name),hint?span('mp-hint',hint):null)
+    const reason=span('mp-reason')
+    const b=h('button','mp-choice',div('mp-frame',img,span('mp-wait'),reason),span('mp-label',name),hint?span('mp-hint',hint):null)
     b.type='button';b.disabled=true;b.dataset.family=id
     b.onclick=()=>{
       const c=choices.find(x=>x?.family===id)
       if(c&&chooseMouth(ctx,c,choices))sync()
     }
-    cells.set(id,{b,img})
+    cells.set(id,{b,img,reason,name})
     return b
   }
   grid.replaceChildren(...FAMILIES.map(cell))
@@ -60,8 +62,12 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
     attr(open,{'aria-expanded':'true'})
     panel.focus()
     lift()
-    if(preparing||choices.length===FAMILIES.length&&choices.every(c=>'thumbnail' in c))return sync()
-    preparing=prepare().finally(()=>{preparing=null;sync()})
+    if(preparing)return preparing
+    if(choices.length+unavailable.size===FAMILIES.length&&choices.every(c=>'thumbnail' in c))return sync()
+    const mine=generation
+    preparing=prepare().finally(()=>{
+      if(mine===generation){preparing=null;sync()}
+    })
     return preparing
   }
 
@@ -88,7 +94,14 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
       const {mouthChoiceProbe}=await load()
       stop()
       probe=mouthChoiceProbe(ctx,info.state,info.camera)
-      await prepareChoices({...info,prepared:choices},{
+      await prepareChoices({...info,prepared:choices,unavailable},{
+        unavailable:checked(id=>{
+          unavailable.add(id)
+          const {b,reason,name}=cells.get(id)
+          b.classList.add('unavailable')
+          reason.textContent='No clear bite'
+          b.setAttribute('aria-label',name+'. No clear bite on this side.')
+        }),
         idle:()=>new Promise(resolve=>{
           if(globalThis.requestIdleCallback)globalThis.requestIdleCallback(resolve,{timeout:100})
           else setTimeout(resolve,0)
@@ -111,7 +124,7 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
     if(mine!==generation)return
     status.textContent=''
     // The options not ready stop waiting; opening again retries them.
-    for(const {b} of cells.values())if(!b.classList.contains('ready'))b.classList.add('stopped')
+    for(const {b} of cells.values())if(!b.classList.contains('ready')&&!b.classList.contains('unavailable'))b.classList.add('stopped')
   }
 
   // focus: back to the chip (closed by the user); not when a new match or
@@ -124,8 +137,15 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
 
   function offer(next){
     info=next;choices=[];owner=ctx.undo;generation++
+    preparing=null;unavailable=new Set()
     status.textContent=''
-    for(const {b,img} of cells.values()){b.disabled=true;b.classList.remove('ready','stopped');img.removeAttribute('src')}
+    for(const {b,img,reason} of cells.values()){
+      b.disabled=true
+      b.classList.remove('ready','stopped','unavailable')
+      b.removeAttribute('aria-label')
+      reason.textContent=''
+      img.removeAttribute('src')
+    }
     root.hidden=false
     hide()
     sync()

@@ -198,3 +198,72 @@ test('leaving a side bite retires only its unchanged raise, even after editing t
   t.cell('open').click()
   assert.deepEqual(t.ctx.s.head.rawExpression,{mouthUpperLipRaiseL:.52})
 })
+
+test('no qualifying bite finishes the disabled cell until the next offer',async()=>{
+  const t=setup()
+  let calls=0
+  t.probe.side=()=>{calls++;return null}
+  await t.picker.expand()
+  const b=t.cell('biteLeft')
+  assert.equal(b.disabled,true)
+  assert.match(b.textContent,/No clear bite/)
+  assert.equal(b.getAttribute('aria-label'),'Left bite. No clear bite on this side.')
+  assert.ok(b.classList.contains('unavailable'))
+  t.picker.hide()
+  const before=t.calls.length
+  await t.picker.expand()
+  assert.equal(calls,2)
+  assert.equal(t.calls.length,before)
+  t.picker.offer({state:structuredClone(t.ctx.s),start:4})
+  assert.doesNotMatch(b.textContent,/No clear bite/)
+  assert.equal(b.hasAttribute('aria-label'),false)
+  await t.picker.expand()
+  assert.equal(calls,4)
+})
+
+test('replacement during the final width read cannot publish the previous pose',async()=>{
+  let release,entered
+  const blocked=new Promise(resolve=>{release=resolve})
+  const started=new Promise(resolve=>{entered=resolve})
+  const t=setup({onWidth:async s=>{
+    if(s.head.expression.jawOpen&&s.head.expression.smile===.5){entered();await blocked}
+  }})
+  const old=t.picker.expand()
+  await started
+  t.ctx.s.head.expression.smile=.8
+  t.picker.offer({state:structuredClone(t.ctx.s),start:4,widthTarget:.8})
+  const fresh=t.picker.expand()
+  release()
+  await old
+  assert.equal(t.cell('open').disabled,true)
+  assert.equal(t.cell('open').querySelector('.mp-thumb').src,undefined)
+  await fresh
+  assert.equal(t.cell('open').disabled,false)
+  assert.deepEqual(t.errors,[])
+})
+
+test('replacement during a thumbnail read cannot show the stale image',async()=>{
+  let t
+  t=setup({onThumb:()=>t.picker.offer({state:structuredClone(t.ctx.s),start:4})})
+  await t.picker.expand()
+  const b=t.cell('matched')
+  assert.equal(b.disabled,true)
+  assert.equal(b.querySelector('.mp-thumb').src,undefined)
+  assert.equal(b.classList.contains('ready'),false)
+})
+
+test('a completed unavailable side stays terminal when the other side must resume',async()=>{
+  const t=setup()
+  let reads=0
+  t.probe.side=()=>{
+    if(++reads===2)t.picker.hide()
+    return null
+  }
+  await t.picker.expand()
+  assert.equal(reads,2)
+  assert.ok(t.cell('biteLeft').classList.contains('unavailable'))
+  assert.ok(t.cell('biteRight').classList.contains('stopped'))
+  await t.picker.expand()
+  assert.equal(reads,3)
+  assert.ok(t.cell('biteRight').classList.contains('unavailable'))
+})
