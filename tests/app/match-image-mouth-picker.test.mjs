@@ -18,7 +18,7 @@ const {mouthPoses,biteCandidates,mouthGeometry,geometryDrift}=await import(ROOT+
 const {FAMILIES,MOUTH_CHANNELS,rankBite,fullContact,prepareChoices,applyMouthChoice,chooseMouth,currentChoice}=await import(ROOT+'src/app/match-image/mouth-picker.js')
 
 test('poses: one canonical pose per family from the detected expression, changing only the lip-parting channels',()=>{
-  assert.deepEqual(FAMILIES.map(f=>f.label),['Matched','Closed','Upper teeth','Lip bite','Open'])
+  assert.deepEqual(FAMILIES.map(f=>f.label),['Matched','Closed','Upper teeth','Lip bite','Open','Left bite','Right bite'])
   const detected={smile:.6,jawOpen:.12,upperLip:.3,blinkL:.2}
   assert.deepEqual(mouthPoses(detected),{
     closed:{name:'closed',expression:{smile:.6,blinkL:.2},raw:{}},
@@ -51,13 +51,13 @@ test('options: Matched as committed first, then the lip bite by contact (no phot
   const calls=[],widths=[]
   const state={head:{expression:detected,rawExpression:{},values:{mouthWidth:16,jaw:2}},look:{}}
   const choices=await prepareChoices({state,start:4,photo:{curve:.1,eye:.3,span:1},widthTarget:.8},{
-    contact:async(c,s)=>{calls.push(['contact',c.name,s.head.values.mouthWidth]);return contactOf(c)},
+    side:()=>null,contact:async(c,s)=>{calls.push(['contact',c.name,s.head.values.mouthWidth]);return contactOf(c)},
     width:async(s,target)=>{widths.push([s.head.expression,s.head.rawExpression,s.head.values.mouthWidth,target]);return 10+widths.length},
     thumbnail:async s=>{calls.push(['thumbnail']);return 'thumb:'+JSON.stringify(s.head.expression)+':'+s.head.values.mouthWidth},
     ready:c=>calls.push(['ready',c.family]),shown:c=>calls.push(['shown',c.family,c.thumbnail!=null])
   })
   // The bite is biteL: bite- and biteL both touch in 5 columns, and biteL drifts less from the photo's smile (.02 vs .06).
-  assert.deepEqual(choices.map(({family,expression,raw})=>[family,expression,raw]),[
+  assert.deepEqual(choices.slice(0,5).map(({family,expression,raw})=>[family,expression,raw]),[
     ['matched',detected,{}],['closed',{smile:.5},{}],['smile',{smile:.5,upperLip:.4},{}],
     ['bite',{smile:.5,upperLip:.5},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:0}],['open',{smile:.5,jawOpen:.3,lowerLip:.3},{}]])
   assert.deepEqual(Object.keys(choices[3]).sort(),['expression','family','mouthWidth','raw','thumbnail'])
@@ -69,8 +69,8 @@ test('options: Matched as committed first, then the lip bite by contact (no phot
   // Width fits from 4 for the four new poses; Matched keeps its committed 16.
   assert.deepEqual(widths,[[{smile:.5,upperLip:.5},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:0},4,.8],[{smile:.5},{},4,.8],
     [{smile:.5,upperLip:.4},{},4,.8],[{smile:.5,jawOpen:.3,lowerLip:.3},{},4,.8]])
-  assert.deepEqual(choices.map(c=>c.mouthWidth),[16,12,13,11,14])
-  assert.deepEqual(choices.map(c=>c.thumbnail),['thumb:{"smile":0.5,"jawOpen":0.2}:16','thumb:{"smile":0.5}:12',
+  assert.deepEqual(choices.slice(0,5).map(c=>c.mouthWidth),[16,12,13,11,14])
+  assert.deepEqual(choices.slice(0,5).map(c=>c.thumbnail),['thumb:{"smile":0.5,"jawOpen":0.2}:16','thumb:{"smile":0.5}:12',
     'thumb:{"smile":0.5,"upperLip":0.4}:13','thumb:{"smile":0.5,"upperLip":0.5}:11','thumb:{"smile":0.5,"jawOpen":0.3,"lowerLip":0.3}:14'])
 })
 
@@ -80,12 +80,12 @@ test('options: no width fit without a width target; bite probing stops at full c
   // Matched and Upper teeth came from an earlier, stopped preparation, thumbnails and all.
   const prepared=[{family:'matched',expression:detected,raw:{},mouthWidth:4,thumbnail:'m'},{family:'smile',expression:{smile:.5,upperLip:.4},raw:{},mouthWidth:4,thumbnail:'s'}]
   const choices=await prepareChoices({state,start:4,photo:null,widthTarget:null,prepared},{
-    contact:async c=>{probed.push(c.name);return {geometry:{curve:.1,eye:.3,span:1},contact:c.name==='bite-'?{touching:7,paired:7}:{touching:3,paired:8}}},
+    side:()=>null,contact:async c=>{probed.push(c.name);return {geometry:{curve:.1,eye:.3,span:1},contact:c.name==='bite-'?{touching:7,paired:7}:{touching:3,paired:8}}},
     width:async()=>assert.fail('no width fit without a width target'),thumbnail:async()=>null})
   assert.deepEqual(probed,['matched','bite','bite-'])
   assert.equal(choices[0],prepared[0])
   assert.equal(choices[2],prepared[1])
-  assert.deepEqual(choices.map((c,i)=>i===0||i===2?null:[c.expression,c.raw,c.mouthWidth]),[null,[{smile:.5},{},4],null,
+  assert.deepEqual(choices.slice(0,5).map((c,i)=>i===0||i===2?null:[c.expression,c.raw,c.mouthWidth]),[null,[{smile:.5},{},4],null,
     [{smile:.5,upperLip:.35},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},4],[{smile:.5,jawOpen:.3,lowerLip:.3},{},4]])
 })
 
@@ -95,7 +95,7 @@ test('options: a choice prepared before a stop but without its thumbnail gets on
   const bite={family:'bite',expression:{smile:.5,upperLip:.5},raw:{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},mouthWidth:11}
   const prepared=['matched','closed','smile','open'].map(family=>({family,expression:{},raw:{},mouthWidth:4,thumbnail:'t'})).concat(bite)
   const choices=await prepareChoices({state,start:4,photo:null,widthTarget:.8,prepared},{
-    contact:async()=>assert.fail('not probed again'),width:async()=>assert.fail('no width fit again'),
+    side:()=>null,contact:async()=>assert.fail('not probed again'),width:async()=>assert.fail('no width fit again'),
     thumbnail:async s=>{calls.push(['thumbnail',s.head.expression,s.head.rawExpression,s.head.values.mouthWidth]);return 'b'},
     ready:()=>assert.fail('already ready'),shown:c=>calls.push(['shown',c.family])})
   assert.deepEqual(calls,[['thumbnail',{smile:.5,upperLip:.5},{mouthLowerLipBiteL:1,mouthLowerLipBiteR:1},11],['shown','bite']])
@@ -187,7 +187,7 @@ async function biteChoice(apart){
   ctx.widths.length=0
   const probes=[],after=[]
   const choices=await prepareChoices({state,start:0,photo:mouthGeometry(face(.2)),widthTarget:null,prepared:['matched','closed','smile','open'].map(family=>({family,expression:{},raw:{},thumbnail:null}))},
-    {contact:async(c,s)=>{const r=await probe.contact(c,s);probes.push([c.name,r.contact.touching,r.contact.paired]);after.push(ctx.isLive());return r},
+    {side:()=>null,contact:async(c,s)=>{const r=await probe.contact(c,s);probes.push([c.name,r.contact.touching,r.contact.paired]);after.push(ctx.isLive());return r},
       width:async()=>null,thumbnail:async()=>null})
   const shadowMap=ctx.stage.renderer.shadowMap.needsUpdate
   probe.dispose()
@@ -225,14 +225,7 @@ test('probe reads never leave a probe pose: after every fit and read the live mo
   probe.dispose()
   // The contact was measured on the posed surfaces all the same.
   assert.deepEqual(r.contact,{paired:40,touching:40})
-  // The picker's width fit: every detector read starts with the project's state already back.
-  const reads=[]
-  globalThis.stubDetect=async()=>{reads.push(ctx.isLive());return {points:face(0)}}
-  await fitMouthWidth(ctx,state,.6,undefined,async()=>{},true)
-  seen.push(ctx.isLive())
-  assert.deepEqual(seen,[true,true,true,true])
-  assert.equal(reads.length,3)
-  assert.deepEqual(reads,[true,true,true])
+  assert.deepEqual(seen,[true,true,true])
 })
 
 test('width refreshes each draw while bare frontProbe defaults remain unchanged',async()=>{
@@ -397,7 +390,7 @@ test('picker fits and previews every mouth option with the matched vertical lift
   const state={head:{expression:{smile:.6},rawExpression:{mouthCornerUpL:.42,mouthCornerUpR:.15}}}
   const check=s=>assert.equal(s.head.rawExpression.mouthCornerUpL,.42)
   await prepareChoices({state,start:0,widthTarget:.5},{
-    thumbnail:check,width:check,contact:(c,s)=>{check(s);assert.equal(c.raw.mouthCornerUpR,.15)}})
+    side:s=>{check(s);return null},thumbnail:check,width:check,contact:(c,s)=>{check(s);assert.equal(c.raw.mouthCornerUpR,.15)}})
 })
 
 test('corner fitting leaves manual overrides and post-rig smile styles alone',async()=>{
@@ -468,4 +461,235 @@ test('meshSpans measures neutral 3D millimetres and posed world-to-camera pixels
   assert.equal(result.posedPx.outerEyes,36)
   assert.deepEqual(result.camera,[.5,0,0,0,0,.25,0,0,0,0,1,0,1,1,0,1])
   assert.equal(settings.expression.smile,.7)
+})
+
+test('corner bite masks follow the projected anatomical left even in a mirrored frame',async()=>{
+  const {measureSides}=await import(ROOT+'src/app/auto-align/mouth-masks.js')
+  const mask=Uint8Array.from([0,0,1,1, 0,0,1,1, 0,0,1,1, 3,3,3,0, 3,3,3,3])
+  const a=measureSides(mask,4,5,2,true)
+  assert.deepEqual(a.L,{touching:1,visible:1,incisor:3,height:1.5,clear:1,lower:0})
+  assert.deepEqual(a.R,{touching:0,visible:0,incisor:0,height:2,clear:2,lower:0})
+  const flipped=mask.map((_,i)=>mask[i^3])
+  assert.deepEqual(measureSides(flipped,4,5,2,false),a)
+})
+
+test('side choices preserve smile edits, reject wrong-side width and undo in one click',async()=>{
+  const {sideCandidates}=await import(ROOT+'src/app/match-image/mouth-poses.js')
+  const {sideScore}=await import(ROOT+'src/app/match-image/mouth-picker.js')
+  const on={touching:20,visible:15,incisor:80,height:5,clear:3,lower:0}
+  const off={touching:0,visible:0,incisor:0,height:10,clear:23,lower:0}
+  assert.ok(sideScore(on,off,10)>sideScore(on,{...off,height:8,clear:15},10))
+  assert.equal(sideScore(off,on,10),null)
+  assert.equal(sideScore(on,{...off,height:3},10),null)
+  const state={head:{expression:{smile:.6,upperLip:.8},rawExpression:{mouthCornerUpR:.33},values:{mouthWidth:10}}}
+  for(const [side,id] of [['L','biteLeft'],['R','biteRight']]){
+    const other=side==='L'?'R':'L'
+    const poses=sideCandidates(state.head.expression,side)
+    assert.deepEqual(poses[0].expression,{smile:.6})
+    assert.deepEqual(poses[0].raw,{['mouthLowerLipBite'+side]:1,['mouthUpperLipRaise'+side]:.35})
+    for(const c of poses)assert.ok(Object.keys(c.raw).every(k=>k.endsWith(side)))
+    const prepared=['matched','bite','closed','smile','open'].map(family=>({family,thumbnail:null}))
+    const result=await prepareChoices({state,start:4,widthTarget:.6,prepared},{
+      side:s=>{
+        const raw=s.head.rawExpression
+        assert.equal(raw.mouthCornerUpR,.33)
+        const chosen=raw.mouthLowerLipBiteL?'L':raw.mouthLowerLipBiteR?'R':null
+        if(!chosen)return {L:off,R:off}
+        const left=(chosen==='L')!==(s.head.values.mouthWidth===18)
+        return left?{L:on,R:off}:{R:on,L:off}
+      },
+      width:async()=>18,thumbnail:async()=>null})
+    const choice=result.find(c=>c.family===id)
+    assert.equal(choice.mouthWidth,4)
+    const ctx=editor(structuredClone(state))
+    ctx.s.head.rawExpression.mouthCornerUpR=.71
+    ctx.s.head.expression.smile=.77
+    ctx.s.head.expression.lookY=.4
+    const before=structuredClone(ctx.s)
+    chooseMouth(ctx,choice)
+    assert.equal(ctx.s.head.rawExpression['mouthLowerLipBite'+side],1)
+    assert.equal(ctx.s.head.rawExpression['mouthLowerLipBite'+other],undefined)
+    assert.equal(ctx.s.head.rawExpression.mouthCornerUpR,.71)
+    assert.deepEqual(ctx.s.head.expression,{smile:.77,lookY:.4})
+    ctx.travel(-1)
+    assert.deepEqual(ctx.s,before)
+  }
+})
+
+test('a corner bite needs target-side contact and retains at least 80% free lip height',async()=>{
+  const {sideScore}=await import(ROOT+'src/app/match-image/mouth-picker.js')
+  const on={touching:20,visible:15,incisor:80,height:6,clear:2,lower:0}
+  const off={touching:2,visible:1,incisor:4,height:8,clear:16,lower:0}
+  assert.equal(sideScore(on,off,10),63)
+  assert.equal(sideScore(on,{...off,height:7.99},10),null)
+  assert.equal(sideScore(on,{...off,visible:15},10),null)
+  assert.equal(sideScore({...on,touching:2},off,10),null)
+  assert.equal(sideScore(on,off,0),null)
+  assert.equal(sideScore(null,off,10),null)
+})
+
+test('side switching clears prefixed pressure and local raise without disturbing unrelated overrides',()=>{
+  const s={head:{expression:{smile:.75},rawExpression:{'CTRL_expressions.mouthUpperLipRaiseR':.6,
+    'CTRL_expressions.mouthLowerLipBiteR':1,'CTRL_expressions.mouthCornerUpR':.4}}}
+  const left={family:'biteLeft',expression:{},raw:{mouthLowerLipBiteL:1,mouthUpperLipRaiseL:.35}}
+  applyMouthChoice(s,left)
+  assert.deepEqual(s.head.rawExpression,{'CTRL_expressions.mouthCornerUpR':.4,...left.raw})
+  assert.equal(currentChoice(s,[left]),'biteLeft')
+  applyMouthChoice(s,{family:'matched',expression:{},raw:{}},[left])
+  assert.deepEqual(s.head.rawExpression,{'CTRL_expressions.mouthCornerUpR':.4})
+})
+
+test('mirrored mouth masks lead to the same anatomical buttons and commits',async()=>{
+  const {measureSides}=await import(ROOT+'src/app/auto-align/mouth-masks.js')
+  const state={head:{expression:{smile:.55},rawExpression:{mouthCornerUpL:.25},values:{mouthWidth:0}}}
+  for(const flip of [false,true]){
+    const prepared=['matched','bite','closed','smile','open'].map(family=>({family,thumbnail:null}))
+    const result=await prepareChoices({state,start:0,prepared},{
+      side:s=>{
+        const mask=new Uint8Array(20)
+        mask.fill(3,12)
+        for(const [x,k] of [[0,'R'],[2,'L']]){
+          if(s.head.rawExpression['mouthLowerLipBite'+k])for(const y of [0,1,2])mask.fill(1,y*4+x,y*4+x+2)
+        }
+        return measureSides(flip?mask.map((_,i)=>mask[i^3]):mask,4,5,2,!flip)
+      },thumbnail:async()=>null})
+    const ctx=editor(structuredClone(state))
+    for(const [id,side] of [['biteRight','R'],['biteLeft','L']]){
+      chooseMouth(ctx,result.find(c=>c.family===id))
+      assert.deepEqual(ctx.s.head.rawExpression,{mouthCornerUpL:.25,
+        ['mouthLowerLipBite'+side]:1,['mouthUpperLipRaise'+side]:.35})
+    }
+  }
+})
+
+test('matched face uses welded mouth landmarks with a non-null fitted camera and split makeup mesh',async()=>{
+  const {probeView}=await import(ROOT+'src/app/auto-align/probe-view.js')
+  const camera={ortho:false,size:95,pivot:0,focal:68,frame:.28,yaw:6,pitch:-3,roll:1,x:0,y:0}
+  const state={head:{expression:{smile:.55},values:{mouthWidth:14}},look:{creatorMaterials:{enabled:true}}}
+  const ctx=stage()
+  ctx.body.head={mirrorVertex:i=>i===6135?1234:0}
+  const view=probeView(ctx,ctx.LIVE,camera,640,768)
+  const point=(x,y,z=0)=>new Vector3(x/320-1,1-y/384,z).unproject(view).toArray()
+  const {figure}=ctx.stage
+  const welded=figure.geometry=new BufferGeometry()
+  const positions=new Float32Array(6200*3)
+  positions.set(point(400,400),6135*3)
+  positions.set(point(240,400),1234*3)
+  positions.set(point(320,400),2905*3)
+  welded.setAttribute('position',new Float32BufferAttribute(positions,3))
+  // The display buffer has UV splits. Those same numeric indices are
+  // nowhere near the seam. Its actual mouth triangles are still correct.
+  const display=new BufferGeometry(),p=new Float32Array(6300*3)
+  p.set(point(10,50),2905*3);p.set(point(11,50),6135*3);p.set(point(9,50),1234*3)
+  p.set([...point(280,402),...point(360,402),...point(360,417),...point(280,417)])
+  display.setAttribute('position',new Float32BufferAttribute(p,3))
+  display.setAttribute('lipBand',new Float32BufferAttribute(Array(6300).fill([1,-1,1]).flat(),3))
+  display.setIndex([0,1,2,0,2,3])
+  const teeth=new BufferGeometry()
+  teeth.userData.dental=true
+  teeth.setAttribute('position',new Float32BufferAttribute([...point(324,394),...point(352,394),...point(352,402),...point(324,402)],3))
+  teeth.setIndex([...Array(buildDentition().crowns[5].first).fill(0),0,1,2,0,2,3])
+  ctx.stage.figure={...figure,mesh:new Mesh(display),group:{position:new Vector3(),getObjectByName:()=>new Mesh(teeth)}}
+  const probe=mouthChoiceProbe(ctx,state,camera)
+  try{
+    const {L,R}=probe.side(state)
+    assert.equal(L.touching,28)
+    assert.equal(R.touching,0)
+    assert.ok(R.height>5)
+    // Reflect the actual camera in clip space, leaving the rig and the
+    // dental geometry unchanged. Contact must still be anatomical left.
+    const {sideContacts}=await import(ROOT+'src/app/auto-align/mouth-masks.js')
+    const read=()=>sideContacts(ctx.stage.figure,{view,canvas:{width:640,height:768}},ctx.body.head)
+    const counts=()=>{const m=read();return [m.L.touching,m.R.touching]}
+    assert.deepEqual(counts(),[28,0])
+    for(const i of [0,4,8,12])view.projectionMatrix.elements[i]*=-1
+    view.projectionMatrixInverse.copy(view.projectionMatrix).invert()
+    assert.deepEqual(counts(),[28,0])
+    const count=ctx.widths.length
+    assert.equal(probe.side(state).L.touching,28)
+    assert.equal(ctx.widths.length,count)
+    probe.side({...state,head:{...state.head,values:{mouthWidth:12}}})
+    assert.equal(ctx.widths.length,count+1)
+    assert.ok(ctx.isLive())
+  }finally{probe.dispose()}
+})
+
+test('picker reuses matched and width reads only for the identical pose in one preparation',async()=>{
+  const ctx=stage(),state={head:{values:{mouthWidth:0},expression:{smile:.4},rawExpression:{}},look:{}}
+  const probe=mouthChoiceProbe(ctx,state,null)
+  let reads=0
+  globalThis.stubDetect=async()=>{
+    reads++
+    const p=face()
+    p[291].x=p[61].x+.45*(.6+.001*ctx.widths.at(-1))
+    return {points:p}
+  }
+  try{
+    await probe.thumbnail(state)
+    await probe.contact({expression:state.head.expression,raw:{}},state)
+    assert.equal(reads,1)
+    const width=await probe.width(state,.63,()=>{})
+    assert.equal(width,30)
+    assert.equal(reads,4)
+    const fitted={...state,head:{...state.head,values:{mouthWidth:width}}}
+    await probe.thumbnail(fitted)
+    assert.equal(reads,4)
+    await probe.thumbnail({...fitted,head:{...fitted.head,rawExpression:{mouthLowerLipBiteL:1}}})
+    assert.equal(reads,5)
+    assert.equal(ctx.isLive(),true)
+  }finally{probe.dispose()}
+})
+
+test('both side searches start only after an idle boundary following all original thumbnails',async()=>{
+  const events=[]
+  await prepareChoices({state:{head:{expression:{}}},start:0},{
+    contact:async()=>({contact:{paired:1,touching:1}}),
+    thumbnail:async()=>null,shown:c=>events.push(c.family),
+    idle:async()=>events.push('idle'),side:()=>{events.push('mask');return null}})
+  assert.deepEqual(events.slice(0,7),['matched','bite','closed','smile','open','idle','mask'])
+  assert.equal(events.filter(e=>e==='idle').length,1)
+})
+
+test('first five choices finish before side work, with no duplicate start or thumbnail render',async()=>{
+  const ctx=stage(),state={head:{expression:{smile:.55},rawExpression:{},values:{mouthWidth:0}},look:{}}
+  const probe=mouthChoiceProbe(ctx,state,null)
+  let reads=0,firstSide
+  const ready={}
+  globalThis.stubDetect=async()=>{
+    reads++
+    assert.ok(ctx.isLive())
+    const p=face()
+    p[291].x=p[61].x+.45*(.6+.001*ctx.widths.at(-1))
+    return {points:p}
+  }
+  try{
+    await prepareChoices({state,start:0,widthTarget:.63},{
+      contact:probe.contact,thumbnail:probe.thumbnail,
+      width:(s,target)=>probe.width(s,target,()=>{}),
+      idle:async()=>{firstSide=reads},
+      side:()=>null,ready:c=>{ready[c.family]=reads}
+    })
+    assert.deepEqual(ready,{matched:0,bite:7,closed:10,smile:14,open:18})
+    assert.equal(firstSide,18)
+    assert.equal(reads,18)
+  }finally{probe.dispose()}
+})
+
+test('the original five options keep live raises, including prefixed edits',()=>{
+  for(const family of ['matched','closed','smile','bite','open']){
+    const manual={mouthUpperLipRaiseL:.42,'CTRL_expressions.mouthUpperLipRaiseR':.65}
+    const s={head:{expression:{smile:.6},rawExpression:{...manual}}}
+    const c={family,expression:{},raw:{mouthUpperLipRaiseL:.12}}
+    applyMouthChoice(s,c)
+    assert.deepEqual(s.head.rawExpression,manual,family)
+    assert.equal(currentChoice(s,[c]),family)
+  }
+})
+
+test('original previews keep manual raises and side probes replace them',async()=>{
+  const state={head:{expression:{smile:.6},rawExpression:{mouthUpperLipRaiseR:.42}}}
+  const choices=await prepareChoices({state,start:0},{
+    contact:async()=>({contact:{touching:1,paired:1}}),thumbnail:async()=>null,
+    side:s=>{assert.equal(s.head.rawExpression.mouthUpperLipRaiseR,undefined);return null}})
+  assert.deepEqual(choices.map(c=>c?.raw.mouthUpperLipRaiseR),[.42,.42,.42,.42,.42,undefined,undefined])
 })

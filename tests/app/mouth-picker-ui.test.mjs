@@ -21,11 +21,11 @@ function setup({onContact,onWidth,onThumb,onLoad}={}){
     stage:{figure:{group:{position:new Vector3()}}},
     error(e){errors.push(e.message)},
     edit(write){write(ctx.s)}}
-  const probe={contact:async(c,s)=>{calls.push(['contact',c.name]);await onContact?.(c);return {geometry:{curve:0,eye:.3,span:1},contact:{touching:5,paired:5}}},
+  const probe={side:()=>null,contact:async(c,s)=>{calls.push(['contact',c.name]);await onContact?.(c);return {geometry:{curve:0,eye:.3,span:1},contact:{touching:5,paired:5}}},
     thumbnail:async s=>{calls.push(['thumbnail']);await onThumb?.(s);return 'data:x'},dispose(){calls.push(['dispose'])}}
+  probe.width=async(s,target,stop)=>{calls.push(['width',target]);stop();await onWidth?.(s);return 20}
   const load=async()=>(await onLoad?.(),{
-    mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe},
-    fitMouthWidth:async(c,s,target,camera,progress,isolate)=>{calls.push(['width',target,isolate]);await progress();await onWidth?.(s);return {result:{value:20}}}})
+    mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe}})
   const picker=mouthPicker(ctx,{load})
   const viewport=doc.createElement('div');viewport.append(picker.root)
   const offer={state:structuredClone(ctx.s),camera:{yaw:1},start:4,photo:null,widthTarget:.8}
@@ -42,7 +42,7 @@ test('prepare: all five options from the match\'s state and camera; the width fi
   assert.deepEqual(t.view(),['matched:on+img','closed:on+img','smile:on+img','bite:on+img','open:on+img'])
   assert.equal(t.status(),'')
   assert.deepEqual(t.calls[0],['probe',true,{yaw:1}])
-  assert.deepEqual(t.calls.filter(c=>c[0]==='width'),Array(4).fill(['width',.8,true]))
+  assert.deepEqual(t.calls.filter(c=>c[0]==='width'),Array(4).fill(['width',.8]))
   assert.equal(t.calls.filter(c=>c[0]==='dispose').length,1)
   assert.equal(t.chip.textContent,'MouthMatchedChange')
   // Clicking an option applies it.
@@ -148,4 +148,122 @@ test('stop right after the probe module loads (a task started meanwhile): no pro
   assert.deepEqual(t.errors,[])
   assert.equal(t.status(),'')
   assert.deepEqual(t.view(),['matched:off+stopped','closed:off+stopped','smile:off+stopped','bite:off+stopped','open:off+stopped'])
+})
+
+test('corner buttons are anatomical, stay disabled without contact and do not edit on preview',async()=>{
+  const t=setup(),before=structuredClone(t.ctx.s)
+  const free={touching:0,visible:0,incisor:0,clear:40,height:15,lower:0}
+  const bitten={touching:30,visible:22,incisor:110,clear:10,height:9,lower:0}
+  t.probe.side=s=>({L:s.head.rawExpression.mouthLowerLipBiteL?bitten:free,R:free})
+  await t.picker.expand()
+  assert.deepEqual(t.ctx.s,before)
+  assert.equal(t.cell('biteRight').disabled,true)
+  assert.equal(t.cell('biteLeft').disabled,false)
+  t.cell('biteLeft').click()
+  assert.equal(t.ctx.s.head.rawExpression.mouthLowerLipBiteL,1)
+  assert.equal(t.ctx.s.head.rawExpression.mouthUpperLipRaiseL,.35)
+  assert.equal(t.ctx.s.head.values.mouthWidth,20)
+  t.cell('matched').click()
+  assert.deepEqual(t.ctx.s,before)
+})
+
+test('closing during side selection cancels further reads and leaves Matched untouched',async()=>{
+  const t=setup(),before=structuredClone(t.ctx.s)
+  let n=0
+  t.probe.side=()=>{
+    n++
+    t.picker.hide()
+    return null
+  }
+  await t.picker.expand()
+  assert.equal(n,1)
+  assert.deepEqual(t.ctx.s,before)
+  assert.deepEqual(t.errors,[])
+  assert.equal(t.cell('biteLeft').disabled,true)
+  assert.equal(t.calls.at(-1)[0],'dispose')
+})
+
+test('leaving a side bite retires only its unchanged raise, even after editing the other side',async()=>{
+  const t=setup()
+  const free={touching:0,visible:0,incisor:0,clear:40,height:15,lower:0}
+  t.probe.side=s=>({L:s.head.rawExpression.mouthLowerLipBiteL?
+    {...free,touching:30,visible:22,incisor:100}:free,R:free})
+  await t.picker.expand()
+  t.cell('biteLeft').click()
+  t.ctx.s.head.rawExpression.mouthUpperLipRaiseR=.43
+  t.cell('closed').click()
+  assert.deepEqual(t.ctx.s.head.rawExpression,{mouthUpperLipRaiseR:.43})
+  t.cell('biteLeft').click()
+  t.ctx.s.head.rawExpression.mouthUpperLipRaiseL=.52
+  t.cell('open').click()
+  assert.deepEqual(t.ctx.s.head.rawExpression,{mouthUpperLipRaiseL:.52})
+})
+
+test('no qualifying bite finishes the disabled cell until the next offer',async()=>{
+  const t=setup()
+  let calls=0
+  t.probe.side=()=>{calls++;return null}
+  await t.picker.expand()
+  const b=t.cell('biteLeft')
+  assert.equal(b.disabled,true)
+  assert.match(b.textContent,/No clear bite/)
+  assert.equal(b.getAttribute('aria-label'),'Left bite. No clear bite on this side.')
+  assert.ok(b.classList.contains('unavailable'))
+  t.picker.hide()
+  const before=t.calls.length
+  await t.picker.expand()
+  assert.equal(calls,2)
+  assert.equal(t.calls.length,before)
+  t.picker.offer({state:structuredClone(t.ctx.s),start:4})
+  assert.doesNotMatch(b.textContent,/No clear bite/)
+  assert.equal(b.hasAttribute('aria-label'),false)
+  await t.picker.expand()
+  assert.equal(calls,4)
+})
+
+test('replacement during the final width read cannot publish the previous pose',async()=>{
+  let release,entered
+  const blocked=new Promise(resolve=>{release=resolve})
+  const started=new Promise(resolve=>{entered=resolve})
+  const t=setup({onWidth:async s=>{
+    if(s.head.expression.jawOpen&&s.head.expression.smile===.5){entered();await blocked}
+  }})
+  const old=t.picker.expand()
+  await started
+  t.ctx.s.head.expression.smile=.8
+  t.picker.offer({state:structuredClone(t.ctx.s),start:4,widthTarget:.8})
+  const fresh=t.picker.expand()
+  release()
+  await old
+  assert.equal(t.cell('open').disabled,true)
+  assert.equal(t.cell('open').querySelector('.mp-thumb').src,undefined)
+  await fresh
+  assert.equal(t.cell('open').disabled,false)
+  assert.deepEqual(t.errors,[])
+})
+
+test('replacement during a thumbnail read cannot show the stale image',async()=>{
+  let t
+  t=setup({onThumb:()=>t.picker.offer({state:structuredClone(t.ctx.s),start:4})})
+  await t.picker.expand()
+  const b=t.cell('matched')
+  assert.equal(b.disabled,true)
+  assert.equal(b.querySelector('.mp-thumb').src,undefined)
+  assert.equal(b.classList.contains('ready'),false)
+})
+
+test('a completed unavailable side stays terminal when the other side must resume',async()=>{
+  const t=setup()
+  let reads=0
+  t.probe.side=()=>{
+    if(++reads===2)t.picker.hide()
+    return null
+  }
+  await t.picker.expand()
+  assert.equal(reads,2)
+  assert.ok(t.cell('biteLeft').classList.contains('unavailable'))
+  assert.ok(t.cell('biteRight').classList.contains('stopped'))
+  await t.picker.expand()
+  assert.equal(reads,3)
+  assert.ok(t.cell('biteRight').classList.contains('unavailable'))
 })

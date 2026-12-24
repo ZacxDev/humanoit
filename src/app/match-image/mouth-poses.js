@@ -59,3 +59,11 @@ export function geometryDrift(photo,read,base){
   const worse=k=>Math.max(0,Math.abs(read[k]-ref[k])-Math.abs(base[k]-ref[k]))
   return worse('curve')+worse('eye')/ref.eye
 }
+
+// The rig uses anatomical L/R. No global upperLip: that would lift both
+// corners. The seven-head sweep uses the same local channels on either side.
+export function sideCandidates(expression,side){
+  return [[1,.35],[1,.5],[1,.65],[.85,.65],[.75,.8]].map(([pressure,lift])=>({
+    expression:rest(expression),raw:{['mouthLowerLipBite'+side]:pressure,['mouthUpperLipRaise'+side]:lift}
+  }))
+}

@@ -4,19 +4,22 @@
 .mp-chip .ic{width:14px;height:14px}
 .mp-current{font-weight:600}
 .mp-change{opacity:.7;text-decoration:underline;text-underline-offset:2px}
-.mp-panel{width:100%;max-width:760px;box-sizing:border-box;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:10px;padding:8px;box-shadow:0 15px 60px #201d381e,0 3px 8px #221d4110}
+.mp-panel{width:100%;max-width:1040px;box-sizing:border-box;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:10px;padding:8px;box-shadow:0 15px 60px #201d381e,0 3px 8px #221d4110}
 .mp-head{display:flex;align-items:center;gap:8px;margin:0 0 6px 2px;font-size:12px}
 .mp-status{flex:1;color:var(--sub);font-size:11px}
 .mp-head .tool{margin-left:auto}
-.mp-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.mp-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .mp-choice{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:4px 4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--fill);color:var(--ink);font-size:11.5px;min-width:0}
 .mp-choice[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.mp-choice:disabled{opacity:.55;cursor:progress}
+.mp-choice:disabled{opacity:.55;cursor:default}
+.mp-choice:disabled:not(.stopped,.unavailable){cursor:progress}
+.mp-choice.unavailable{opacity:1;color:var(--sub)}
+.mp-reason:not(:empty){position:absolute;inset:0;display:grid;place-items:center;white-space:normal;font-size:10.5px;line-height:1.1;text-align:center}
 .mp-frame{position:relative;width:100%;aspect-ratio:3/2;border-radius:5px;overflow:hidden;background:#0002}
 .mp-thumb{display:block;width:100%;height:100%;object-fit:cover}
 .mp-thumb:not([src]){display:none}
 .mp-wait{position:absolute;inset:0;margin:auto;width:16px;height:16px;border-radius:50%;border:2px solid #fff4;border-top-color:#fffc;animation:mp-spin .8s linear infinite}
-.mp-choice:is(.ready,.stopped) .mp-wait{display:none}
+.mp-choice:is(.ready,.stopped,.unavailable) .mp-wait{display:none}
 .mp-label{font-weight:560}
 .mp-hint{color:var(--sub);font-size:10.5px}
 @keyframes mp-spin{to{transform:rotate(360deg)}}
@@ -25,3 +28,5 @@
 /* Clear of the motion bake progress (preview-bake.js), which sits in the same corner. */
 .viewport:has(>.dynamic-progress) .mouth-picker{bottom:72px}
 .mp-panel:focus{outline:none}
+
+@media(max-width:850px){.mp-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}

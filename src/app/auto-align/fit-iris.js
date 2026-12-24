@@ -1,5 +1,5 @@
 import {SRGBColorSpace,WebGLRenderTarget} from 'three'
-import {mouthRect,contactColumns} from './mouth-masks.js'
+import {mouthRect,contactColumns,sideContacts} from './mouth-masks.js'
 import {mouthGeometry} from '../match-image/mouth-poses.js'
 import {probeView} from './probe-view.js'
 import {keepFrame} from '../../studio/stage.js'
@@ -156,20 +156,23 @@ export async function fitSmileScale(ctx,state,target,camera,progress,trace){
   }finally{probe.dispose()}
 }
 
-// Photo match: the mouthWidth slider whose render shows the photo's mouth
-// span to the same detector (see match-image/mouth.js). Run on the state
-// with its matched look; returns {state, result} or nothing.
-export async function fitMouthWidth(ctx,state,target,camera,progress,isolate=false){
+// The automatic fit and the picker use the same slider search. Only
+// the picker reuses readings from a live, isolated preparation.
+async function widthFit(state,target,readSpan){
+  const at=mouthWidth=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth}}})
+  const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,v=>readSpan(at(v)))
+  if(result)return {state:at(result.value),result}
+}
+
+export async function fitMouthWidth(ctx,state,target,camera,progress){
   if(!(target>0)||!state.head)return
-  const probe=frontProbe(ctx,state,camera,true,isolate)
-  const at=v=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth:v}}})
+  const probe=frontProbe(ctx,state,camera,true)
   try{
-    const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,async v=>{
+    return await widthFit(state,target,async candidate=>{
       await progress('Matching the mouth width',true)
-      const r=await probe.readState(at(v))
+      const r=await probe.readState(candidate)
       return r?.error?null:mouthSpan(r.points)
     })
-    if(result)return {state:at(result.value),result}
   }finally{probe.dispose()}
 }
 
@@ -182,10 +185,44 @@ export const THUMB={w:132,h:88,span:2.2,background:'#3b3d4a'}
 const posed=(s,c)=>({...s,head:{...s.head,expression:{...c.expression},rawExpression:{...c.raw}}})
 export function mouthChoiceProbe(ctx,state,camera){
   const probe=frontProbe(ctx,state,camera,true,true)
+  // A preparation has one fitted identity, look and camera. Only these
+  // three inputs vary. Cache spans and side counts, plus the last detector read
+  // while its matching RGB frame is still in the probe canvas.
+  const spans=new Map(),masks=new Map()
+  const key=s=>JSON.stringify([s.head.values?.mouthWidth??0,s.head.expression,s.head.rawExpression])
+  let last
+  async function frame(s){
+    const id=key(s)
+    if(last?.id===id)return last.read
+    last=null
+    const read=await probe.readState(s)
+    if(read&&!read.error){
+      last={id,read}
+      const span=mouthSpan(read.points)
+      if(span>0)spans.set(id,span)
+    }
+    return read
+  }
   return {
+    async width(s,target,stop){
+      const fit=await widthFit(s,target,async candidate=>{
+        stop()
+        const id=key(candidate)
+        if(!spans.has(id))await frame(candidate)
+        return spans.get(id)??null
+      })
+      return fit?.result.value??null
+    },
+    // CPU-only depth read, with the same synchronous isolation as RGB.
+    side(s){
+      // Both searches use the same closed reference at the starting width.
+      const id=key(s)
+      if(!masks.has(id))masks.set(id,probe.posed(s,()=>sideContacts(ctx.stage.figure,probe,ctx.body.head)))
+      return masks.get(id)
+    },
     // {geometry, contact:{paired, touching}} (mouth-masks.js), or null.
     async contact(c,s=state){
-      const r=await probe.readState(posed(s,c))
+      const r=await frame(posed(s,c))
       if(!r||r.error)return null
       probe.mouthRect??=mouthRect(r.points,probe.canvas.width,probe.canvas.height)
       // The masks read the figure's surfaces: posed as c only while they do.
@@ -194,7 +231,7 @@ export function mouthChoiceProbe(ctx,state,camera){
     // s: a whole state (pose and width written). Crops THUMB.span corner
     // spans around the mouth, in the thumbnail's aspect, inside the frame.
     async thumbnail(s){
-      const r=await probe.readState(s)
+      const r=await frame(s)
       const a=r?.points?.[61],b=r?.points?.[291]
       if(!a||!b)return null
       // Points are in the probe canvas's own frame (detect.js undoes a retry's mirror).
