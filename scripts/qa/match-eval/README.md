@@ -168,3 +168,19 @@ A regression is either fixed or recorded as accepted. Nothing else.
 * `mapped`, `trials`, `scale`, `stages`, `committed`, `rig`, `final` trace expression transfer. Corner fitting starts at full pull and can test one reduced pull for severe excess span. Each valid trial logs anatomical L/R in `reading.lift` and signed elevations in `reading.left/right`. `target.lift` records the selected pair. Clipped or missing corner landmarks leave the mapped expression intact. A null scale means no search ran. A missing stage was not planned. Pose status is skipped without a body registration, pending when the existing draw budget is exhausted without stability, failed on error, settled on consecutive equal readbacks. Elapsed time includes detection.
 * Files ending in `.exp0-NAME.png` are diagnostic RGB frames. `-hair.png` encodes effective visible strand opacity over occluder depth. `-skin.png` is the opaque head surface passing depth before transparent strand exclusion. Combine the two for hair-free skin. Skin samples require category 3 and no predicted hair on the photo, visible head and zero hair alpha on the render. Samples correspond by normalized site offset in each eye frame. Each disc has 317 offsets. Fewer than 20 common samples marks it missing. Aggregate each Lab channel by median at each site and then median across supported sites. Always inspect site coverage and missingness alongside legacy scores.
 * `current` is the fresh-shadow matched condition and doubles as `draft` if one was applied. All three smile counterfactuals clear fitted vertical lift. `off` and `unscaled` change the smile scalar. `asymmetric` keeps the current scalar's coupled cheek/dimple effects and overrides just the two pulls. `preset` and `hidden` reuse the same fitted model and camera. Inspect skipped variants and detector failures. The mouth, cheek and jaw mesh anchors are proxies, not exact detector correspondences.
+
+### Full-head review
+
+Run the same public keys in separate directories with `--hair-review original`
+(the unconditioned draft control) and `--hair-review draft` (normal match).
+These arms use the same binary and camera. The control is a diagnostic
+override, unsuitable for updating the gate. After ordinary scoring, front fits
+write a 960×1440 `.hair.png` and depth-tested `.strands.png` opacity mask.
+`hairReview` records the arm, frame height in eye spans, clipping and mask
+comparison. Inspect clipping and missing scores before comparing. A null
+score means too little common support. Keep all outputs local.
+
+The scorer uses eye-relative opacity profiles. Lower fringe, cheek/jaw
+coverage and side-volume errors are better. Higher silhouette IoU is better.
+Part gaps, crown height, ends and paired tail cues are proxies. Report them
+separately and verify against the full images. No hair metric enters the gate.

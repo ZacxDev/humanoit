@@ -211,3 +211,80 @@ test('a re-match whose colour is refused corrects the new shell only when the pr
   assert.equal(t.ctx.s.look.groom.shellTint,true)
   assert.notEqual(t.ctx.s.look.hairColor,'#6b5a4f')
 })
+
+test('hair masks align to eyes, preserve opacity, distinguish paired ends and veto obstruction',async()=>{
+  const {grid,compareMasks}=await import('../../src/app/match-image/hair-score.js')
+  const points={33:{x:-.125,y:0},263:{x:.125,y:0}}
+  const shape=fn=>grid({width:384,height:384,data:Uint8Array.from({length:384*384},(_,i)=>fn(i%384-192,Math.floor(i/384)-192))},points,255)
+  const waves=shape((x,y)=>y<-60||Math.abs(x)>80&&Math.abs(x)<110&&y<153?255:0)
+  const flat=shape((x,y)=>y<-30?255:0)
+  const curtain=shape((x,y)=>y<-60||Math.abs(x)>32&&Math.abs(x)<110&&y<153?255:0)
+  const thin=shape((x,y)=>y<-60?128:0)
+  const exact=compareMasks(waves,waves),bad=compareMasks(waves,flat)
+  assert.equal(exact.iou,1)
+  assert.equal(exact.loss,0)
+  assert.equal(exact.photo.ends,2)
+  assert.equal(exact.photo.tails,false)
+  const tied=shape((x,y)=>y<-60||Math.abs(x)>80&&Math.abs(x)<(y>70&&y<100?88:110)&&y<165?255:0)
+  assert.equal(compareMasks(tied,tied).photo.tails,true)
+  assert.ok(bad.fringe>.2)
+  assert.ok(compareMasks(waves,curtain).coverage>0)
+  assert.equal(compareMasks(thin,thin).photo.crown,exact.photo.crown)
+  assert.ok(compareMasks(thin,waves).fringe>0)
+  assert.equal(grid({},{}),null)
+})
+
+test('hair scorer refuses low mass on either side and missing face regions',async()=>{
+  const {compareMasks}=await import('../../src/app/match-image/hair-score.js')
+  const valid=Array(72*120).fill(1)
+  const sparse=valid.map((_,i)=>+(i<57))
+  assert.equal(compareMasks(sparse,valid),null)
+  assert.equal(compareMasks(valid,sparse),null)
+  sparse[57]=1
+  assert.equal(compareMasks(valid,sparse).iou,58/8640)
+  const missing=valid.map((x,i)=>i%72>=23&&i%72<33&&Math.floor(i/72)>=45&&Math.floor(i/72)<50?null:x)
+  assert.equal(compareMasks(missing,valid),null)
+  assert.equal(compareMasks(valid,missing),null)
+})
+
+test('photo draft spreads local wisps, crosses roots and clears only visible cheeks',async()=>{
+  const {shapeDraft}=await import('../../src/app/match-image/hair-draft.js')
+  const {designHair}=await import('../../src/hair-studio/design/fit.js')
+  const design={family:'layers',fringe:'open'}
+  const profile={face:[0,.4,0,.2],fringe:[.6,.4,0,0,0,0,0,0],volume:2}
+  const locks=shapeDraft(design,profile,designHair).locks
+  const by=name=>locks.find(l=>l.name===name)
+  assert.equal(by('Left fringe 5').variation,.9)
+  assert.equal(by('Left fringe 5').width,10)
+  assert.equal(by('Right fringe 5'),undefined)
+  assert.equal(by('Left fringe 1'),undefined)
+  assert.equal(by('Right frame 1').points[0][0],-1.2)
+  const left=by('Left frame 1').points.find(p=>p[1]<-40)
+  const right=by('Right frame 1').points.find(p=>p[1]<-40)
+  assert.ok(left[2]<right[2]-20)
+  assert.ok(Math.abs(left[0])>=80)
+  assert.deepEqual(shapeDraft(design,null,designHair),designHair(design).recipe)
+})
+
+test('review camera leaves room for crown and below-chest tips',async()=>{
+  const {reviewFrame}=await import('../../scripts/qa/match-eval/hair-frame.js')
+  assert.deepEqual(reviewFrame(.5,0,0),{sx:.5,sy:.4,tx:0,ty:.54})
+})
+
+test('draft preserves unsupported sides and conditions volume and tips on the photo',async()=>{
+  const {shapeDraft}=await import('../../src/app/match-image/hair-draft.js')
+  const {designHair}=await import('../../src/hair-studio/design/fit.js')
+  let spec
+  const build=s=>{spec=s;return designHair(s)}
+  const profile={face:[null,.06,0,0],fringe:Array(8).fill(.8),volume:2}
+  const recipe=shapeDraft({family:'bob',fringe:'wispy'},profile,build)
+  assert.deepEqual([spec.spread,spec.wave],[10,8])
+  const lock=recipe.locks.find(l=>l.name==='Right fringe 2')
+  assert.deepEqual([lock.stagger,lock.width,lock.weight,lock.variation],[10,10,4,.9])
+  for(const side of ['Left','Right']){
+    const path=r=>r.locks.find(l=>l.name===side+' frame 1').points.slice(1)
+    assert.deepEqual(path(recipe),path(designHair(spec).recipe))
+  }
+  const crop={family:'crop',fringe:'open'}
+  assert.deepEqual(shapeDraft(crop,{...profile,fringe:Array(8).fill(.19)},build),designHair(crop).recipe)
+})

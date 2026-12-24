@@ -73,7 +73,7 @@ async function renderPose(ctx,body,ratio){
 // moves. Measured on 4 rows in both modes: identical on the 2 with no face
 // steps (p_hips1, p_walk21); on the 2 close-ups the arm mean moved +2.3° and
 // +3.8° (obama, p_crossed3). Compare pose-only runs with pose-only runs.
-export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,ablate=false}){
+export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,ablate=false,hairReview}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
   let blob=new Blob([new Uint8Array(bytes)],{type})
@@ -91,11 +91,12 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
     photoCanvas=Object.assign(document.createElement('canvas'),{width:Math.max(1,Math.round(bmp.width*s)),height:Math.max(1,Math.round(bmp.height*s))})
     photoCanvas.getContext('2d',{willReadFrequently:true}).drawImage(bmp,0,0,photoCanvas.width,photoCanvas.height)
   }
-  const diagnostics=trace?await import('./diagnostics.js'):null
-  const log=diagnostics?.traceLog()
+  const diagnostics=trace||hairReview?await import('./diagnostics.js'):null
+  const log=trace?diagnostics.traceLog():null
   let found,camera=null,faceFit=false,body=null
   let pixels=null
   const deps={...defaults,traceStage:log?.stage,
+    ...(hairReview==='original'?{draftHair:design=>defaults.draftHair(design)}:{}),
     detect:async image=>(found=await defaults.detect(image)),
     pixels:image=>(pixels=defaults.pixels(image)),
     // The hair draft and nose fit (fork/main since #31/#34) are face-scope steps too.
@@ -226,6 +227,14 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
       result.viewHair={angle,photo:photoHair,render:await read(fitted),base:await read(before)}
       result.viewPng=fitted.toDataURL('image/png')
     }catch(e){result.viewHair={error:String(e?.message||e)}}
+  }
+  if(hairReview&&faceFit&&found?.face&&ctx.s.head){
+    try{
+      const {png,mask,...review}=diagnostics.reviewHair(ctx,found,camera,steps.find(s=>s.hair)?.hair?.measure)
+      result.hairReview={mode:hairReview,...review}
+      result.hairPng=png
+      result.strandsPng=mask
+    }catch(e){result.hairReview={error:String(e?.message??e)}}
   }
   if(log){
     result.smileTrace=log.data

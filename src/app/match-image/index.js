@@ -307,7 +307,7 @@ export async function matchImage(ctx,file,deps=defaults){
               try{
                 const scan=(deps.scanHair??scanHair)(found.hair,found.face.points,deps.pixels(photo.image))
                 const design=draftDesign(scan.spec,{fringe:measure.fringe>=FRINGE})
-                const drafted=await deps.draftHair(design)
+                const drafted=await deps.draftHair(design,{mask,points:found.face.points,measure})
                 const traits=groomAttributes(drafted.fibers)??{}
                 style={source:'draft',id:'',name:drafted.name,groom:drafted.groom,item:drafted.item,persist:drafted.persist,
                   length:traits.length??null,fringe:traits.fringe??null,belowChin:traits.belowChin,exact:true,family:design.family,

@@ -1,3 +1,5 @@
+import {grid,describe} from './hair-score.js'
+
 // A drafted, editable hairstyle for the viewport photo match, made the way
 // upstream drafts one from a portrait (skills/humanoit-hair/references/photo.md
 // "First draft"): measure the photo's hair outline in scalp-relative mm
@@ -91,12 +93,8 @@ export function scanHair(mask,points,pixels){
   return {spec,warnings:edge?['cropped hair']:[]}
 }
 
-// The scan leaves the fringe to the author (photo.md: "Choose family, tuck,
-// part, fringe, wave and root length yourself"). The match decides it from
-// its own forehead measure (hair.js measureHair, FRINGE): no bangs in the
-// photo, an open front; bangs, the lighter 'wispy' fringe, so a drafted
-// fringe covers no more forehead skin than needed. Everything else stays at
-// the design library's defaults.
+// The forehead-wide measure selects the base fringe. The local pass
+// below can add individual sweeps to an otherwise open front.
 export function draftDesign(spec,{fringe}){
   const design={...spec,name:'Photo draft',fringe:fringe?'wispy':'open'}
   // designSchema: at most 32 rows per view.
@@ -104,17 +102,71 @@ export function draftDesign(spec,{fringe}){
   return design
 }
 
+// The photo supplies lateral coverage, never true depth. Keep the
+// clearance adjustment off on covered or cropped sides. Only change drop drafts.
+export function shapeDraft(design,profile,designHair){
+  if(!profile)return designHair(design).recipe
+  const long=design.family!=='crop'
+  const fullness=Math.max(0,Math.min(1,(profile.volume-1.4)/.6))
+  const bangs=design.fringe==='wispy'
+  const partial=profile.fringe.some(x=>x>=.25)
+  if(!long&&!bangs&&!partial)return designHair(design).recipe
+  const spec={...design}
+  if(long&&fullness>0){
+    spec.spread=10*fullness
+    spec.wave=(design.family==='bob'?1:7)+7*fullness
+  }
+  if(partial)spec.fringe='wispy'
+  const {recipe}=designHair(spec)
+  recipe.locks=recipe.locks.filter(lock=>{
+    const [side,kind,id]=lock.name.split(' ')
+    const right=side==='Right',sign=right?1:-1,i=Number(id)
+    if(kind==='fringe'){
+      // The library fans seven locks per half from centre to temple.
+      const bin=Math.floor((i-1)/2)
+      const cover=profile.fringe[right?4+bin:3-bin]
+      if(!bangs&&(cover==null||cover<.2))return false
+      lock.variation=.9
+      lock.width=10
+      lock.stagger=10
+      lock.weight=bangs?4:2+4*cover
+      // Keep partial sweeps short of the eyes.
+      if(!bangs)lock.points.at(-1)[1]=48-30*cover
+      return true
+    }
+    if(!long)return true
+    // Interleave alternate roots over the narrow central seam.
+    if((kind==='frame'||kind==='side')&&i%2)lock.points[0][0]-=sign*2.4
+    const cheek=profile.face[right?1:0],jaw=profile.face[right?3:2]
+    if(cheek==null||jaw==null||Math.max(cheek,jaw)>.05||!['frame','detail','support'].includes(kind))return true
+    for(const p of lock.points.slice(1)){
+      const [x,y,z]=p
+      if(z<25||Math.abs(x)>98)continue
+      const ease=Math.min(1,Math.max(0,(50-y)/70),Math.max(0,(y+180)/75))
+      // First clear the cheek laterally so the receding arc stays outside the skull.
+      p[0]+=sign*Math.max(0,86-Math.abs(x))*Math.min(1,2*ease)
+      p[2]-=ease*ease*Math.min(42,z-20)
+    }
+    return true
+  })
+  return recipe
+}
+
 // Build the drafted groom, as the editor's humanoit_apply_hair_design does
 // (automation/design.js). The strand asset is NOT saved here: item carries the
 // id saveAsset will store it under, and persist() stores it. The photo match
 // calls persist() only when it commits, so a cancelled or refused match leaves
 // no asset behind. Returns {groom, color, item, name, fibers, persist}.
-export async function draftHair(design){
+export async function draftHair(design,photo){
   const [{designHair,finishDesign},{authorHair},{encodeAsset},{saveAsset,assetId},{validateGroom},{recordDraft}]=await Promise.all([
     import('../../hair-studio/design/fit.js'),import('../../hair-studio/author.js'),import('../../hair-studio/import.js'),
     import('../storage.js'),import('../../hair-studio/curves.js'),import('../../hair-studio/draft-registry.js')])
-  const {data,groom,color,name}=authorHair(designHair(design).recipe)
+  const mask=photo&&grid(photo.mask,photo.points)
+  const profile=mask?{...describe(mask),volume:photo.measure.volume}:null
+  const recipe=shapeDraft(design,profile,designHair)
+  const {data,groom,color,name}=authorHair(recipe)
   finishDesign(groom,design)
+  if(profile&&design.family!=='crop')groom.rootFade=6
   validateGroom(groom,true)
   const bytes=encodeAsset(data)
   const item={id:await assetId(bytes),name:name.slice(0,144)}

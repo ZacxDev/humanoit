@@ -1,4 +1,6 @@
 // Loaded only by the opt-in eval page. No trial is committed to the project.
+import {reviewFrame} from './hair-frame.js'
+import {grid,compareMasks} from '../../../src/app/match-image/hair-score.js'
 import * as T from 'three'
 import {features,variants,poseStatus,visibleSkin} from './trace.js'
 import {faceRatios,skinLab,labDelta} from './measures.js'
@@ -97,8 +99,8 @@ function maskPNG({width,height,data}){
 // Draw the real strand shader against the ordinary occluder depth, with
 // non-hair color writes disabled. Alpha now contains effective coverage.
 // Reuse that depth with only the welded head writing white for skin.
-function render(ctx,figure,view){
-  const {renderer,scene}=ctx.stage,w=640,h=768
+function render(ctx,figure,view,w=640,h=768){
+  const {renderer,scene}=ctx.stage
   const rt=new T.WebGLRenderTarget(w,h,{colorSpace:T.SRGBColorSpace,samples:4})
   // Three's pixel readback binds the resolved buffer of a multisampled
   // target. Use a separate single-sample target for the shared depth pass.
@@ -256,5 +258,31 @@ export async function ablateFit(ctx,found,camera,steps,data,pngs){
         results.preset.name=alt.name
       }else results.preset={skipped:'No eligible installed preset'}
     }finally{other.dispose()}
+  }finally{probe.dispose()}
+}
+
+// Read the committed hairstyle, including its real attachment. The mesh eye
+// frame stays fixed when a curtain shifts the detector's outer contour.
+export function reviewHair(ctx,found,camera,measure){
+  const probe=frontProbe(ctx,ctx.s,camera,true,true)
+  try{
+    return probe.posed(ctx.s,m=>{
+      const {view}=probe,figure=ctx.stage.figure
+      figure.group.updateMatrixWorld(true)
+      const l=3896,r=ctx.body.head.mirrorVertex(l)
+      const eye=i=>new T.Vector3().fromArray(m.positions,i*3).applyMatrix4(figure.mesh.matrixWorld).project(view)
+      const a=eye(r),b=eye(l)
+      const span=Math.hypot((b.x-a.x)*640/768,b.y-a.y)
+      const height=measure?.length==='long'?10:6
+      const {sx,sy,tx,ty}=reviewFrame(span,(a.x+b.x)/2,(a.y+b.y)/2,height)
+      view.projectionMatrix.premultiply(new T.Matrix4().set(sx,0,0,tx,0,sy,0,ty,0,0,1,0,0,0,0,1))
+      view.projectionMatrixInverse.copy(view.projectionMatrix).invert()
+      const point=i=>{const p=eye(i);return {x:p.x/3,y:p.y/2}}
+      const frame=render(ctx,figure,view,960,1440)
+      const photo=grid(found.hair,found.face.points)
+      const style=grid(frame.hair,{33:point(r),263:point(l)},255)
+      const clipped=frame.hair.data.some((v,i)=>v>25&&(i<960||i>=960*1439||i%960===0||i%960===959))
+      return {png:frame.canvas.toDataURL(),mask:maskPNG(frame.hair),score:compareMasks(photo,style),clipped,height}
+    })
   }finally{probe.dispose()}
 }
