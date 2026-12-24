@@ -1,3 +1,4 @@
+import {lipCatch} from './lip-catch.js'
 import {dentalFrames,jawMatrix} from './dental-frame.js'
 import {createCoupling} from './coupling.js'
 import {createWeld} from './weld.js'
@@ -173,7 +174,7 @@ export async function loadHead(data,options={}){
     return Object.hasOwn(allPresets,id)||!!nativeIdentity(db,id)
   }
   function fit(settings,preview){
-    const {expression,rawExpression,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,smoothing,localSmoothing,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,neckFit,...shape}=settings
+    const {expression,rawExpression,lipCatch:catchSide,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,smoothing,localSmoothing,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,neckFit,...shape}=settings
     const key=JSON.stringify(shape)
     if(key!==shapeKey){
       const entry=importedNeutral(db,shape)
@@ -233,7 +234,7 @@ export async function loadHead(data,options={}){
   function previewState(settings){
     const rest=fit(settings)
     const entry=imported&&{clean:imported.clean,mesh:imported.mesh,eyelashes:imported.eyelashes,lashCorrection:imported.lashCorrection}
-    return {rest,base:delta,lids:socket,entry}
+    return {rest,base:delta,lids:socket,entry,...(settings.lipCatch?{upperFrame:layout.jaws[0]}:{})}
   }
   // Workers only need the skin palette, expression channels and variants.
   // Slice views here so cloning a small table never copies the whole archive.
@@ -286,6 +287,7 @@ export async function loadHead(data,options={}){
       const posed=toAnchor(anchor,db,rig(fitted,posing,pose,undefined,undefined,settings.anatomy))
       const p=inspectTeeth?posed:compress(posed,raw,settings.smileCompression)
       if(simulate)volume.deform(rest,p.subarray(0,HEAD*3),expr)
+      if(settings.lipCatch&&!inspectTeeth)lipCatch(p,anchor,layout.jaws[0],settings)
       const part=(lo,hi)=>p.subarray(3*lo,hi===undefined?p.length:3*hi)
       const {jawOpen,...dentition}=settings.teeth??{}
       cached={brows:settings.anatomy,scale:clamp(Number(settings.scale??1),.75,1.3),anchor:part(0,HEAD),teeth:part(HEAD,LEFT),eyeLeft:part(LEFT,RIGHT),eyeRight:part(RIGHT,LIDS),
@@ -333,12 +335,13 @@ export async function loadHead(data,options={}){
 
 // A worker can animate the exact fitted identity, including imported faces,
 // without loading project storage or running the identity fitter again.
-export function poseFromFit(db,anchor,settings,{rest,base,lids,entry},rig=createRig(db,anchor),closeLids=lidClosure(db,anchor),compress=smileCorrective(db,anchor)){
+export function poseFromFit(db,anchor,settings,{rest,base,lids,entry,upperFrame},rig=createRig(db,anchor),closeLids=lidClosure(db,anchor),compress=smileCorrective(db,anchor)){
   const tmp=new Float32Array(rest.length)
   return (raw,out)=>{
     const pose=closeLids(base,lids.open,raw,lids)
     const fitted=pose===base?rest:fitVariants(db,pose,settings,entry)
-    return compress(toAnchor(anchor,db,rig(fitted,pose,styleSmile(db,raw,settings.smileStyle),tmp,undefined,settings.anatomy),out),raw,settings.smileCompression)
+    const p=compress(toAnchor(anchor,db,rig(fitted,pose,styleSmile(db,raw,settings.smileStyle),tmp,undefined,settings.anatomy),out),raw,settings.smileCompression)
+    return settings.lipCatch?lipCatch(p,anchor,upperFrame,settings):p
   }
 }
 
