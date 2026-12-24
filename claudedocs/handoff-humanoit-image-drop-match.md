@@ -110,6 +110,14 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
     - exp3 photo-conditioned hair draft `feat/match-hair-exp3`: 1 blind win, 3 losses; panel gaps, stringier sides
     - exp4 eye shape and lid tint `feat/match-eyes-exp4`: failed −20% bars; tint removed casts on 2 faces
   - The criteria history and every run are in `/tmp/hd-mouth/criteria.md`. Codex's roadmap is in `/tmp/hd-mouth-cx/report-roadmap.md`.
+- **Mouth picker side bites (2026-12-24).**
+  - **#48 (merged 1734958): Left bite / Right bite.** These are the character's own sides. The search runs only on the chosen side, contact comes from depth-tested masks positioned by welded rig anchors, there's a post-width recheck, and "No clear bite" shows when nothing qualifies. The five original options are pixel-identical.
+  - **#49 (merged 17ff10a): deeper one-sided tuck** via `mouthLowerLipRollIn` (.75/.65, then .50/.65). In blind pairs the deeper tuck was preferred 10–0, with 4 the same. But a crossover blind study (8 fresh reviewers, 56 native-scale cards) found **0/56 read as a bite** (side correct 56/56); lighting is not the cause.
+  - **Bite realism: PARKED by the operator 2026-12-24.** Three procedural lip-catch correctives failed on `feat/head-lip-catch` (6e7dd62, dea427a, 25c3a9b):
+    - the first notched through the lip;
+    - the second left a scalloped ledge;
+    - the third smooth Laplacian solve kept no tuck.
+  - The next option is an artist-sculpted corrective pair, LipCatch_L/R, as sparse per-vertex deltas on the posed stock base. The brief is in `/tmp/hd-mouth-cx/report-lipcatch3.md`.
   - Levers and criteria: `/tmp/hd-mouth/criteria.md`.
 - **Lid-rim runaway: PARKED.** On 6/86 rows `skinLidRed` ends at ±100. A step cap missed the redder-rim bar (18 against ≤ 16). Cap + rim term in the shared loss missed 4 bars. Untried: choose the lid control separately from the skin best-pass. Branch `feat/match-lid-runaway` d32c4ee; notes in `/tmp/hd-rim/criteria-runaway.md`.
 - **Nose: PARKED after P2e (2026-12-19).** P2e added expression-paired training (neutral + smiling renders of the same face, consistency loss, λ 0.1 chosen on held-out pairs). Gate 3 still fails: M2 0.329, M3 0.230, M4 0.20003 vs < 0.2. At equal length the loss moves gate 3 by only −0.01 to −0.02 of a step; M2 does not respond. P2e code is on `feat/nose-synth` (ae11b95 and later); its outputs are in `~/workspace/nose-train/archive/p2e/`. Before P2e: branch `feat/nose-synth` @ f38f1f0 on fork. Criteria, results and parked notes are in the criteria file archived at `~/workspace/nose-train/archive/`. It is a synthetic-trained dense 607-vertex landmark net (stage 1 whole face, stage 2 native nose crop, stage 3 native chin crop). Gates 1, 2, 4 and 5 pass (held-out 0.40% IOD, slopes ~1.0). Gate 3 (smile consistency) fails: M2 0.332, M3 0.256, M4 0.238 vs a 0.20 limit. Training ran on the homelab cluster GPU (ad hoc namespace; stt-nemotron scaled down during jobs and restored).
@@ -134,7 +142,7 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 5. humanoit: mouth. Automatic bite fit parked after 20 rounds (see State now); manual picker shipped in #43. Re-open only with new real labelled bite photos (a Flickr API key or a paid licence) for a real-photo classifier, or a better vision model (re-run the 61-photo blinded test in `/tmp/hd-mouth-vlm`). forcing: none
 5b. humanoit: Codex roadmap after #46.
    - (a) A larger, independently labelled public panel: about 30 each of casts, narrowed smiles, complex cuts and clean controls, with 3 reviewers.
-   - (b) A one-sided left/right lip-bite option in the picker. This is the best near-term gain for the operator's photo.
+   - ~~(b) A one-sided left/right lip-bite option in the picker.~~ Shipped in #48 and #49; bite realism is parked (see State now).
    - (c) A tint-only retry on frozen geometry.
    - (d) Authored hairstyle guide templates (layered, wispy, tied).
    forcing: none
