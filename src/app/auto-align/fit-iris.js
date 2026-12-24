@@ -1,5 +1,5 @@
 import {SRGBColorSpace,WebGLRenderTarget} from 'three'
-import {mouthRect,contactColumns} from './mouth-masks.js'
+import {mouthRect,contactColumns,sideContacts} from './mouth-masks.js'
 import {mouthGeometry} from '../match-image/mouth-poses.js'
 import {probeView} from './probe-view.js'
 import {keepFrame} from '../../studio/stage.js'
@@ -183,6 +183,8 @@ const posed=(s,c)=>({...s,head:{...s.head,expression:{...c.expression},rawExpres
 export function mouthChoiceProbe(ctx,state,camera){
   const probe=frontProbe(ctx,state,camera,true,true)
   return {
+    // CPU-only depth read, with the same synchronous isolation as RGB.
+    side:s=>probe.posed(s,()=>sideContacts(ctx.stage.figure,probe,ctx.body.head)),
     // {geometry, contact:{paired, touching}} (mouth-masks.js), or null.
     async contact(c,s=state){
       const r=await probe.readState(posed(s,c))

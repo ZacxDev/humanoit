@@ -60,7 +60,7 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
     attr(open,{'aria-expanded':'true'})
     panel.focus()
     lift()
-    if(choices.length===FAMILIES.length||preparing)return sync()
+    if(preparing||choices.length===FAMILIES.length&&choices.every(c=>'thumbnail' in c))return sync()
     preparing=prepare().finally(()=>{preparing=null;sync()})
     return preparing
   }
@@ -80,7 +80,7 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
     status.textContent='Rendering…'
     let probe
     const stop=()=>{
-      if(ctx.loading||mine!==generation||ctx.undo!==owner||!ctx.stage.figure.group.position.equals(place))
+      if(panel.hidden||ctx.loading||mine!==generation||ctx.undo!==owner||!ctx.stage.figure.group.position.equals(place))
         throw new DOMException('Stopped','AbortError')
     }
     const checked=fn=>(...a)=>{stop();return fn(...a)}
@@ -89,6 +89,8 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
       stop()
       probe=mouthChoiceProbe(ctx,info.state,info.camera)
       await prepareChoices({...info,prepared:choices},{
+        pause:()=>new Promise(r=>setTimeout(r,0)),
+        side:probe.side&&checked(s=>probe.side(s)),
         contact:checked((c,s)=>probe.contact(c,s)),
         width:checked(async(s,target)=>(await fitMouthWidth(ctx,s,target,info.camera,async()=>stop(),true))?.result.value??null),
         thumbnail:checked(s=>probe.thumbnail(s)),
@@ -97,8 +99,8 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
           status.textContent=text.replace('Preparing mouth choices · ','Rendering ')+'…'
           await new Promise(r=>setTimeout(r,0))
         },
-        ready,
-        shown
+        ready:c=>{if(mine===generation)ready(c)},
+        shown:c=>{if(mine===generation)shown(c)}
       })
     }catch(e){if(e?.name!=='AbortError')ctx.error(e)}
     finally{probe?.dispose()}

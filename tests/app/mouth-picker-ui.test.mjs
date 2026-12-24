@@ -149,3 +149,36 @@ test('stop right after the probe module loads (a task started meanwhile): no pro
   assert.equal(t.status(),'')
   assert.deepEqual(t.view(),['matched:off+stopped','closed:off+stopped','smile:off+stopped','bite:off+stopped','open:off+stopped'])
 })
+
+test('corner buttons are anatomical, stay disabled without contact and do not edit on preview',async()=>{
+  const t=setup(),before=structuredClone(t.ctx.s)
+  const free={touching:0,visible:0,incisor:0,clear:40,height:15,lower:0}
+  const bitten={touching:30,visible:22,incisor:110,clear:10,height:9,lower:0}
+  t.probe.side=s=>({L:s.head.rawExpression.mouthLowerLipBiteL?bitten:free,R:free})
+  await t.picker.expand()
+  assert.deepEqual(t.ctx.s,before)
+  assert.equal(t.cell('biteRight').disabled,true)
+  assert.equal(t.cell('biteLeft').disabled,false)
+  t.cell('biteLeft').click()
+  assert.equal(t.ctx.s.head.rawExpression.mouthLowerLipBiteL,1)
+  assert.equal(t.ctx.s.head.rawExpression.mouthUpperLipRaiseL,.35)
+  assert.equal(t.ctx.s.head.values.mouthWidth,20)
+  t.cell('matched').click()
+  assert.deepEqual(t.ctx.s,before)
+})
+
+test('closing during side selection cancels further reads and leaves Matched untouched',async()=>{
+  const t=setup(),before=structuredClone(t.ctx.s)
+  let n=0
+  t.probe.side=()=>{
+    n++
+    t.picker.hide()
+    return null
+  }
+  await t.picker.expand()
+  assert.equal(n,1)
+  assert.deepEqual(t.ctx.s,before)
+  assert.deepEqual(t.errors,[])
+  assert.equal(t.cell('biteLeft').disabled,true)
+  assert.equal(t.calls.at(-1)[0],'dispose')
+})

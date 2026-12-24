@@ -88,3 +88,47 @@ export function contactColumns(figure,probe){
   const {width,height}=probe.canvas
   return measureMasks(renderMasks({body:figure.mesh,teeth,crowns,camera:probe.view,width,height,rect}),rect.w,rect.h)
 }
+
+// A single thin tooth pixel can extend across the seam. Keep exact contact,
+// but count substantial visible tooth columns separately for side ranking.
+export function measureSides(mask,w,h,mid,leftPositive){
+  function half(lo,hi){
+    let touching=0,visible=0,incisor=0,clear=0,lip=0,lower=0
+    for(let x=lo;x<hi;x++){
+      let edge=-1,teeth=0,height=0
+      for(let y=0;y<h;y++){
+        const k=mask[y*w+x]
+        if(k===UPPER){edge=y;teeth++}
+        if(k===LOWER)lower++
+        if(k===LIP)height++
+      }
+      lip+=height
+      if(edge>=0&&edge+1<h&&mask[(edge+1)*w+x]===LIP){
+        touching++
+        if(teeth>=3)visible++
+        incisor+=Math.min(teeth,10)
+      }else if(height)clear++
+    }
+    return {touching,visible,incisor,height:lip/(hi-lo),clear,lower}
+  }
+  const negative=half(0,mid),positive=half(mid,w)
+  return leftPositive?{L:positive,R:negative}:{L:negative,R:positive}
+}
+
+// Use the posed seam and projected anatomical corners, never the detector's
+// retry order. A mirrored projection reverses the X direction of rig left.
+export function sideContacts(figure,probe,rig){
+  const body=figure.mesh,teeth=figure.group.getObjectByName('Teeth')
+  if(!teeth?.geometry.userData.dental||!body?.geometry.attributes.lipBand)return null
+  body.updateWorldMatrix(true,false)
+  const {width,height}=probe.canvas,camera=probe.view
+  const point=i=>new Vector3().fromBufferAttribute(body.geometry.attributes.position,i)
+    .applyMatrix4(body.matrixWorld).project(camera)
+  const left=point(6135),right=point(rig.mirrorVertex(6135)),center=point(2905)
+  const mid=Math.round(Math.abs(left.x-right.x)*width*.32)
+  if(!(mid>0))return null
+  const rect={x:Math.round((1+center.x)*width/2)-mid,y:Math.round((1-center.y)*height/2)-Math.round(mid*.45),
+    w:mid*2,h:mid}
+  crowns??=classifyCrowns(buildDentition().crowns)
+  return measureSides(renderMasks({body,teeth,crowns,camera,width,height,rect}),rect.w,rect.h,mid,left.x>right.x)
+}
