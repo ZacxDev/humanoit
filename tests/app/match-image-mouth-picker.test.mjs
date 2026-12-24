@@ -235,18 +235,18 @@ test('probe reads never leave a probe pose: after every fit and read the live mo
   assert.deepEqual(reads,[true,true,true])
 })
 
-test('frontProbe defaults (the match\'s own fits): no fresh shadows, not isolated, the first read drawn twice and the rest once',async()=>{
+test('width refreshes each draw while bare frontProbe defaults remain unchanged',async()=>{
   const ctx=stage(),state={head:{expression:{},rawExpression:{},values:{mouthWidth:0}},look:{}}
   let reads=0
   globalThis.stubDetect=async()=>{reads++;return {points:face(0)}}
   await fitMouthWidth(ctx,state,.6,undefined,async()=>{})
   assert.equal(reads,3)
-  assert.deepEqual(ctx.shadows,[false,false,false,false])
-  assert.equal(ctx.stage.renderer.shadowMap.needsUpdate,false)
+  assert.deepEqual(ctx.shadows,[true,true,true,true])
+  assert.equal(ctx.stage.renderer.shadowMap.needsUpdate,true)
   // Not isolated: the figure is left as the last read posed it (the match commits and redraws after).
   assert.equal(ctx.updates.includes(ctx.SHOWN),false)
   assert.equal(ctx.activeFile,'probe')
-  // frontProbe itself (the iris, smile and eye fits call it with no options).
+  // frontProbe itself (the iris fit calls it with no options).
   const bare=stage(),probe=frontProbe(bare,state,undefined)
   await probe.read({raw:{},expr:{}});await probe.read({raw:{},expr:{}})
   probe.dispose()
@@ -406,5 +406,43 @@ test('corner fitting leaves manual overrides and post-rig smile styles alone',as
   for(const head of [{smileStyle:{curve:.35}},...keys.map(k=>({rawExpression:{[k]:.3}}))]){
     const state={head:{...head,expression:{smile:.75}}}
     assert.equal(await fitSmileScale({},state,{smileTarget:{left:.1,right:.15}},null,async()=>{}),undefined)
+  }
+})
+
+test('discarding a fresh smile probe cannot change the downstream mouth width',async()=>{
+  async function run(discard){
+    const ctx=stage(),renderer=ctx.stage.renderer
+    const state={head:{expression:{smile:.6},values:{mouthWidth:0}},look:{}}
+    // Stand-in for a stale viewport shadow, refreshed only on a requested draw.
+    let bias=.02
+    renderer.render=()=>{
+      if(renderer.shadowMap.needsUpdate)bias=0
+      renderer.shadowMap.needsUpdate=false
+    }
+    globalThis.stubDetect=async()=>{
+      const span=.6+.001*ctx.widths.at(-1)+bias
+      return {points:{33:pt(0,1),263:pt(1,1),61:pt(0,0),291:pt(span,0)}}
+    }
+    if(discard){
+      const probe=frontProbe(ctx,state,null,true,true)
+      try{await probe.readState(state)}finally{probe.dispose()}
+    }
+    return (await fitMouthWidth(ctx,state,.63,null,async()=>{}))?.result.value
+  }
+  assert.deepEqual([await run(false),await run(true)],[30,30])
+})
+
+test('parity paths probe the same candidate and only D writes the early tint',async()=>{
+  const {pathDeps}=await import(ROOT+'scripts/qa/match-eval/probe-path.js')
+  for(const arm of ['A','B','C','D']){
+    const ctx=stage(),state={head:{values:{mouthWidth:0},expression:{smile:.4}},look:{skinLidRed:0}}
+    const record={arm,legacy:false}
+    const deps=pathDeps({appearance:async()=>({state:{...state,look:{skinLidRed:-60}},info:{skin:{changed:1}}})},record,()=>null)
+    const fit=await deps.appearance(ctx,state,null,null,'all')
+    assert.equal(record.tint,-35)
+    assert.equal(fit.state.look.skinLidRed,arm==='D'?-35:-60)
+    assert.equal(ctx.shadows.length,arm==='A'?0:2)
+    assert.equal(state.look.skinLidRed,0)
+    assert.equal(state.head.expression.smile,.4)
   }
 })

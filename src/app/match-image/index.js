@@ -78,9 +78,9 @@ export const defaults={
   appearance:async(...args)=>(await import('../appearance/solve.js')).computeAppearance(...args),
   mouth:async(...args)=>(await import('../auto-align/fit-iris.js')).fitMouthWidth(...args),
   // The closed-loop nose fit (nose/step.js). Never interactive: without its installed models it skips.
-  nose:async(ctx,state,camera,image,face,progress)=>{
+  nose:async(ctx,state,camera,image,face,progress,freshShadows)=>{
     const [{fitNoseToPhoto},{installedModelBytes,modelsInstalled}]=await Promise.all([import('./nose/step.js'),import('../package-install.js')])
-    return fitNoseToPhoto(ctx,state,camera,image,face,{installed:modelsInstalled,bytesOf:installedModelBytes,progress})
+    return fitNoseToPhoto(ctx,state,camera,image,face,{installed:modelsInstalled,bytesOf:installedModelBytes,progress,freshShadows})
   },
   locked:async s=>(await import('../../rig/schema.js')).isRigged(s),
   hairStyles:()=>hairStyles(),

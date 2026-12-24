@@ -5,7 +5,7 @@
 // them with download.mjs first.
 //
 //   HUMANOIT_URL=http://127.0.0.1:5875/ CHROME=$(which chromium) \
-//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only] [--software] [--smile-trace] [--ablate-fit]
+//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only] [--software] [--smile-trace] [--ablate-fit] [--parity A|B|C|D|legacy-A|legacy-B]
 //
 // Renders on the host GPU by default (renderer.mjs GPU_ARGS, ANGLE/OpenGL);
 //   the run exits 3 without a report if the page reports a software,
@@ -37,8 +37,13 @@ import {renderMode,chromiumArgs,rendererProblem,withTimeout,NO_GPU_HINT} from '.
 // An unknown option (e.g. the removed --gpu) is a usage error: exit 2.
 let arg
 try{({values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
-  'smile-trace':{type:'boolean'},'ablate-fit':{type:'boolean'},only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},software:{type:'boolean',default:false},
+  parity:{type:'string'},'smile-trace':{type:'boolean'},'ablate-fit':{type:'boolean'},only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},software:{type:'boolean',default:false},
   manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}}))}catch(e){console.error(`usage: ${e.message}`);process.exit(2)}
+const parity=arg.parity
+if(parity!==undefined&&(!/^(?:[ABCD]|legacy-[AB])$/.test(parity)||arg['pose-only']||arg.extra||arg.overrides)){
+  console.error('Use --parity A|B|C|D|legacy-A|legacy-B on public full fits without overrides')
+  process.exit(2)
+}
 const mode=renderMode({software:arg.software})
 const url=(process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').replace(/\/?$/,'/')
 const sha=execFileSync('git',['rev-parse','--short','HEAD'],{encoding:'utf8'}).trim()
@@ -49,6 +54,7 @@ const manifest=JSON.parse(await readFile(arg.manifest,'utf8'))
 const extra=arg.extra?JSON.parse(await readFile(arg.extra,'utf8')).images.map(i=>({...i,private:true})):[]
 const only=arg.only?.split(',')
 const images=[...manifest.images,...extra].filter(i=>!only||only.includes(i.key))
+if(parity&&images.some(i=>i.private))throw Error('Public parity rows only')
 const overrides=arg.overrides?JSON.parse(await readFile(arg.overrides,'utf8')):[]
 // What made this run, for gate.mjs: a sweep or a dirty tree is not the committed code.
 const dirty=execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).split('\n').filter(Boolean).map(l=>l.slice(3))
@@ -72,7 +78,8 @@ const renderer=await withTimeout((async()=>{
 const chromiumVersion=browser.version()
 let gpuDriver=null
 try{gpuDriver=execFileSync('nvidia-smi',['--query-gpu=driver_version','--format=csv,noheader'],{encoding:'utf8',timeout:5000}).trim().split('\n')[0]||null}catch{}
-const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides,mode,poseOnly:arg['pose-only'],renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
+const recorded=parity?[{file:'parity',from:'ordinary',to:parity}]:overrides
+const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides:recorded,parity,mode,poseOnly:arg['pose-only'],renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
 const problem=rendererProblem(mode,renderer)&&[probeError,rendererProblem(mode,renderer)].filter(Boolean).join(': ')
 await writeMeta(problem)
 console.error('renderer',mode,renderer,'chromium',chromiumVersion,'driver',gpuDriver)
@@ -83,7 +90,7 @@ if(problem){
 }
 let fatal=null
 
-const rows=[]
+const rows=[],geometry=[]
 async function one(image){
   const context=await browser.newContext({viewport:{width:1200,height:900}})
   const page=await context.newPage()
@@ -118,7 +125,7 @@ async function one(image){
       if(why){fatal??=why;throw new Error(why)}
     }
     const bytes=[...await readFile(join(arg.images,image.file??image.key+'.jpg'))]
-    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{trace:!!(arg['smile-trace']||arg['ablate-fit']),ablate:!!arg['ablate-fit'],bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region,poseOnly:arg['pose-only']})
+    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{parity,trace:!!(arg['smile-trace']||arg['ablate-fit']),ablate:!!arg['ablate-fit'],bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region,poseOnly:arg['pose-only']})
   }catch(e){result={error:String(e?.message||e)}}
   for(const [o,n] of applied)if(n!==1)result={...result,error:`override ${o.file} '${o.from}' matched ${n}× (must be exactly 1)`}
   await context.close()
@@ -131,6 +138,10 @@ async function one(image){
   if(result.posePng){await writeFile(join(out,image.key+'.pose.png'),Buffer.from(result.posePng.split(',')[1],'base64'));delete result.posePng}
   if(result.renderPng){await writeFile(join(out,image.key+'.render.png'),Buffer.from(result.renderPng.split(',')[1],'base64'));delete result.renderPng}
   await writeFile(join(out,image.key+'.json'),JSON.stringify({image,errors,renderer:own,...result}))
+  if(!image.private&&result.geometry?.neutralMM){
+    const {neutralMM,posedPx,detectorPx}=result.geometry
+    for(const k of Object.keys(neutralMM))geometry.push([image.key,k,neutralMM[k],posedPx[k],detectorPx?.[k]].join('\t'))
+  }
   const row=rowOf({image,errors,...result})
   rows.push(row)
   console.error(image.key,result.seconds+'s',row.score.region.got,row.notes)
@@ -147,5 +158,7 @@ if(fatal){
   console.error(fatal+'. '+NO_GPU_HINT)
   process.exit(3)
 }
+if(geometry.length)await writeFile(join(out,'geometry.tsv'),
+  ['key\tspan\tneutral_mm\tposed_px\tdetector_px',...geometry.sort(),''].join('\n'))
 await writeReport(out,rows,label)
 console.log(join(out,'report.md'))

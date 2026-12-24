@@ -61,3 +61,18 @@ if(import.meta.url===pathToFileURL(process.argv[1]).href){
   await writeReport(dir,rows,label,noise)
   console.log(join(dir,'report.md'))
 }
+
+// Only explicitly selected public records may enter a probe comparison.
+export async function readParity(dir,keys){
+  return Promise.all(keys.map(async key=>{
+    const image=labelled.get(key)
+    if(!image||image.private)throw Error('Unknown or private parity key')
+    const r=JSON.parse(await readFile(join(dir,key+'.json'),'utf8'))
+    if(r.image?.key!==key||r.image.private||r.error||r.errors?.length||!r.parity||!r.faceFit||
+      !r.geometry?.camera?.every(Number.isFinite)||r.geometry.camera.length!==16||
+      !['detectorPx','neutralMM','posedPx'].every(k=>r.geometry[k]?.outerEyes>0&&Object.values(r.geometry[k]).every(Number.isFinite))||
+      !r.render?.points)
+      throw Error(key+' incomplete parity row: '+(r.error||r.geometry?.error||r.errors?.join(',')||'missing measurement'))
+    return r
+  }))
+}

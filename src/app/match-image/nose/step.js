@@ -47,7 +47,7 @@ export async function fitNoseToPhoto(ctx,state,camera,image,face,deps){
     net=await createNet(id=>bytes[id],deps.runtime);own=true
   }
   ms.models=now()-t0
-  const probe=deps.probe?deps.probe(ctx,state,camera):noseProbe(ctx,state,camera)
+  const probe=deps.probe?deps.probe(ctx,state,camera):noseProbe(ctx,state,camera,deps.freshShadows)
   try{
     await progress('Reading the photo\'s nose',true)
     let t=now()

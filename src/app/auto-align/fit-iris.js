@@ -13,8 +13,8 @@ import {chooseMouthWidth} from '../match-image/mouth.js'
 // Render the model from the reference camera and run the photo's face
 // detector on it: the same detector on both images includes corneal
 // refraction and actual lid/lash occlusion. Shared by the iris and eye
-// opening fits. Call dispose() when done. freshShadows (the mouth picker's
-// probes): redraw the shadow map for every render rather than reuse the last
+// opening fits. Call dispose() when done. freshShadows (including mouth width):
+// redraw the shadow map for every render rather than reuse the last
 // one, and leave it marked stale for the viewport. isolate (the mouth
 // picker, which probes beside the live editor): the pose backend reuses its
 // output buffers, so a probe's fit overwrites the live model's arrays and a
@@ -159,7 +159,7 @@ export async function fitSmileScale(ctx,state,target,camera,progress,trace){
 // Photo match: the mouthWidth slider whose render shows the photo's mouth
 // span to the same detector (see match-image/mouth.js). Run on the state
 // with its matched look; returns {state, result} or nothing.
-export async function fitMouthWidth(ctx,state,target,camera,progress,freshShadows=false,isolate=false){
+export async function fitMouthWidth(ctx,state,target,camera,progress,freshShadows=true,isolate=false){
   if(!(target>0)||!state.head)return
   const probe=frontProbe(ctx,state,camera,freshShadows,isolate)
   const at=v=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth:v}}})

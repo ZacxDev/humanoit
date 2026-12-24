@@ -88,3 +88,30 @@ test('smile controls remove fitted corner lift from all counterfactual renders',
   assert.equal(v.current.head.rawExpression.mouthCornerUpR,.3)
   assert.equal(v.off.head.rawExpression.eyeLookInL,.1)
 })
+
+test('parity geometry distinguishes head depth, projected span and mirrored detector sides',async()=>{
+  const {landmarks,spans,detectorSpans,tint}=await import('../../scripts/qa/match-eval/parity.js')
+  const ids=landmarks(v=>v+100)
+  assert.deepEqual([ids[291],ids[61],ids[6],ids[2],ids[152]],[6135,6235,2935,17148,2977])
+  const p=[]
+  p[291]={x:3,y:4,z:12};p[61]=pt(0,0)
+  p[159]=pt(0,0);p[145]=pt(0,.125)
+  assert.equal(spans(p).mouthWidth,13)
+  const detector=detectorSpans({points:p,photo:{height:8},retry:true})
+  assert.equal(detector.mouthWidth,40)
+  assert.equal(detector.leftLid,1)
+  assert.equal(detector.rightLid,null)
+  assert.deepEqual([-100,0,100].map(tint),[-75,25,75])
+})
+
+test('parity allows measured floating spread only, never a width or control change',async()=>{
+  const {compareParity}=await import('../../scripts/qa/match-eval/compare-parity.mjs')
+  const row=(x,width=4,head='abc')=>[{image:{key:'sample'},parity:{controls:{head}},
+    steps:[{region:'mouth',mouth:{value:width}}],render:{points:[{x,y:0}]}}]
+  const test=probe=>compareParity(row(0),row(.0001),probe)
+  assert.equal(test(row(.0001)).pass,true)
+  assert.deepEqual(test(row(.0002)).outside,['render.points.x'])
+  assert.deepEqual(test(row(0,6)).changes[0].fields,['width'])
+  assert.deepEqual(test(row(0,4,'xyz')).changes[0].fields,['controls'])
+  assert.equal(compareParity(row(0),row(0,6),row(0)).pass,false)
+})

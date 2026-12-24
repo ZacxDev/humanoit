@@ -73,7 +73,7 @@ async function renderPose(ctx,body,ratio){
 // moves. Measured on 4 rows in both modes: identical on the 2 with no face
 // steps (p_hips1, p_walk21); on the 2 close-ups the arm mean moved +2.3° and
 // +3.8° (obama, p_crossed3). Compare pose-only runs with pose-only runs.
-export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,ablate=false}){
+export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,ablate=false,parity}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
   let blob=new Blob([new Uint8Array(bytes)],{type})
@@ -94,8 +94,11 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
   const diagnostics=trace?await import('./diagnostics.js'):null
   const log=diagnostics?.traceLog()
   let found,camera=null,faceFit=false,body=null
+  const record=parity?{arm:parity.slice(-1),legacy:parity.startsWith('legacy-'),probed:false}:null
+  const paths=record?await import('./probe-path.js'):null
   let pixels=null
   const deps={...defaults,traceStage:log?.stage,
+    ...(record?paths.pathDeps(defaults,record,()=>camera):{}),
     detect:async image=>(found=await defaults.detect(image)),
     pixels:image=>(pixels=defaults.pixels(image)),
     // The hair draft and nose fit (fork/main since #31/#34) are face-scope steps too.
@@ -154,6 +157,10 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
     found:found&&{face:slimFace(face),pose:found.pose&&{points:found.pose.points.map(p=>({x:+p.x.toFixed(5),y:+p.y.toFixed(5),confidence:+p.confidence.toFixed(4)}))},
       hair:rle(found.hair),hands:found.hands?.length??0,error:found.error,segment:!!found.segment,segmentError:found.segmentError??null},
     region:M.regionClass(classified,plan?.steps??[]),planned:plan?.steps?.map(s=>s.region)??[]}
+  if(record){
+    result.parity=record
+    record.controls=await paths.controls(ctx.s)
+  }
   // Photo-side colour targets. The match no longer white-balances the photo,
   // so the balanced target (skin) is the raw one; both are kept so older runs
   // still compare.
@@ -187,7 +194,10 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
     const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h}),g=canvas.getContext('2d'),frame=g.createImageData(w,h)
     const prev=renderer.getRenderTarget()
     try{
-      figure.update(model,{...ctx.s.look,shade:'studio'})
+      const look={...ctx.s.look,shade:'studio'}
+      if(record?.arm==='C'&&record.probed)look.skinLidRed=record.tint
+      if(record)record.renderTint=look.skinLidRed??0
+      figure.update(model,look)
       renderer.setRenderTarget(surface);renderer.clear();renderer.render(scene,view)
       renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
       log?.rig(ctx,model,view)
@@ -206,6 +216,13 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
     const mask=await segmentHair(shot).catch(()=>null)
     result.renderPng=canvas.toDataURL('image/png')
     log?.final(r)
+    if(ctx.body.engine==='epic'){
+      try{
+        const {detectorSpans}=await import('./parity.js')
+        const {meshSpans}=paths??await import('./probe-path.js')
+        result.geometry={...meshSpans(ctx,model,view),detectorPx:detectorSpans(r)}
+      }catch(e){result.geometry={error:e.message}}
+    }
     if(!r.error)result.render={...slimFace(r),recropped:!!r.recropped,skin:M.skinLab(r.photo,r.points,mask),hair:M.hairLab(r.photo,mask,r.points)}
     else result.render={error:r.error}
   }
