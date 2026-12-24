@@ -2,7 +2,7 @@
 // it, or one of six mouth states, with one click. The match itself keeps the
 // expression it detected; nothing here runs unless the picker is opened.
 // Pure apart from the injected probes.
-import {mouthPoses,biteCandidates,sideCandidates,geometryDrift,OPENING,BITE_RAW} from './mouth-poses.js'
+import {mouthPoses,biteCandidates,sideCandidates,tuckCandidates,geometryDrift,OPENING,BITE_RAW} from './mouth-poses.js'
 
 export const FAMILIES=[
   {id:'matched',label:'Matched',hint:'from the photo'},
@@ -35,6 +35,7 @@ export const fullContact=c=>c?.paired>0&&c.touching===c.paired
 // replace the manual upper-lip raises.
 export const MOUTH_CHANNELS={expression:[...OPENING],raw:Object.keys(BITE_RAW)}
 const sides={biteLeft:'L',biteRight:'R'}
+const rollKey=side=>'mouthLowerLipRollIn'+side
 const sideRaw=[...MOUTH_CHANNELS.raw,'mouthUpperLipRaiseL','mouthUpperLipRaiseR']
 const swap=(current,chosen,keys)=>{
   const owns=k=>keys.includes(k.replace(/^CTRL_expressions\./,''))
@@ -46,17 +47,17 @@ const swap=(current,chosen,keys)=>{
 // expression and raw values, and the mouth width fitted with it.
 export function applyMouthChoice(s,choice,choices=[]){
   const raw=s.head.rawExpression
-  let keys=MOUTH_CHANNELS.raw
-  if(sides[choice.family])keys=sideRaw
-  else{
-    // Retire a picker lift on return to an ordinary pose. Check the
-    // live channels so subsequent manual edits on either side survive.
-    for(const c of choices){
-      const side=sides[c?.family]
-      if(!side||!same(raw,c.raw,MOUTH_CHANNELS.raw))continue
-      const lift='mouthUpperLipRaise'+side
-      if(c.raw?.[lift]>0&&same(raw,c.raw,[lift]))keys=[...keys,lift]
-    }
+  const next=sides[choice.family]
+  const keys=[...(next?sideRaw:MOUTH_CHANNELS.raw)]
+  if(choice.tucked)keys.push(rollKey(next))
+  // Retire only unchanged picker controls. Leave manual edits alone
+  // when switching sides or returning to an ordinary pose.
+  for(const c of choices){
+    const side=sides[c?.family]
+    if(!side||!same(raw,c.raw,MOUTH_CHANNELS.raw))continue
+    const lift='mouthUpperLipRaise'+side,roll=rollKey(side)
+    if(!next&&c.raw?.[lift]>0&&same(raw,c.raw,[lift]))keys.push(lift)
+    if(c.tucked&&side!==next&&same(raw,c.raw,[roll]))keys.push(roll)
   }
   const values=choice.mouthWidth===undefined?s.head.values:{...s.head.values,mouthWidth:choice.mouthWidth}
   s.head={...s.head,expression:swap(s.head.expression,choice.expression,MOUTH_CHANNELS.expression),
@@ -81,6 +82,7 @@ export function currentChoice(s,choices){
   for(const {id} of FAMILIES){
     const c=choices?.find(x=>x?.family===id)
     if(!c)continue
+    if(c.tucked&&!same(head.rawExpression,c.raw,[rollKey(sides[id])]))continue
     if(same(head.expression,c.expression,MOUTH_CHANNELS.expression)&&same(head.rawExpression,c.raw,sides[id]?sideRaw:MOUTH_CHANNELS.raw)&&
       (c.mouthWidth===undefined||(head.values?.mouthWidth??0)===c.mouthWidth))return c.family
   }
@@ -97,6 +99,14 @@ export function sideScore(on,off,restHeight){
     on.touching<=off.touching||on.visible<=off.visible)return null
   // Reward visible tooth area at contact (capped at ten pixels per column).
   return (on.incisor-off.incisor)/4+on.visible+on.touching-off.visible-off.touching+off.height+off.clear/4-on.lower-off.lower
+}
+
+// Compare to the shipped choice and smiling closed reference at the
+// same width. Never trade a visible bite for a thinner but empty seam.
+export function deeperContact(old,free,on,off,restHeight){
+  return old?.height>0&&free?.height>0&&on?.lower===0&&off?.lower===0&&
+    on.height<=.85*old.height&&off.height>=.8*free.height&&
+    on.visible>=.7*old.visible&&sideScore(on,off,restHeight)!=null
 }
 
 async function cornerChoice(side,detected,closed,keepRaw,posed,start,target,deps){
@@ -121,6 +131,16 @@ async function cornerChoice(side,detected,closed,keepRaw,posed,start,target,deps
     // The width solver can change tooth visibility. Reject the width
     // rather than let an unsupported contact replace a valid starting pose.
     if(w!=null&&score(best.pose,w,rest(w))!=null)mouthWidth=w
+  }
+  // Reuse the cached width and mask reads. One extra depth pass when
+  // the first candidate qualifies. Do not move the jaw or free lip.
+  const old=deps.side(posed(best.pose,mouthWidth))
+  const reference=rest(mouthWidth)
+  for(const pose of tuckCandidates(best.pose,side)){
+    await deps.pause?.()
+    const read=deps.side(posed(pose,mouthWidth))
+    if(deeperContact(old?.[side],old?.[other],read?.[side],read?.[other],reference))
+      return {pose,mouthWidth,tucked:true}
   }
   return {pose:best.pose,mouthWidth}
 }
@@ -167,7 +187,7 @@ export async function prepareChoices(info,deps){
       continue
     }
     await deps.progress?.(`Preparing mouth choices · ${++n} of ${FAMILIES.length}`)
-    let pose,mouthWidth=start
+    let pose,mouthWidth=start,tucked=false
     if(id==='matched'){
       // The mouth as the match fitted it, at its committed width.
       pose=matched
@@ -190,12 +210,14 @@ export async function prepareChoices(info,deps){
       }
       pose=result.pose
       mouthWidth=result.mouthWidth
+      tucked=result.tucked
     }else pose=keepRaw(canonical[id])
     if(id!=='matched'&&!side&&widthTarget>0){
       const fitted=await deps.width(posed(pose),widthTarget)
       if(fitted!=null)mouthWidth=fitted
     }
     const choice={family:id,expression:{...pose.expression},raw:{...pose.raw},mouthWidth}
+    if(tucked)choice.tucked=true
     out.set(id,choice)
     deps.ready?.(choice)
     choice.thumbnail=await deps.thumbnail(posed(pose,mouthWidth))

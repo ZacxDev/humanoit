@@ -67,3 +67,13 @@ export function sideCandidates(expression,side){
     expression:rest(expression),raw:{['mouthLowerLipBite'+side]:pressure,['mouthUpperLipRaise'+side]:lift}
   }))
 }
+
+// Local roll after contact and width are established. Stronger roll than
+// .75 took the opposite lip below the fullness floor on two stock poses.
+export function tuckCandidates(pose,side){
+  const roll='mouthLowerLipRollIn'+side
+  if(pose.raw[roll]!=null||pose.raw['CTRL_expressions.'+roll]!=null)return []
+  return [[.75,.65],[.5,.65],[.5,.45]].map(([amount,lift])=>({
+    ...pose,raw:{...pose.raw,['mouthLowerLipBite'+side]:1,['mouthUpperLipRaise'+side]:lift,[roll]:amount}
+  }))
+}
