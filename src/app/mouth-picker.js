@@ -31,7 +31,7 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
     b.type='button';b.disabled=true;b.dataset.family=id
     b.onclick=()=>{
       const c=choices.find(x=>x?.family===id)
-      if(c&&chooseMouth(ctx,c))sync()
+      if(c&&chooseMouth(ctx,c,choices))sync()
     }
     cells.set(id,{b,img})
     return b
@@ -94,7 +94,7 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
           else setTimeout(resolve,0)
         }),
         pause:()=>new Promise(r=>setTimeout(r,0)),
-        side:probe.side&&checked(s=>probe.side(s)),
+        side:checked(s=>probe.side(s)),
         contact:checked((c,s)=>probe.contact(c,s)),
         width:checked((s,target)=>probe.width(s,target,stop)),
         thumbnail:checked(s=>probe.thumbnail(s)),

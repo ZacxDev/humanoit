@@ -21,7 +21,7 @@ function setup({onContact,onWidth,onThumb,onLoad}={}){
     stage:{figure:{group:{position:new Vector3()}}},
     error(e){errors.push(e.message)},
     edit(write){write(ctx.s)}}
-  const probe={contact:async(c,s)=>{calls.push(['contact',c.name]);await onContact?.(c);return {geometry:{curve:0,eye:.3,span:1},contact:{touching:5,paired:5}}},
+  const probe={side:()=>null,contact:async(c,s)=>{calls.push(['contact',c.name]);await onContact?.(c);return {geometry:{curve:0,eye:.3,span:1},contact:{touching:5,paired:5}}},
     thumbnail:async s=>{calls.push(['thumbnail']);await onThumb?.(s);return 'data:x'},dispose(){calls.push(['dispose'])}}
   probe.width=async(s,target,stop)=>{calls.push(['width',target]);stop();await onWidth?.(s);return 20}
   const load=async()=>(await onLoad?.(),{
@@ -181,4 +181,20 @@ test('closing during side selection cancels further reads and leaves Matched unt
   assert.deepEqual(t.errors,[])
   assert.equal(t.cell('biteLeft').disabled,true)
   assert.equal(t.calls.at(-1)[0],'dispose')
+})
+
+test('leaving a side bite retires only its unchanged raise, even after editing the other side',async()=>{
+  const t=setup()
+  const free={touching:0,visible:0,incisor:0,clear:40,height:15,lower:0}
+  t.probe.side=s=>({L:s.head.rawExpression.mouthLowerLipBiteL?
+    {...free,touching:30,visible:22,incisor:100}:free,R:free})
+  await t.picker.expand()
+  t.cell('biteLeft').click()
+  t.ctx.s.head.rawExpression.mouthUpperLipRaiseR=.43
+  t.cell('closed').click()
+  assert.deepEqual(t.ctx.s.head.rawExpression,{mouthUpperLipRaiseR:.43})
+  t.cell('biteLeft').click()
+  t.ctx.s.head.rawExpression.mouthUpperLipRaiseL=.52
+  t.cell('open').click()
+  assert.deepEqual(t.ctx.s.head.rawExpression,{mouthUpperLipRaiseL:.52})
 })

@@ -156,20 +156,23 @@ export async function fitSmileScale(ctx,state,target,camera,progress,trace){
   }finally{probe.dispose()}
 }
 
-// Photo match: the mouthWidth slider whose render shows the photo's mouth
-// span to the same detector (see match-image/mouth.js). Run on the state
-// with its matched look; returns {state, result} or nothing.
-export async function fitMouthWidth(ctx,state,target,camera,progress,isolate=false){
+// The automatic fit and the picker use the same slider search. Only
+// the picker reuses readings from a live, isolated preparation.
+async function widthFit(state,target,readSpan){
+  const at=mouthWidth=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth}}})
+  const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,v=>readSpan(at(v)))
+  if(result)return {state:at(result.value),result}
+}
+
+export async function fitMouthWidth(ctx,state,target,camera,progress){
   if(!(target>0)||!state.head)return
-  const probe=frontProbe(ctx,state,camera,true,isolate)
-  const at=v=>({...state,head:{...state.head,values:{...state.head.values,mouthWidth:v}}})
+  const probe=frontProbe(ctx,state,camera,true)
   try{
-    const result=await chooseMouthWidth(target,state.head.values?.mouthWidth??0,async v=>{
+    return await widthFit(state,target,async candidate=>{
       await progress('Matching the mouth width',true)
-      const r=await probe.readState(at(v))
+      const r=await probe.readState(candidate)
       return r?.error?null:mouthSpan(r.points)
     })
-    if(result)return {state:at(result.value),result}
   }finally{probe.dispose()}
 }
 
@@ -202,14 +205,13 @@ export function mouthChoiceProbe(ctx,state,camera){
   }
   return {
     async width(s,target,stop){
-      const result=await chooseMouthWidth(target,s.head.values?.mouthWidth??0,async mouthWidth=>{
+      const fit=await widthFit(s,target,async candidate=>{
         stop()
-        const candidate={...s,head:{...s.head,values:{...s.head.values,mouthWidth}}}
         const id=key(candidate)
         if(!spans.has(id))await frame(candidate)
         return spans.get(id)??null
       })
-      return result?.value??null
+      return fit?.result.value??null
     },
     // CPU-only depth read, with the same synchronous isolation as RGB.
     side(s){

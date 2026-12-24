@@ -31,10 +31,11 @@ export function rankBite(rows){
 // probe can have more contact within the same columns, so probing stops.
 export const fullContact=c=>c?.paired>0&&c.touching===c.paired
 
-// The channels a choice owns: the expression channels that part the lips
-// (mouth-poses.js OPENING) and the rig's local bite and raise channels. Everything
-// else (smile, brows, gaze, ...) stays as the project has it when clicked.
-export const MOUTH_CHANNELS={expression:[...OPENING],raw:[...Object.keys(BITE_RAW),'mouthUpperLipRaiseL','mouthUpperLipRaiseR']}
+// All choices own lip opening and bite pressure. Only side bites
+// replace the manual upper-lip raises.
+export const MOUTH_CHANNELS={expression:[...OPENING],raw:Object.keys(BITE_RAW)}
+const sides={biteLeft:'L',biteRight:'R'}
+const sideRaw=[...MOUTH_CHANNELS.raw,'mouthUpperLipRaiseL','mouthUpperLipRaiseR']
 const swap=(current,chosen,keys)=>{
   const owns=k=>keys.includes(k.replace(/^CTRL_expressions\./,''))
   const out=Object.fromEntries(Object.entries(current??{}).filter(([k])=>!owns(k)))
@@ -43,10 +44,23 @@ const swap=(current,chosen,keys)=>{
 }
 // Writes a choice onto a state: its mouth channels over the state's current
 // expression and raw values, and the mouth width fitted with it.
-export function applyMouthChoice(s,choice){
+export function applyMouthChoice(s,choice,choices=[]){
+  const raw=s.head.rawExpression
+  let keys=MOUTH_CHANNELS.raw
+  if(sides[choice.family])keys=sideRaw
+  else{
+    // Retire a picker lift on return to an ordinary pose. Check the
+    // live channels so subsequent manual edits on either side survive.
+    for(const c of choices){
+      const side=sides[c?.family]
+      if(!side||!same(raw,c.raw,MOUTH_CHANNELS.raw))continue
+      const lift='mouthUpperLipRaise'+side
+      if(c.raw?.[lift]>0&&same(raw,c.raw,[lift]))keys=[...keys,lift]
+    }
+  }
   const values=choice.mouthWidth===undefined?s.head.values:{...s.head.values,mouthWidth:choice.mouthWidth}
   s.head={...s.head,expression:swap(s.head.expression,choice.expression,MOUTH_CHANNELS.expression),
-    rawExpression:swap(s.head.rawExpression,choice.raw,MOUTH_CHANNELS.raw),...(values?{values}:{})}
+    rawExpression:swap(raw,choice.raw,keys),...(values?{values}:{})}
   return s
 }
 
@@ -67,13 +81,12 @@ export function currentChoice(s,choices){
   for(const {id} of FAMILIES){
     const c=choices?.find(x=>x?.family===id)
     if(!c)continue
-    if(same(head.expression,c.expression,MOUTH_CHANNELS.expression)&&same(head.rawExpression,c.raw,MOUTH_CHANNELS.raw)&&
+    if(same(head.expression,c.expression,MOUTH_CHANNELS.expression)&&same(head.rawExpression,c.raw,sides[id]?sideRaw:MOUTH_CHANNELS.raw)&&
       (c.mouthWidth===undefined||(head.values?.mouthWidth??0)===c.mouthWidth))return c.family
   }
   return null
 }
 
-const sides={biteLeft:'L',biteRight:'R'}
 export const ORDER=['matched','bite','closed','smile','open','biteLeft','biteRight']
 
 // Compare the free side to the same smiling, closed pose at this width.
@@ -132,13 +145,12 @@ export async function prepareChoices(info,deps){
     ...(width===undefined?{}:{values:{...state.head.values,mouthWidth:width}})}})
   // Preview and test contact with the same overrides a click preserves.
   const keepRaw=c=>({...c,raw:swap(matched.raw,c.raw,MOUTH_CHANNELS.raw)})
+  const forSide=c=>({...c,raw:swap(matched.raw,c.raw,sideRaw)})
   const canonical=mouthPoses(detected)
   const out=new Map()
-  const families=FAMILIES.filter(f=>deps.side||!sides[f.id])
   let n=0,sideStarted=false
   for(const id of ORDER){
     const side=sides[id]
-    if(side&&!deps.side)continue
     if(side&&!sideStarted){
       sideStarted=true
       await deps.idle?.()
@@ -152,7 +164,7 @@ export async function prepareChoices(info,deps){
       out.set(id,done)
       continue
     }
-    await deps.progress?.(`Preparing mouth choices · ${++n} of ${families.length}`)
+    await deps.progress?.(`Preparing mouth choices · ${++n} of ${FAMILIES.length}`)
     let pose,mouthWidth=start
     if(id==='matched'){
       // The mouth as the match fitted it, at its committed width.
@@ -169,7 +181,7 @@ export async function prepareChoices(info,deps){
       }
       pose=rankBite(rows)
     }else if(side){
-      const result=await cornerChoice(side,detected,keepRaw(canonical.closed),keepRaw,posed,start,widthTarget,deps)
+      const result=await cornerChoice(side,detected,forSide(canonical.closed),forSide,posed,start,widthTarget,deps)
       if(!result)continue
       pose=result.pose
       mouthWidth=result.mouthWidth
@@ -184,14 +196,14 @@ export async function prepareChoices(info,deps){
     choice.thumbnail=await deps.thumbnail(posed(pose,mouthWidth))
     deps.shown?.(choice)
   }
-  return families.map(f=>out.get(f.id)??null)
+  return FAMILIES.map(f=>out.get(f.id)??null)
 }
 
 // One click: ONE undoable commit edit (ctx.edit snapshots the state before
 // it; Undo restores that snapshot whole). Returns whether it was written.
-export function chooseMouth(ctx,choice){
+export function chooseMouth(ctx,choice,choices){
   if(!choice||ctx.loading)return false
   let written=false
-  ctx.edit(s=>{applyMouthChoice(s,choice);written=true},'commit',{panel:true})
+  ctx.edit(s=>{applyMouthChoice(s,choice,choices);written=true},'commit',{panel:true})
   return written
 }
