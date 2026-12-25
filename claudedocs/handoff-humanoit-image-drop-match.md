@@ -118,6 +118,14 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
     - the second left a scalloped ledge;
     - the third smooth Laplacian solve kept no tuck.
   - The next option is an artist-sculpted corrective pair, LipCatch_L/R, as sparse per-vertex deltas on the posed stock base. The brief is in `/tmp/hd-mouth-cx/report-lipcatch3.md`.
+  - **Codex sculpt attempt (2026-12-24):** 8 hand-authored LipCatch_L versions on the frozen neutral pose. The best, v6, still shows a sharp dip between the teeth and a pointed seam from the side, so it does not read as a catch. The study scripts are in fcd420a on `feat/head-lip-catch`; the asset stays local in `/tmp/hd-lipsculpt/`, restricted. Bite realism stays parked.
+- **Independent panel2 check (2026-12-25).** A fresh set of 120 licence-clean Flickr photos (`/tmp/hd-panel2/`, deduped against every earlier pool), compared before the smile fix (2da416c) and after (83addda). Do not tune on it.
+  - **Strong smiles (55):** median corner error 0.047 → 0.015. Blind preference: current 12, pre-smile 6, tie 2.
+  - **Asymmetric side:** 4/8 correct (bar 2/3, fail).
+  - **Neutral faces:** 4/31 gained a slight smile through #45's mild path. The detector reads mildly raised corners on all four.
+  - **Geometry medians:** jaw +0.42 and mouthWidth +0.37, mostly from #45 (#46 recovers half the mouth width); eyeOpen +0.34, noisy in both steps. Few rows move by more than 2 pp.
+  - **Skin:** unchanged.
+  - The pre-registered bars and the attribution are under "Panel2 check" and "Panel2 attribution" in `/tmp/hd-mouth/criteria.md`.
   - Levers and criteria: `/tmp/hd-mouth/criteria.md`.
 - **Lid-rim runaway: PARKED.** On 6/86 rows `skinLidRed` ends at ±100. A step cap missed the redder-rim bar (18 against ≤ 16). Cap + rim term in the shared loss missed 4 bars. Untried: choose the lid control separately from the skin best-pass. Branch `feat/match-lid-runaway` d32c4ee; notes in `/tmp/hd-rim/criteria-runaway.md`.
 - **Nose: PARKED after P2e (2026-12-19).** P2e added expression-paired training (neutral + smiling renders of the same face, consistency loss, λ 0.1 chosen on held-out pairs). Gate 3 still fails: M2 0.329, M3 0.230, M4 0.20003 vs < 0.2. At equal length the loss moves gate 3 by only −0.01 to −0.02 of a step; M2 does not respond. P2e code is on `feat/nose-synth` (ae11b95 and later); its outputs are in `~/workspace/nose-train/archive/p2e/`. Before P2e: branch `feat/nose-synth` @ f38f1f0 on fork. Criteria, results and parked notes are in the criteria file archived at `~/workspace/nose-train/archive/`. It is a synthetic-trained dense 607-vertex landmark net (stage 1 whole face, stage 2 native nose crop, stage 3 native chin crop). Gates 1, 2, 4 and 5 pass (held-out 0.40% IOD, slopes ~1.0). Gate 3 (smile consistency) fails: M2 0.332, M3 0.256, M4 0.238 vs a 0.20 limit. Training ran on the homelab cluster GPU (ad hoc namespace; stt-nemotron scaled down during jobs and restored).
