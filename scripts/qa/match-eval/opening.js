@@ -25,18 +25,33 @@ export function score(t,r){
   return {gaps,corners,span,side,width,total:gaps+.10*span+.05*side+corners+width}
 }
 
-export async function searchOpening(head,target,read){
+// Experimental preview only. A combined enamel mask cannot establish
+// lower-row support. Preserve both projected extent and visible area.
+export function previewEligible(target,original){
+  return valid(target)&&valid(original)&&supported(target.band)&&target.band.span>0&&
+    gap(target)>.02&&gap(target)-gap(original)>=.02-1e-12
+}
+
+export function previewSafe(original,next){
+  const a=original.teeth?.lower,b=next.teeth?.lower
+  return valid(next)&&gap(next)>gap(original)&&
+    [a?.pixels,b?.pixels,a?.span,b?.span].every(v=>Number.isFinite(v)&&v>=0)&&
+    b.pixels<=a.pixels&&b.span<=a.span
+}
+
+export async function searchOpening(head,target,read,{preview=false}={}){
   const original=await read(head,'Current')
   const base=score(target,original)
   const keep=reason=>({changed:false,reason,original,final:original,base,loss:base})
   if(!base||!Number.isFinite(original.teeth.lower?.pixels)||target.uncertain)return keep('unsupported')
+  if(preview&&!previewEligible(target,original))return keep('no supported opening')
   const e=head.expression??{},u=e.upperLip??0
   if(head.smileStyle?.gumExposure||Object.keys(head.rawExpression??{}).some(k=>/mouth.*(LipRaise|LipDepress|Stretch|Bite)|jawOpen/.test(k)))
     return keep('manual override')
   const start=[u,u,e.lowerLip??0,e.stretch??0,e.jawOpen??0]
   const seen=new Set([start.join()])
   let best=base,pose=start,winningRead=original
-  const acceptable=(r,s)=>s&&s.corners<=base.corners+.005&&s.width<=base.width+.005&&
+  const acceptable=(r,s)=>s&&(!preview||previewSafe(original,r))&&s.corners<=base.corners+.005&&s.width<=base.width+.005&&
     s.gaps<=base.gaps+.005&&s.span<=base.span+.02&&
     (target.band.span===0||r.teeth.all.span>0)&&
     (target.band.span>0||r.teeth.all.span===0)&&

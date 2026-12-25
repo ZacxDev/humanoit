@@ -9,7 +9,7 @@ import {chromiumArgs,rendererProblem} from './renderer.mjs'
 process.umask(0o077)
 const [file,out,mode='gpu',arm,marks]=process.argv.slice(2)
 if(!out||!['gpu','software'].includes(mode))throw Error('seam.mjs PHOTO NEW_DIRECTORY [gpu|software]')
-if(arm&&(!['oracle','auto'].includes(arm)||(arm==='oracle')!==!!marks))throw Error('Use auto or oracle DEV_MARKS.json')
+if(arm&&(!['oracle','auto','preview'].includes(arm)||(arm==='oracle')!==!!marks))throw Error('Use auto, preview or oracle DEV_MARKS.json')
 const manual=marks?JSON.parse(await readFile(marks,'utf8')):null
 if(arm==='oracle'&&!manual?.band)throw Error('Missing manual tooth target')
 const bytes=file==='-'?await buffer(process.stdin):await readFile(file)
@@ -25,7 +25,7 @@ try{
     const response=await r.fetch()
     await r.fulfill({response,body:await response.text()+'\nexport {renderMasks}'})
   })
-  if(arm==='auto'){
+  if(arm==='auto'||arm==='preview'){
     // Load only the local archived parser and crop source. No shipped assets or network download.
     const source=name=>execFileSync('git',['show','ab984c51883196fde52dc1cf4820c07d36dbb3f3:src/app/match-image/'+name+'.js'],{encoding:'utf8'})
     const crop=source('mouth-state').split('export const LIGHT')[0]
@@ -53,8 +53,8 @@ try{
     window.frozenSeam={ctx,face:found.face,camera:run.mouthChoices.camera,state:ctx.snapshot(),file}
   },[...bytes])
   console.log('Fitted')
-  const {sheet,log}=arm?await page.evaluate(async target=>
-    (await import('/scripts/qa/match-eval/opening-page.js')).openingStudy(window.frozenSeam,target),manual)
+  const {sheet,log}=arm?await page.evaluate(async ({target,preview})=>
+    (await import('/scripts/qa/match-eval/opening-page.js')).openingStudy(window.frozenSeam,target,preview),{target:manual,preview:arm==='preview'})
     :await page.evaluate(async()=>
     (await import('/scripts/qa/match-eval/seam-page.js')).study(window.frozenSeam))
   await writeFile(join(out,'sheet.png'),Buffer.from(sheet.split(',')[1],'base64'))

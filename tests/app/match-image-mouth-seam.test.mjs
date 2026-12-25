@@ -50,3 +50,24 @@ test('all crowns, area-weighted centroid and anatomical sides include rotated pi
   assert.deepEqual(toothBand(new Uint8Array(16),rect,4,4,frame,0),
     {pixels:0,L:0,R:0,centroidY:null,leftFraction:null,centroid:null,span:0})
 })
+
+test('fixed stations interpolate upper and lower contours separately with roll and retry',async()=>{
+  const {fixedGaps}=await import('../../scripts/qa/match-eval/seam.js')
+  for(const retry of [false,true]){
+    const points=[]
+    const put=(id,x,y)=>points[id]={x:-y,y:x,confidence:1}
+    const upper=[78,191,80,81,82,13,312,311,310,415,308]
+    const lower=[78,95,88,178,87,14,317,402,318,324,308]
+    for(let i=0;i<=10;i++){
+      const j=retry?10-i:i
+      const x=(i-5)*.8
+      put(upper[j],x,i===0||i===10?0:4+x)
+      put(lower[j],x*.99,0)
+    }
+    put(61,retry?4:-4,0);put(291,retry?-4:4,0)
+    const result=fixedGaps({points,retry})
+    assert.deepEqual(result.map(v=>+v.toFixed(4)),[.125,.25,.375,.5,.625,.75,.875])
+    points[13].confidence=0
+    assert.equal(fixedGaps({points,retry}),null)
+  }
+})

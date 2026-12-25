@@ -87,3 +87,45 @@ test('off-grid secant refinement uses a measured pose and is bounded',async()=>{
   assert.equal(winner.final.gaps[3],.155)
   assert.ok(count<=32)
 })
+
+test('preview abstains on a near-sealed source despite a tooth parse or an already open current',async()=>{
+  for(const [source,current] of [[.02,0],[.1,.09],[.1,.2]]){
+    let reads=0
+    const result=await searchOpening(head,target(source,.5),async()=>{
+      reads++
+      return row(current,0)
+    },{preview:true})
+    assert.equal(result.changed,false)
+    assert.equal(reads,1)
+  }
+})
+
+test('preview protects both lower area and extent, including a few baseline pixels and recheck',async()=>{
+  const read=(g,n,w)=>({...row(g,.4),teeth:{...row(g,.4).teeth,lower:{pixels:n,span:w}}})
+  for(const [n,w,ok] of [[4,.1,true],[5,.1,false],[4,.11,false],[881,.59,false]]){
+    for(const recheck of [false,true]){
+      const result=await searchOpening(head,target(.20,.4),async(h,name)=>{
+        if(name==='Current')return read(.10,4,.10)
+        return recheck&&name==='Trial'?read(.20,4,.1):read(.20,n,w)
+      },{preview:true})
+      assert.equal(result.changed,ok)
+    }
+  }
+})
+
+test('preview requires a positive opening and never introduces lower crowns',async()=>{
+  const make=(g,n)=>({...row(g,.4),teeth:{...row(g,.4).teeth,lower:{pixels:n,span:n?.01:0}}})
+  for(const [g,n,expected] of [[.12,0,true],[.12,1,false],[.1,0,false]]){
+    const result=await searchOpening(head,target(.12,.4),async(h,name)=>{
+      if(name==='Current')return {...make(.1,0),width:.62}
+      return make(g,n)
+    },{preview:true})
+    assert.equal(result.changed,expected)
+  }
+})
+
+test('legacy auto retains its historical positive-pixel behaviour for reproducibility',async()=>{
+  const sample=(g,n,w)=>({...row(g,.4),teeth:{...row(g,.4).teeth,lower:{pixels:n,span:w}}})
+  const result=await searchOpening(head,target(.2,.4),async(h,name)=>name==='Current'?sample(.1,1,.01):sample(.2,500,.6))
+  assert.equal(result.changed,true)
+})

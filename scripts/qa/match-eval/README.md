@@ -279,3 +279,20 @@ evidence or inconsistent retained fits invalidate scoring.
 
 Run `python3 -B scripts/qa/match-eval/test_opening_confirmation.py` for
 synthetic-only checks of the scorer and panel workflow.
+
+### Opening-only preview study after confirmation
+
+Use `seam.mjs PHOTO NEW_DIRECTORY gpu preview` with the auto arm's local
+parser setup. This is an offline study. It does not add a picker control.
+The original and chosen panels are identical when the arm abstains.
+The source needs parsed teeth, a mean nonnegative gap over .02 mouth
+spans and a deficit of at least .02 relative to the source in Current.
+Candidates must increase the gap without increasing lower-crown pixels
+or horizontal span, including on recheck. This conservative rule can veto
+good openings. It cannot establish which arch is visible in the source.
+
+The additional `fixedGaps` read interpolates both inner contours at
+−3/8 through +3/8 of the corner span, in eighths, without extrapolation.
+Null means insufficient coverage or ambiguous geometry. The original
+landmark-pair `gaps` remain the scoring input. Review preview cards with
+the dev workflow only. Never reuse the previous final panel for confirmation.

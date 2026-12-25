@@ -62,7 +62,10 @@ if action=='validate':
     print('\n'.join(refs))
     sys.exit()
 arm=sys.argv[3]
-if arm!='auto' and (arm!='oracle' or final):raise ValueError('Invalid arm')
+if arm!='auto' and (arm not in ('oracle','preview') or final):raise ValueError('Invalid arm')
+def check_arm(data):
+    if data['oracle']!=(arm=='oracle') or data.get('preview',False)!=(arm=='preview'):
+        raise ValueError('Wrong study arm')
 run=root/arm
 if action=='cards':
     cards=run/'cards'
@@ -71,7 +74,7 @@ if action=='cards':
     locked={}
     for k in refs:
         data=load(run/k/'seam.json')
-        if data['oracle']!=(arm=='oracle'):raise ValueError(k)
+        check_arm(data)
         sheet=Image.open(run/k/'sheet.png')
         if sheet.size!=(1200,760):raise ValueError(k)
         flip=secrets.randbelow(2)
@@ -108,8 +111,7 @@ for name,(k,chosen) in keys.items():
     old,new=(f[:3],f[3:]) if chosen=='B' else (f[3:],f[:3])
     t=refs[k];group=t['group']
     data=load(run/k/'seam.json')
-    if data['oracle']!=(arm=='oracle'):
-        raise ValueError('Wrong study arm')
+    check_arm(data)
     if final and lock_entry(run,k,name,chosen,t,data)!=locked[k]:
         raise ValueError('Changed locked evidence '+k)
     identical=check_card(run,k,name,chosen)

@@ -2,7 +2,7 @@ import {frontProbe} from '../../../src/app/auto-align/fit-iris.js'
 import {mouthSpan} from '../../../src/app/auto-align/eye-open.js'
 import {mouthRect,renderMasks} from '../../../src/app/auto-align/mouth-masks.js'
 import {buildDentition} from '../../../src/head/dentition.js'
-import {seam,toothBand} from './seam.js'
+import {seam,toothBand,fixedGaps} from './seam.js'
 import {photoBand,searchOpening} from './opening.js'
 
 async function estimate(face){
@@ -16,7 +16,7 @@ async function estimate(face){
   return photoBand(labels,model.size,at(face.retry?291:61),at(face.retry?61:291))
 }
 
-export async function openingStudy({ctx,face,camera,state,file},manual){
+export async function openingStudy({ctx,face,camera,state,file},manual,preview=false){
   const source=await createImageBitmap(file)
   const canvas=Object.assign(document.createElement('canvas'),{width:1200,height:760})
   const g=canvas.getContext('2d')
@@ -28,7 +28,7 @@ export async function openingStudy({ctx,face,camera,state,file},manual){
   }
   card(0,source,mouthRect(face.points,source.width,source.height))
   source.close()
-  const photo={...seam(face),width:mouthSpan(face.points)}
+  const photo={...seam(face),fixedGaps:fixedGaps(face),width:mouthSpan(face.points)}
   const band=manual?manual.band:await estimate(face)
   const gaps=manual?.gaps??photo.gaps
   const target={...photo,gaps,band,open:manual?!!manual.open:!!band?.span,lower:!!manual?.lower,
@@ -50,7 +50,7 @@ export async function openingStudy({ctx,face,camera,state,file},manual){
       const teeth=figure.group.getObjectByName('Teeth')
       const mask=renderMasks({body:figure.mesh,teeth,crowns,camera:probe.view,width,height,rect})
       const measure=k=>toothBand(mask,rect,width,height,r.frame,k)
-      return {...r,width:mouthSpan(detection.points),teeth:{all:measure(0),upper:measure(1),lower:measure(2)}}
+      return {...r,fixedGaps:fixedGaps(detection),width:mouthSpan(detection.points),teeth:{all:measure(0),upper:measure(1),lower:measure(2)}}
     })
     trials.push({name,expression:head.expression,raw:head.rawExpression,...row})
     if(name==='Current')card(1,probe.canvas,rect)
@@ -58,10 +58,10 @@ export async function openingStudy({ctx,face,camera,state,file},manual){
     return row
   }
   try{
-    const result=await searchOpening(state.head,target,read)
+    const result=await searchOpening(state.head,target,read,{preview})
     if(frozen!==JSON.stringify(state.head))throw Error('Changed frozen head')
     if(!result.original)throw Error('No current read')
     if(!result.changed)g.drawImage(canvas,400,0,400,760,800,0,400,760)
-    return {sheet:canvas.toDataURL(),log:{oracle:!!manual,photo,target,trials,result,width:state.head.values.mouthWidth}}
+    return {sheet:canvas.toDataURL(),log:{preview,oracle:!!manual,photo,target,trials,result,width:state.head.values.mouthWidth}}
   }finally{probe.dispose()}
 }
