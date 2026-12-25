@@ -21,7 +21,7 @@ async function setup(){
   const open=button('Gathered styles')
   const ready=async()=>{
     open.click()
-    for(let i=0;i<200&&shelf.querySelector('[data-gather=plaits]').disabled;i++)await delay(5)
+    for(let i=0;i<200&&shelf.querySelector('[data-gather=twins]').disabled;i++)await delay(5)
   }
   return {ctx,saved,ctrl,shelf,button,ready,open}
 }
@@ -53,7 +53,7 @@ test('cancel during generation leaves the project alone and reopening starts cle
   await delay(20)
   assert.equal(shelf.querySelector('[data-gather=low]'),null)
   await ready()
-  button('Twin twists').click()
+  button('Low pigtails').click()
   button('Cancel').click()
   assert.deepEqual(ctx.s,initial)
   assert.equal(saved.length,0)

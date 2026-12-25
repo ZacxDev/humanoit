@@ -1,8 +1,7 @@
 // Stable construction IDs. Saved strand bytes remain authoritative.
 export const styles=[
   {id:'low',name:'Low ponytail'},
-  {id:'twins',name:'Low pigtails'},
-  {id:'plaits',name:'Twin twists'}
+  {id:'twins',name:'Low pigtails'}
 ]
 export const ranges={drop:[60,90],spacing:[78,98],length:[210,370],part:[-24,24],fringe:[-1,2]}
 export function settingsFor(id){

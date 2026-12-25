@@ -9,7 +9,7 @@ const {sin,cos,PI}=Math
 export function createGather(options,color){
   if(!validGather(options))throw Error('Invalid gathered hairstyle controls.')
   const {id,part,spacing,drop,length,fringe}=options
-  const paired=id!=='low',braid=id==='plaits'
+  const paired=id==='twins'
   const sweep=fringe===2?0:fringe
   const name=styles.find(s=>s.id===id).name
   const locks=[],ties=[]
@@ -44,10 +44,9 @@ export function createGather(options,color){
       const start=path.at(-1)
       for(let n=1;n<=10;n++){
         const t=n/10,k=sin(PI*t/2),p=i*2.4+s
-        const phase=2*PI*(i%3)/3+17*t
-        const shift=braid?7*sin(phase):(paired?23:43)*cos(p)+11*sin(8*t+u*2+s*.46)
-        const x=braid?s*(114+12*sin(PI*t))+shift:s*((paired?115:0)+shift+12*sin(PI*t))
-        const z=braid?-150+8*cos(phase):-148+24*sin(p)+9*cos(9*t)
+        const shift=(paired?23:43)*cos(p)+11*sin(8*t+u*2+s*.46)
+        const x=s*((paired?115:0)+shift+12*sin(PI*t))
+        const z=-148+24*sin(p)+9*cos(9*t)
         const end=length-28*(1+j)+s*6
         path.push([start[0]+k*(x-start[0]),start[1]-t*(end+start[1]),start[2]+k*(z-start[2])])
       }

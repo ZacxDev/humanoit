@@ -6,7 +6,7 @@ import {saveAsset} from '../app/storage.js'
 import {attr,button,div,h,span,info} from '../app/ui.js'
 import {createGather,styles,settingsFor} from './gathers.js'
 import {ranges,validGather} from './gather-settings.js'
-import {recordGather} from './gather-registry.js'
+import {recordGather} from './draft-registry.js'
 import './gather-shelf.css'
 
 // Never attach a preview to the character, even for the duration of a draw.

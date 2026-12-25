@@ -1,5 +1,5 @@
 import {attr,div,h,icon,span} from './ui.js'
-import {localGather} from '../hair-studio/gather-registry.js'
+import {localGather} from '../hair-studio/draft-registry.js'
 import {researchHair,photoDraft} from '../hair-studio/export-terms.js'
 import {preference} from './preferences.js'
 

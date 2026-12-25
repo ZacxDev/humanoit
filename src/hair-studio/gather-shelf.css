@@ -1,6 +1,6 @@
 .gather-shelf .groom-row{position:sticky;bottom:0;z-index:1;padding-block:6px;background:var(--panel,#292624)}
 .gather-shelf [hidden]{display:none}
-.gather-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.gather-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 .gather-grid button{display:grid;gap:5px;min-width:0;padding:4px;font:inherit;font-size:11px;white-space:normal;color:inherit;background:transparent;border:1px solid #8886;border-radius:6px;cursor:pointer}
 .gather-grid button:disabled{opacity:.55;cursor:progress}
 .gather-grid button[aria-pressed=true]{outline:2px solid currentColor}

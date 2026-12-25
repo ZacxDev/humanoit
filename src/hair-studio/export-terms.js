@@ -1,8 +1,7 @@
-import {localGather} from './gather-registry.js'
 import {preference} from '../app/preferences.js'
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {createExportNotice} from '../epic/export-terms.js'
-import {isDrafted} from './draft-registry.js'
+import {isDrafted,localGather} from './draft-registry.js'
 
 const researchNotice=[
   'Portrait hair generated with SAFE-Hair. Internal noncommercial research only.',

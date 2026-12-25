@@ -72,14 +72,14 @@ try{
         const prior=await unrelated()
         check(!!c.s.attachments.referenceBack,'missing unrelated reference')
         const begin=performance.now()
-        let first,three
+        let first,both
         const watch=new MutationObserver(()=>{
           if(ready())first??=performance.now()-begin
-          if(ready()===3)three??=performance.now()-begin
+          if(ready()===2)both??=performance.now()-begin
         })
         watch.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']})
         launch().click()
-        await wait(()=>three)
+        await wait(()=>both)
         watch.disconnect()
         tile('twins').click()
         await window.panelShot()
@@ -93,16 +93,16 @@ try{
         await wait(()=>!!tile('low'))
         await c.save()
         const during=await assetId(new TextEncoder().encode(JSON.stringify(c.saved.find(x=>x.id===c.saveId).state)))
-        await wait(()=>ready()===3)
+        await wait(()=>ready()===2)
         q('.gather-shelf .groom-row .secondary').click()
         const parity=original.state===repeat.state&&after.state===original.state&&during===original.state&&
           original.image===repeat.image&&original.image===after.image
         const trials=[]
-        for(const [index,id] of ['low','twins','plaits'].entries()){
+        for(const [index,id] of ['low','twins'].entries()){
           for(const sign of [-1,1]){
             await wait(launch)
             launch().click()
-            await wait(()=>ready()===3)
+            await wait(()=>ready()===2)
             tile(id).click()
             set('Part',sign*18)
             set('Fringe',sign)
@@ -146,24 +146,24 @@ try{
             trials.push({id,sign,peak})
           }
         }
-        return {key,first,three,original,repeat,after,during,parity,trials,saved:c.saveId}
+        return {key,first,both,original,repeat,after,during,parity,trials,saved:c.saveId}
       },key)
       // Reopen from the same browser store with a new JS module cache.
       await page.reload()
       await page.waitForFunction(()=>window.humanoit?.stage&&!window.humanoit.loading,null,{timeout:240000})
       await page.evaluate(async()=>{
         const c=window.humanoit
-        const {gatherReady,localGather}=await import('/src/hair-studio/gather-registry.js')
+        const {gatherReady,localGather}=await import('/src/hair-studio/draft-registry.js')
         await gatherReady
         if(!localGather(c.s.look.groom,c.stage.figure.studio.assetId))throw Error('Missing gather on reload')
       })
       results.push(result)
-      console.log(key,result.first,result.three,result.parity)
+      console.log(key,result.first,result.both,result.parity)
       await writeFile(join(out,'results.json'),JSON.stringify(results,null,2))
     }finally{await page.close()}
   }
 }finally{await browser.close()}
 const median=k=>results.map(x=>x[k]).sort((a,b)=>a-b)[3]
-console.log('median ms',median('first'),median('three'))
+console.log('median ms',median('first'),median('both'))
 assert(results.every(r=>r.parity))
-assert(median('first')<=2000&&median('three')<=6000)
+assert(median('first')<=2000&&median('both')<=6000)

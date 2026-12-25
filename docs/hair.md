@@ -4,7 +4,7 @@ Open **Hair → Hairstyle → Library** and choose a style. **Edit hairstyle** o
 
 ## Try a gathered style
 
-In the Epic editor, open **Hair → Hairstyle → Library → Gathered styles**. Choose a low ponytail, low pigtails or twin twists. Turn the mannequin to check the back and sides. Adjust the tie drop, spacing for paired styles, length, part and fringe. Left and right refer to the front view. Larger drop values lower the tie.
+In the Epic editor, open **Hair → Hairstyle → Library → Gathered styles**. Choose a low ponytail or low pigtails. Turn the mannequin to check the back and sides. Adjust the tie drop, spacing for paired styles, length, part and fringe. Left and right refer to the front view. Larger drop values lower the tie.
 
 **Cancel** keeps your current hair. **Apply** replaces the hairstyle and its strand edits in one undoable step. Check the result on your character because clothing can change the drape. The project stores the generated strands and construction settings. Returning to the shelf rebuilds from those settings, so apply any brush work after choosing the shape.
 
