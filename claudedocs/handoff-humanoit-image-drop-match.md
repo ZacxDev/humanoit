@@ -154,10 +154,10 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
    - Shipped variant: preview guards (open only; never increase lower-crown count or span). Dev: 7 wins / 1 loss / 3 ties on 11 changes. It is in-sample only, so it ships as a user choice; Matched stays the default.
    - Parser: EasyPortrait BiSeNetV2. The operator accepted local use with a user-supplied checkpoint (2026-12-25). Companion converts `bisenet-fp.pth` locally to the pinned `mouth-parser.bin`. Nothing is bundled or downloaded.
    - Probe shadow fix 8ed8134: picker probes now use their own key-light shadow target, which removed an intermittent PNG-only capture drift.
-   - Audit: round 0 gave D1–D4 (all fixed) and Q1 (answered). Round 1 had no 🔴. Open 🟢 items: the worker is not terminated on stop; Companion conversion is synchronous; the conversion error is generic; a hosted build fetches the parser from the site root.
+   - Audit: round 0 gave D1–D4 (all fixed) and Q1 (answered). Round 1 had no 🔴. Still-open 🟢 items: Companion conversion is synchronous; a hosted build fetches the parser from the site root.
    - Next (forcing: none):
-     - (a) The opening cell is slow, appearing ~9–12 s after the other seven on public faces. Try starting it after Matched, and measure the effect on the seven.
-     - (b) Terminate the worker on stop.
+     - (a) DONE in #57 (f48cc8b): depth-first pre-reject plus dropping the 5 seed trials cut full reads from 355 to 199 on the dev replay (decisions and poses unchanged). On the GPU the opening cell is −1.5 s and the seven −73 ms (median). Overlapping inference with the seven was tried and rejected: +1.08 s on the seven under the 2-core pin.
+     - (b) DONE in #57: the worker is cancellable (hide, new offer, project, editor task, moved figure), and conversion errors are specific.
      - (c) A future automatic claim needs ~60 fresh baseline-defined under-open faces plus sealed and lower controls, with mouth-centred side labels (Codex report-seam4).
      - (d) The lower-lip catch is still not reproduced (bite realism stays parked).
    - Codex session `01a29ead-ad3c-7dd0-841d-885cb88fca32`; resume with `cd /home/zach/workspace/humanoit-mouth-cx; codex exec resume <id> -`. Reports: `/tmp/hd-mouth-cx/report-seam{2..7}.md`.
