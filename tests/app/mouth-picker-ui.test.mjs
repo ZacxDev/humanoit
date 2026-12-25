@@ -15,7 +15,7 @@ const {mouthPicker}=await import('../../src/app/mouth-picker.js')
 const tick=()=>new Promise(r=>setTimeout(r,0))
 const detected={smile:.5}
 // A project and its offer: a width target, so every non-matched option fits its width.
-function setup({onContact,onWidth,onThumb,onLoad}={}){
+function setup({onContact,onWidth,onThumb,onLoad,opening}={}){
   const calls=[],errors=[]
   const ctx={s:{head:{expression:{...detected},rawExpression:{},values:{mouthWidth:6}}},undo:[],loading:false,
     stage:{figure:{group:{position:new Vector3()}}},
@@ -26,9 +26,9 @@ function setup({onContact,onWidth,onThumb,onLoad}={}){
   probe.width=async(s,target,stop)=>{calls.push(['width',target]);stop();await onWidth?.(s);return 20}
   const load=async()=>(await onLoad?.(),{
     mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe}})
-  const picker=mouthPicker(ctx,{load})
+  const picker=mouthPicker(ctx,{load,opening})
   const viewport=doc.createElement('div');viewport.append(picker.root)
-  const offer={state:structuredClone(ctx.s),camera:{yaw:1},start:4,photo:null,widthTarget:.8}
+  const offer={opening:!!opening,state:structuredClone(ctx.s),camera:{yaw:1},start:4,photo:null,widthTarget:.8}
   picker.offer(offer)
   const cell=id=>picker.root.querySelector(`[data-family=${id}]`)
   const view=()=>['matched','closed','smile','bite','open'].map(id=>id+(cell(id).disabled?':off':':on')+(cell(id).classList.contains('ready')?'+img':'')+(cell(id).classList.contains('stopped')?'+stopped':''))
@@ -266,4 +266,54 @@ test('a completed unavailable side stays terminal when the other side must resum
   await t.picker.expand()
   assert.equal(reads,3)
   assert.ok(t.cell('biteRight').classList.contains('unavailable'))
+})
+
+const suggestion=()=>({family:'opening',thumbnail:'thumb',preview:'after',before:'before',
+  expression:{smile:.5,jawOpen:.1},raw:{mouthUpperLipRaiseL:.4,mouthUpperLipRaiseR:.2},mouthWidth:6})
+
+test('Match opening is offered last, previews without an edit and cancels or applies explicitly',async()=>{
+  let t
+  t=setup({opening:async()=>{
+    assert.equal(t.cell('open').disabled,false)
+    assert.equal(t.calls.at(-1)[0],'dispose')
+    assert.equal(t.cell('opening'),null)
+    return suggestion()
+  }})
+  const original=structuredClone(t.ctx.s)
+  await t.picker.expand()
+  assert.equal(t.chip.textContent,'MouthMatchedChange')
+  t.cell('opening').click()
+  assert.deepEqual(t.ctx.s,original)
+  t.panel.querySelector('.mp-cancel').click()
+  assert.deepEqual(t.ctx.s,original)
+  t.cell('opening').click()
+  t.picker.hide()
+  await t.picker.expand()
+  assert.deepEqual(t.ctx.s,original)
+  t.cell('opening').click()
+  t.panel.querySelector('.mp-apply').click()
+  assert.equal(t.chip.textContent,'MouthMatch openingChange')
+  assert.equal(t.ctx.s.head.rawExpression.mouthUpperLipRaiseL,.4)
+  t.cell('matched').click()
+  assert.deepEqual(t.ctx.s,original)
+})
+
+test('unsupported opening is absent and terminal for the offer',async()=>{
+  let calls=0
+  const t=setup({opening:async()=>{calls++;return null}})
+  await t.picker.expand();t.picker.hide();await t.picker.expand()
+  assert.equal(calls,1)
+  assert.equal(t.cell('opening'),null)
+})
+
+test('a pending opening cannot publish into a replacement offer',async()=>{
+  let release,started
+  const entered=new Promise(resolve=>{started=resolve})
+  const pending=new Promise(resolve=>{release=resolve})
+  const t=setup({opening:async()=>{started();await pending;return suggestion()}})
+  const old=t.picker.expand()
+  await entered
+  t.picker.offer({state:structuredClone(t.ctx.s),start:0})
+  release();await old
+  assert.equal(t.cell('opening'),null)
 })

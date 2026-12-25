@@ -820,3 +820,81 @@ test('Matched releases the picker roll and keeps manually posed opposite-side ch
   applyMouthChoice(s,matched,[matched,c])
   assert.deepEqual(s,before)
 })
+
+test('opening edits own raises only while active, support Undo and preserve other edits',()=>{
+  const ctx=editor({head:{expression:{smile:.4},rawExpression:{mouthCornerUpR:.3},values:{mouthWidth:9}}})
+  const before=structuredClone(ctx.s)
+  const choice={family:'opening',expression:{lowerLip:.12},raw:{mouthUpperLipRaiseL:.2,mouthUpperLipRaiseR:.4},mouthWidth:9}
+  chooseMouth(ctx,choice,[choice])
+  assert.equal(currentChoice(ctx.s,[choice]),'opening')
+  assert.deepEqual(ctx.s.head.rawExpression,{mouthCornerUpR:.3,...choice.raw})
+  ctx.travel(-1)
+  assert.deepEqual(ctx.s,before)
+  ctx.travel(1)
+  ctx.s.head.rawExpression.mouthUpperLipRaiseR=.77
+  chooseMouth(ctx,{family:'closed',expression:{},raw:{}},[choice])
+  assert.deepEqual(ctx.s.head.rawExpression,{mouthCornerUpR:.3,mouthUpperLipRaiseR:.77})
+})
+
+test('opening reads and masks leave the live project and figure untouched',async()=>{
+  const {openingChoice}=await import(ROOT+'src/app/auto-align/opening-choice.js')
+  const ctx=stage(),state={head:{expression:{smile:.4},rawExpression:{},values:{mouthWidth:7}},look:{}}
+  const original=structuredClone(state)
+  const info={state,opening:{gaps:Array(7).fill(.2),width:.6,corners:{L:.1,R:.1}}}
+  await openingChoice(ctx,info,()=>{},async()=>({span:.4,centroid:0,leftFraction:.5}))
+  assert.ok(ctx.isLive())
+  assert.deepEqual(state,original)
+  assert.ok(ctx.shadows.length>=2&&ctx.shadows.every(Boolean))
+  assert.ok(ctx.widths.every(x=>x===7))
+})
+
+test('a picker shadow cannot leak into Capture if a different draw consumes the refresh',async()=>{
+  const {DirectionalLight}=await import('three')
+  const ctx=stage(),{renderer}=ctx.stage
+  const key=new DirectionalLight()
+  ctx.stage.light={activeKey:key}
+  const live=key.shadow
+  live.map={pose:'matched'}
+  let disposed=0
+  const targets=new Set()
+  renderer.render=()=>{
+    assert.equal(renderer.shadowMap.needsUpdate,true)
+    targets.add(key.shadow)
+    key.shadow.map??={dispose(){disposed++}}
+    key.shadow.map.pose='probe'
+    renderer.shadowMap.needsUpdate=false
+  }
+  const s={head:{expression:{upperLip:.4},values:{mouthWidth:0}},look:{}}
+  const probe=mouthChoiceProbe(ctx,s,null)
+  try{
+    for(const pending of [false,true]){
+      renderer.shadowMap.needsUpdate=pending
+      await probe.thumbnail({...s,head:{...s.head,expression:{upperLip:pending?.2:.4}}})
+      assert.equal(key.shadow,live)
+      // A different scene can use the same renderer before the still.
+      const dirty=renderer.shadowMap.needsUpdate
+      renderer.shadowMap.needsUpdate=false
+      assert.equal(key.shadow.map.pose,'matched')
+      assert.equal(dirty,pending)
+    }
+  }finally{probe.dispose()}
+  assert.equal(targets.size,1)
+  assert.equal(disposed,1)
+})
+
+test('a failed isolated draw restores the active shadow and pending refresh before returning',async()=>{
+  const {SpotLight}=await import('three')
+  const ctx=stage(),key=new SpotLight(),live=key.shadow
+  ctx.stage.light={activeKey:key}
+  ctx.stage.renderer.render=()=>{
+    assert.notEqual(key.shadow,live)
+    throw Error('lost frame')
+  }
+  const state={head:{expression:{},values:{mouthWidth:0}},look:{}}
+  const probe=frontProbe(ctx,state,null,true,true,{privateShadow:true})
+  try{assert.throws(()=>probe.readState(state),/lost frame/)}
+  finally{probe.dispose()}
+  assert.equal(key.shadow,live)
+  assert.equal(ctx.stage.renderer.shadowMap.needsUpdate,false)
+  assert.ok(ctx.isLive())
+})

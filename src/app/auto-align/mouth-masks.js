@@ -13,7 +13,7 @@ function classifyCrowns(crowns){
 
 // Rasterises the posed lower-lip band (body) and the teeth into a w x h
 // mask over rect, nearest surface wins (depth-tested).
-function renderMasks({body,teeth,crowns,camera,width,height,rect}){
+export function renderMasks({body,teeth,crowns,camera,width,height,rect}){
   const {w,h}=rect,mask=new Uint8Array(w*h),depth=new Float64Array(w*h).fill(Infinity)
   const vp=new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
   function draw(mesh,skin){

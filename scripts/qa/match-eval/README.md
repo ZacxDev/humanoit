@@ -207,3 +207,93 @@ attributing excess drift to the probe.
 | 1 | `decision-change` | A committed decision or control digest changed in the repeat or third run, even if numeric drift also occurred. |
 | 2 | `invalid` | Invalid inputs, incompatible readings or a mismatched camera. Input errors may only print to stderr. |
 | 3 | `numeric-drift` | Decisions and digests match but numeric drift exceeds the observed repeat spread. |
+
+## Frozen mouth study
+
+With a local backend Vite on loopback port 5899 and CHROME set to the browser,
+run `node scripts/qa/match-eval/seam.mjs PHOTO NEW_DIRECTORY [gpu|software]`.
+Pass `-` for stdin. Use a fresh directory outside the repository. It contains a
+copy of the source in sheet.png and face-derived measurements in seam.json.
+Keep both local. The study uses an ephemeral browser, blocks non-local page
+requests and never writes a shared eval run. No project is saved.
+
+The six columns after the source reuse one front camera and the committed
+width. L and R are anatomical. Raise is .20 on one side from the closed
+candidate. The gap array is ordered from viewer left to right in mouth spans.
+Each gap is a signed normal projection in the lip-corner frame. Corner heights
+use the roll-corrected outer-eye frame relative to the central seam. Missing
+landmarks give null. The depth pass counts all visible crown pixels, including
+upper teeth outside the incisors. Left and right occupancy are pixel counts.
+Centroid X is positive toward character left, Y upward, in mouth spans from
+the corner midpoint. An empty band has span zero and null centroid. Photo
+tooth extent needs independent annotation.
+
+## Bidirectional seam study (eval only)
+
+Run `node scripts/qa/match-eval/seam.mjs PHOTO NEW_DIRECTORY gpu oracle MARKS.json`
+on development rows. With `gpu auto` instead of `gpu oracle MARKS.json` no
+annotations enter the search. The automatic arm needs the archived parser
+source in local Git at ab984c5 and a locally installed converted model at
+`$HUMANOIT_PACKAGES_ROOT/mouth-parser.bin` or `$SEAM_MODEL`. No download.
+The original CLI without an arm still runs the stage-one ablations.
+
+Manual development marks use the schema below. Numbers are illustrative.
+L/R in the target bands are anatomical. Positive centroid and larger
+leftFraction indicate viewer-right exposure. Gap order is viewer left to right.
+
+```json
+{"group":"short","band":{"span":0.4,"centroid":0.02,"leftFraction":0.55},
+ "gaps":[0,0.02,0.03,0.04,0.03,0.02,0],"open":false,"lower":false}
+```
+
+Use zero span and seven zeros for a sealed mouth. Set open for open controls,
+lower for visible lower teeth and uncertain for unsupported oracle evidence.
+The three panels in sheet.png are source, delivered original and result.
+They include photo-derived data and must stay outside source control.
+
+For blind review, use a study directory named dev or final with images/KEY.jpg
+and marks.json keyed by KEY. Run `python3 scripts/qa/match-eval/opening-review.py
+ROOT freeze` before fitting. For dev only, this writes per-row oracle targets.
+Save each run in ROOT/ARM/KEY. Run the same helper with `ROOT cards ARM`,
+show only the cards directory to three independent reviewers, then use
+`ROOT score ARM` with r1.json through r3.json in ROOT/ARM. Each file maps
+the exact card filename to an array of seven answers. Give preference
+(A/B/tie/?), then for A and B in turn give visible tooth side (viewer
+left/right/both/none/?), open cavity or lower row (yes/no/?) and lower
+teeth (yes/no/?). The helper refuses oracle review for final rows.
+
+### Independent opening confirmation
+
+The original development decision stays in force in the dev report. The
+final auto-only scorer separately prints the original 24-face verdict,
+opening, closing and per-group summaries. The final exit status applies
+only to the primary opening claim. A nonzero status includes insufficient
+opportunities. A closing claim requires its own PASS after opening passes.
+
+Freeze the source roster and marks before fitting. At card generation the
+scorer records baseline-defined membership and evidence hashes in
+`opportunities.json`. Keep this file, the key, all measurements and source
+filenames away from reviewers. Seal the three vote files before scoring.
+An identical-panel preference is logged and treated as a tie. Changed
+evidence or inconsistent retained fits invalidate scoring.
+
+Run `python3 -B scripts/qa/match-eval/test_opening_confirmation.py` for
+synthetic-only checks of the scorer and panel workflow.
+
+### Opening-only preview study after confirmation
+
+Use `seam.mjs PHOTO NEW_DIRECTORY gpu preview` with the auto arm's local
+parser setup. This offline study exercises the guards used by the optional
+**Match opening** picker control. It does not apply changes to a project.
+The original and chosen panels are identical when the arm abstains.
+The source needs parsed teeth, a mean nonnegative gap over .02 mouth
+spans and a deficit of at least .02 relative to the source in Current.
+Candidates must increase the gap without increasing lower-crown pixels
+or horizontal span, including on recheck. This conservative rule can veto
+good openings. It cannot establish which arch is visible in the source.
+
+The additional `fixedGaps` read interpolates both inner contours at
+−3/8 through +3/8 of the corner span, in eighths, without extrapolation.
+Null means insufficient coverage or ambiguous geometry. The original
+landmark-pair `gaps` remain the scoring input. Review preview cards with
+the dev workflow only. Never reuse the previous final panel for confirmation.

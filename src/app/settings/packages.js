@@ -2,12 +2,39 @@ import {loopback,hasConversion} from '../../character/compatibility.js'
 import {directLibrary} from '../../platform/library-cache.js'
 import {contentLibrary} from './content.js'
 import {libraryRoute} from '../../../services/content-catalog.mjs'
-import {groups,models} from '../../../services/package-catalog.mjs'
+import {terms,transferPackage} from '../package-install.js'
+import {addPackageFiles} from '../../platform/pack-reader.js'
+import {groups,models,conversions,modelRoute,supportsPackageRoute} from '../../../services/package-catalog.mjs'
 import {packageStatus,nativePack} from '../../platform/packages.js'
 import {web} from '../../platform/host.js'
-import {currentCompanion} from '../../platform/companion.js'
+import {currentCompanion,ensureCompanion} from '../../platform/companion.js'
 import {hairSetup} from '../../hair-studio/setup.js'
 import {attr,button,div,h,info,span} from '../ui.js'
+
+// User-supplied checkpoint only. Never queue this with editor downloads.
+export function mouthConversion(signal){
+  const item=conversions.mouthParser,route=modelRoute('mouthParser')
+  const status=attr(info(''),{role:'status'})
+  const convert=button('Convert local file',async()=>{
+    convert.disabled=true
+    try{
+      if(!await ensureCompanion('packages',{signal}))return
+      if(web&&!supportsPackageRoute(route,currentCompanion()?.services?.packages)){
+        status.textContent='Update Companion to convert Mouth parts.'
+        return
+      }
+      status.textContent='Verifying and converting…'
+      await transferPackage(item,route,signal,()=>{})
+      addPackageFiles([item.key])
+      status.textContent='Mouth parts verified. Drop a new portrait and open Mouth.'
+    }catch(e){
+      if(!signal.aborted)status.textContent=e.message
+    }finally{convert.disabled=false}
+  },'','secondary')
+  return div('package-list',h('h3','package-section','Match opening · optional'),
+    info('Place your authorized bisenet-fp.pth in Humanoit/PrivateAssets/Packages under your home folder, or the configured Packages folder. Companion converts it locally.'),
+    div('setting-row',terms(item),convert),status)
+}
 
 export function packagesPage(){
   const lifetime=new AbortController(),{signal}=lifetime
@@ -17,7 +44,7 @@ export function packagesPage(){
     const library=contentLibrary(signal,true)
     const content=div('package-list',
       info('Character files, library items, photo landmarks and facial anatomy download on demand and are cached in this browser.'),
-      library.element,loopback?migrationStatus():null,h('h3','package-section','Native jobs'),
+      library.element,mouthConversion(signal),loopback?migrationStatus():null,h('h3','package-section','Native jobs'),
       info('Use Companion settings to set up portrait hair generation and cloth simulation. Voice baking also needs local speech models and a face mapping.'),
       hair.card,attr(h('a','','Licenses and credits'),{href:'./licenses/index.html',target:'_blank',rel:'noopener noreferrer'}))
     return {id:'packages',title:'Packages',scope:'This browser',fields:[],content,
@@ -40,7 +67,7 @@ export function packagesPage(){
   const content=div('package-list',
     div('setting-row',info(referenceOnly?'Character files come from your selected folder. Reopen with Companion to download them.':
       'Download missing files together on this computer.'),prepare),
-    status,library.element,h('h3','package-section','External packages'),list,
+    status,library.element,mouthConversion(signal),h('h3','package-section','External packages'),list,
     h('h3','package-section','Portrait hair'),hair.card,
     web&&!currentCompanion()?.connected?info('Connect Companion to check setup.'):null,
     h('h3','package-section','Native jobs'),
@@ -64,7 +91,7 @@ export function packagesPage(){
         if(id==='textiles'&&missing?.length)
           return h('li','',h('details','',h('summary','',item.title+' · Optional'),
             info(item.use+' Place the nine verified PNGs in Addons/textiles under your private pack. The clothes also work without them.')))
-        return row(item.title,missing&&missing.length===0,['skin','athletic','momentum','stockings'].includes(id)?'Optional':'Missing')
+        return row(item.title,missing&&missing.length===0,['skin','athletic','momentum','stockings','mouthParser'].includes(id)?'Optional':'Missing')
       }),...Object.entries(models).map(([id,item])=>row(item.title,data?.installed?.includes(id))))
       if(!web||currentCompanion()?.connected){
         if(web&&!currentCompanion().enabled('hair'))await currentCompanion().checkNative(signal,['hair'])

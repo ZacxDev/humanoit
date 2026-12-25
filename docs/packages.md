@@ -217,3 +217,12 @@ The local server reads the converted files in `PrivateAssets/ProjectMigration` s
 Version 3 bundles with retired presets can recover their editable body and face from their own verified version 1 rig. The original full-length FaceROM selection is unavailable. A project that also selected the expression review reel keeps that reel. Custom or unknown ranges are rejected.
 
 If the preset is missing and the project has no rig, use a rigged sibling with identical shape settings. Run `npm run projects:recover -- original.forma rigged-copy.forma /private/path/recovered.humanoit`. Both inputs stay unchanged. The command verifies the donor identity and attachment hashes, refuses to overwrite a file and writes a new private copy with the missing sources. Keep that copy private.
+
+## Optional Match opening conversion
+
+1. Use a Companion build that supports Mouth parts. Review the [EasyPortrait source, changes and terms](../public/licenses/EasyPortrait.txt). Supply only a copy of the BiSeNetV2 checkpoint you are authorized to use. Neither the editor nor Companion downloads the weights.
+2. Put the regular file `bisenet-fp.pth` in `~/Humanoit/PrivateAssets/Packages/` on the computer running Companion. Create the folder if needed. With a custom home use `$HUMANOIT_HOME/PrivateAssets/Packages/`. A configured `HUMANOIT_PACKAGES_ROOT` takes precedence. Do not put it in the checkout.
+3. Open **Settings → Integrations → Packages → Match opening** and choose **Convert local file**. Connect Companion if prompted. This is separate from the editor files download. Companion verifies the input before decoding, folds the normalization layers locally and checks the result before installing `mouth-parser.bin` in the same folder. An existing verified copy is reused.
+4. Drop a new front portrait and open **Mouth**. The seven ordinary choices prepare first. **Match opening** appears only for a supported alternative. Preview before applying. The face crop stays local. The browser needs access to the verified pack or a connected Companion with the conversion feature.
+
+A missing or wrong input leaves other packages available. Check the exact filename, version and folder permissions, then retry. The input must be 177,881,173 bytes with SHA-256 `25187d0a8c0822af58df0f259ef09e6adceb323ba4ac7ee08236a226c92ee881`. The converted file must be 13,360,636 bytes with SHA-256 `cf628a4d91e5cb5e26a5745ac407bf121b9fd80fdda999930c9de924a0833fe4`. An authorized pack can also supply the converted file at `Addons/match/mouth-parser.bin`.

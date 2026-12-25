@@ -216,3 +216,36 @@ test('a simulated publisher transfer streams progress, verifies the bytes and re
   assert.deepEqual(Buffer.from(await (await fetch(url)).arrayBuffer()),local)
   assert.deepEqual(await (await fetch(origin+packageBase)).json(),{installed:['face'],present:[]})
 })
+
+test('mouth conversion accepts only the pinned local input, never a URL or bulk setup',async t=>{
+  const {conversions,setupModels,supportsPackageRoute}=await import('../../services/package-catalog.mjs')
+  const {capabilities}=await import('../../companion/main.mjs')
+  const item=conversions.mouthParser,route=modelRoute('mouthParser')
+  assert.equal(item.input.path,'bisenet-fp.pth')
+  assert.equal(item.input.bytes,177881173)
+  assert.equal(item.input.sha256,'25187d0a8c0822af58df0f259ef09e6adceb323ba4ac7ee08236a226c92ee881')
+  assert.equal(item.bytes,13360636)
+  assert.equal(item.revision,'mouthParser-v1-cf628a4d91e5cb5e26a5745ac407bf121b9fd80fdda999930c9de924a0833fe4')
+  assert.equal(supportsPackageRoute(route,{noseModels:1}),false)
+  assert.equal(supportsPackageRoute(route,{mouthParser:1}),false)
+  assert.equal(supportsPackageRoute(route,(await capabilities('packages')).packages),true)
+  assert.equal(setupModels([]).models.some(m=>m.id==='mouthParser'),false)
+  const root=await temp(t)
+  let downloads=0
+  const handler=packageHandler({root,pack:root,download:async()=>{downloads++}})
+  const server=createServer((req,res)=>handler(req,res,()=>res.writeHead(404).end()))
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close();server.closeAllConnections()})
+  const origin='http://127.0.0.1:'+server.address().port
+  const post=async revision=>fetch(origin+route,{method:'POST',headers:{origin,'X-Humanoit':revision}})
+  assert.equal((await post('wrong')).status,400)
+  for(const content of [null,'invalid']){
+    if(content)await writeFile(join(root,item.input.path),content)
+    const result=await (await post(item.revision)).text()
+    assert.match(result,/bisenet-fp\.pth/)
+    assert.ok(!result.includes(root))
+    assert.deepEqual(await readdir(root),content?[item.input.path]:[])
+  }
+  assert.equal(downloads,0)
+})

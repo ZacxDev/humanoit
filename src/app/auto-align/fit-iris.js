@@ -15,7 +15,8 @@ import {chooseMouthWidth} from '../match-image/mouth.js'
 // refraction and actual lid/lash occlusion. Shared by the iris and eye
 // opening fits. Call dispose() when done. freshShadows (including mouth width):
 // redraw the shadow map for every render rather than reuse the last
-// one, and leave it marked stale for the viewport. isolate (the mouth
+// one. Picker probes use a separate shadow target. Other fresh reads
+// leave the shared map marked stale for the viewport. isolate (the mouth
 // picker, which probes beside the live editor): the pose backend reuses its
 // output buffers, so a probe's fit overwrites the live model's arrays and a
 // probe render leaves the shared figure posed. Every isolated fit and render
@@ -24,7 +25,7 @@ import {chooseMouthWidth} from '../match-image/mouth.js'
 // stage last drew (stage.model, stage.pipeline.look; no render), all in one
 // synchronous step; nothing outside the probe can see a probe pose. Each isolated read draws twice, as a first read
 // does.
-export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
+export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false,{privateShadow=false}={}){
   const {renderer,figure,scene}=ctx.stage
   const w=640,h=768
   function hold(fn){
@@ -52,22 +53,37 @@ export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
   // read, 0.789 on the next read of the same model). Draw it twice.
   let drawn=0
   const look={...state.look,shade:'studio'}
+  // The renderer dirty bit is shared across scenes. An intervening draw
+  // can consume it before Capture. Give isolated probes their own key-light
+  // depth texture, including its shadow camera, just like the Side reference.
+  let shadow,sourceShadow
   // Renders m into the probe canvas (synchronous).
   function draw(m){
     const prev=renderer.getRenderTarget()
+    const key=privateShadow&&ctx.stage.light?.activeKey
+    const live=key?.shadow,pending=renderer.shadowMap?.needsUpdate
     try{
+      if(live){
+        if(live!==sourceShadow){
+          shadow?.dispose()
+          shadow=live.clone()
+          sourceShadow=live
+        }else shadow.copy(live)
+        key.shadow=shadow
+      }
       do{
         figure.update(m,look)
         renderer.setRenderTarget(surface)
         renderer.clear()
+        if(live)shadow.needsUpdate=true
         if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
         renderer.render(scene,view)
       }while(!drawn++||isolate&&drawn%2)
       renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
     }finally{
+      if(live)key.shadow=live
+      if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=live?pending:true
       renderer.setRenderTarget(prev)
-      // The shared shadow map now belongs to a temporary pose.
-      if(freshShadows&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true
     }
     for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
     g.putImageData(frame,0,0)
@@ -83,7 +99,7 @@ export function frontProbe(ctx,state,camera,freshShadows=false,isolate=false){
   }
   // Poses the figure as s for fn() alone (isolated probes).
   const posed=(s,fn)=>hold(()=>{const m=ctx.fitIdentity(false,s);figure.update(m,look);return fn(m)})
-  return {model,read,readState,posed,canvas,view,dispose:()=>surface.dispose()}
+  return {model,read,readState,posed,canvas,view,dispose(){shadow?.dispose();surface.dispose()}}
 }
 
 // Sample the final camera after registration: iris height, then (on a
@@ -183,8 +199,11 @@ export async function fitMouthWidth(ctx,state,target,camera,progress){
 // never left posed. Call dispose() when done.
 export const THUMB={w:132,h:88,span:2.2,background:'#3b3d4a'}
 const posed=(s,c)=>({...s,head:{...s.head,expression:{...c.expression},rawExpression:{...c.raw}}})
+export function pickerProbe(ctx,state,camera){
+  return frontProbe(ctx,state,camera,true,true,{privateShadow:true})
+}
 export function mouthChoiceProbe(ctx,state,camera){
-  const probe=frontProbe(ctx,state,camera,true,true)
+  const probe=pickerProbe(ctx,state,camera)
   // A preparation has one fitted identity, look and camera. Only these
   // three inputs vary. Cache spans and side counts, plus the last detector read
   // while its matching RGB frame is still in the probe canvas.

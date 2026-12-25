@@ -31,9 +31,10 @@ export function rankBite(rows){
 // probe can have more contact within the same columns, so probing stops.
 export const fullContact=c=>c?.paired>0&&c.touching===c.paired
 
-// All choices own lip opening and bite pressure. Only side bites
+// All choices own lip opening and bite pressure. Side bites and Match opening
 // replace the manual upper-lip raises.
 export const MOUTH_CHANNELS={expression:[...OPENING],raw:Object.keys(BITE_RAW)}
+export const openingFamily={id:'opening',label:'Match opening',hint:'Preview'}
 const sides={biteLeft:'L',biteRight:'R'}
 const rollKey=side=>'mouthLowerLipRollIn'+side
 const sideRaw=[...MOUTH_CHANNELS.raw,'mouthUpperLipRaiseL','mouthUpperLipRaiseR']
@@ -48,11 +49,15 @@ const swap=(current,chosen,keys)=>{
 export function applyMouthChoice(s,choice,choices=[]){
   const raw=s.head.rawExpression
   const next=sides[choice.family]
-  const keys=[...(next?sideRaw:MOUTH_CHANNELS.raw)]
+  const keys=[...(next||choice.family==='opening'?sideRaw:MOUTH_CHANNELS.raw)]
   if(choice.tucked)keys.push(rollKey(next))
   // Retire only unchanged picker controls. Leave manual edits alone
   // when switching sides or returning to an ordinary pose.
   for(const c of choices){
+    if(c?.family==='opening'&&same(s.head.expression,c.expression,OPENING)&&same(raw,c.raw,MOUTH_CHANNELS.raw)){
+      for(const key of ['mouthUpperLipRaiseL','mouthUpperLipRaiseR'])
+        if(c.raw[key]!=null&&same(raw,c.raw,[key]))keys.push(key)
+    }
     const side=sides[c?.family]
     if(!side||!same(raw,c.raw,MOUTH_CHANNELS.raw))continue
     const lift='mouthUpperLipRaise'+side,roll=rollKey(side)
@@ -79,11 +84,11 @@ const same=(a={},b={},keys)=>{
 export function currentChoice(s,choices){
   const head=s?.head
   if(!head)return null
-  for(const {id} of FAMILIES){
+  for(const {id} of [openingFamily,...FAMILIES]){
     const c=choices?.find(x=>x?.family===id)
     if(!c)continue
     if(c.tucked&&!same(head.rawExpression,c.raw,[rollKey(sides[id])]))continue
-    if(same(head.expression,c.expression,MOUTH_CHANNELS.expression)&&same(head.rawExpression,c.raw,sides[id]?sideRaw:MOUTH_CHANNELS.raw)&&
+    if(same(head.expression,c.expression,MOUTH_CHANNELS.expression)&&same(head.rawExpression,c.raw,sides[id]||id==='opening'?sideRaw:MOUTH_CHANNELS.raw)&&
       (c.mouthWidth===undefined||(head.values?.mouthWidth??0)===c.mouthWidth))return c.family
   }
   return null

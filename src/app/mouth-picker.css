@@ -21,7 +21,7 @@
 .mp-wait{position:absolute;inset:0;margin:auto;width:16px;height:16px;border-radius:50%;border:2px solid #fff4;border-top-color:#fffc;animation:mp-spin .8s linear infinite}
 .mp-choice:is(.ready,.stopped,.unavailable) .mp-wait{display:none}
 .mp-label{font-weight:560}
-.mp-hint{color:var(--sub);font-size:10.5px}
+.mp-hint{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.2;text-align:center;color:var(--sub);font-size:10.5px}
 @keyframes mp-spin{to{transform:rotate(360deg)}}
 /* The match toast sits above the open panel (mouth-picker.js sets the height). */
 .viewport>.toast{bottom:max(76px,calc(var(--mouth-picker-h,0px) + 26px))}
@@ -30,3 +30,12 @@
 .mp-panel:focus{outline:none}
 
 @media(max-width:850px){.mp-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.mp-grid:has([data-family=opening]){grid-template-columns:repeat(8,minmax(0,1fr))}
+.mp-grid [data-family=opening] .mp-label{white-space:normal;line-height:1.15}
+.mp-comparison:not([hidden]){display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px}
+.mp-comparison>div{min-width:0;text-align:center;font-size:12px}
+.mp-comparison img{display:block;background:#3b3d4a;max-width:100%;height:min(31vh,270px);object-fit:contain}
+.mp-actions{display:grid;gap:8px}
+.mp-apply,.mp-cancel{padding:7px;border-radius:6px;background:var(--fill);color:var(--ink)}
+.mp-apply{border:1px solid var(--accent)}
+@media(max-width:850px){.mp-grid:has([data-family=opening]){grid-template-columns:repeat(4,minmax(0,1fr))}}
