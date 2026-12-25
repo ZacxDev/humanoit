@@ -251,13 +251,17 @@ test('scan: both roll directions put hair, pigment and nose in the eye frame',()
   }
 })
 
-test('scan: a source edge or a sample beyond the rotated frame flags unknown support',()=>{
-  const {mask,pixels,pts}=tilted()
-  for(const k of [399*W,790*W+190]){
-    mask.data[k]=1
-    assert.deepEqual(scanHair(mask,pts,pixels).warnings,['cropped hair'])
-    mask.data[k]=0
-  }
+test('scan: at 20 degrees only a source edge means cropped hair',()=>{
+  const t=20*Math.PI/180,p=[]
+  p[33]=at(400-46*Math.cos(t),400-46*Math.sin(t))
+  p[263]=at(400+46*Math.cos(t),400+46*Math.sin(t))
+  p[1]=at(400-55*Math.sin(t),400+55*Math.cos(t))
+  const mask=rect(300,499,250,599)
+  // (190,790) levels to y > 800 but is fully observed in the photo.
+  mask.data[790*W+190]=1
+  assert.deepEqual(scanHair(mask,p,brown).warnings,[])
+  mask.data[799*W+190]=1
+  assert.deepEqual(scanHair(mask,p,brown).warnings,['cropped hair'])
 })
 
 test('scan: reject excessive roll even with a centred nose and plenty of hair',()=>{
