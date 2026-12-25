@@ -31,7 +31,8 @@ try{
     const crop=source('mouth-state').split('export const LIGHT')[0]
     const parser=source('mouth-parser')+'\n'+crop
     const model=await readFile(process.env.SEAM_MODEL||join(process.env.HUMANOIT_PACKAGES_ROOT,'mouth-parser.bin'))
-    await page.route(url+'/__seam/parser.js',r=>r.fulfill({body:parser,contentType:'text/javascript'}))
+    // Vite's dynamic import appends ?import, so the pattern needs a trailing wildcard.
+    await page.route(url+'/__seam/parser.js*',r=>r.fulfill({body:parser,contentType:'text/javascript'}))
     await page.route(url+'/__seam/model',r=>r.fulfill({body:model,contentType:'application/octet-stream'}))
   }
   await page.goto(url+'/editor.html')
