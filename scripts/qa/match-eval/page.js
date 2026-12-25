@@ -73,7 +73,7 @@ async function renderPose(ctx,body,ratio){
 // moves. Measured on 4 rows in both modes: identical on the 2 with no face
 // steps (p_hips1, p_walk21); on the 2 close-ups the arm mean moved +2.3° and
 // +3.8° (obama, p_crossed3). Compare pose-only runs with pose-only runs.
-export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,ablate=false,parity}){
+export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,ablate=false,parity,tint}){
   const ctx=window.humanoit
   // Decode, then crop (fractions of the downloaded image) on a canvas.
   let blob=new Blob([new Uint8Array(bytes)],{type})
@@ -193,14 +193,38 @@ export async function evaluate({bytes,type,crop,view,poseOnly=false,trace=false,
     const surface=new three.WebGLRenderTarget(w,h,{colorSpace:three.SRGBColorSpace,samples:4}),buf=new Uint8Array(w*h*4)
     const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h}),g=canvas.getContext('2d'),frame=g.createImageData(w,h)
     const prev=renderer.getRenderTarget()
-    try{
-      figure.update(model,{...ctx.s.look,shade:'studio'})
-      renderer.setRenderTarget(surface);renderer.clear();renderer.render(scene,view)
+    const draw=look=>{
+      figure.update(model,{...look,shade:'studio'})
+      renderer.setRenderTarget(surface)
+      if(tint)renderer.shadowMap.needsUpdate=true
+      renderer.clear();renderer.render(scene,view)
       renderer.readRenderTargetPixels(surface,0,0,w,h,buf)
+      renderer.setRenderTarget(prev)
+      for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
+      g.putImageData(frame,0,0)
+      return canvas
+    }
+    try{
+      if(tint&&ctx.body.engine==='epic'){
+        const {terminalTint,meshDigest}=await import('./lid-tint.js')
+        const {controls}=await import('./probe-path.js')
+        figure.update(model,{...ctx.s.look,shade:'studio'})
+        const study=await terminalTint({mode:tint,state:ctx.s,face,camera,draw,controls,detect,
+          mesh:()=>meshDigest(model,figure)})
+        result.tint=study.record
+        result.tintPng=study.baseline
+        result.look.after.skinLidRed=study.record.selected
+      }else draw(ctx.s.look)
       log?.rig(ctx,model,view)
-    }finally{renderer.setRenderTarget(prev);surface.dispose();ctx.draw?.()}
-    for(let i=0;i<h;i++)frame.data.set(buf.subarray(4*w*i,4*w*(i+1)),4*w*(h-1-i))
-    g.putImageData(frame,0,0)
+    }finally{
+      renderer.setRenderTarget(prev)
+      surface.dispose()
+      if(tint){
+        figure.update(model,ctx.s.look)
+        renderer.shadowMap.needsUpdate=true
+      }
+      ctx.draw?.()
+    }
     let shot=canvas,r=await detect(canvas,true)
     // A second, spurious face (seen once in 22 renders) fails detect();
     // re-read the central 80%: every measure is scale-free.

@@ -76,3 +76,17 @@ export async function readParity(dir,keys){
     return r
   }))
 }
+
+// Restrict study reads to the explicitly supplied public manifest.
+export async function readTint(dir,images,mode){
+  return Promise.all(images.map(async image=>{
+    const {key}=image
+    if(image.private||!/^[\w-]+$/.test(key))throw Error('Expected public tint key')
+    const r=JSON.parse(await readFile(join(dir,key+'.json'),'utf8'))
+    if(r.image?.key!==key||r.image.private||r.error||r.errors?.length||!r.faceFit||
+      r.tint?.mode!==mode||!r.tint.mesh||!r.tint.controls||r.tint.trials?.length!==3||
+      !r.render?.points||!r.found?.face?.points)
+      throw Error(key+' incomplete tint row: '+(r.error||r.errors?.join(',')||'missing measurement'))
+    return r
+  }))
+}

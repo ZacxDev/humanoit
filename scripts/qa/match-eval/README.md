@@ -207,3 +207,18 @@ attributing excess drift to the probe.
 | 1 | `decision-change` | A committed decision or control digest changed in the repeat or third run, even if numeric drift also occurred. |
 | 2 | `invalid` | Invalid inputs, incompatible readings or a mismatched camera. Input errors may only print to stderr. |
 | 3 | `numeric-drift` | Decisions and digests match but numeric drift exceeds the observed repeat spread. |
+
+## Frozen lower-lid tint study
+
+For public front Epic fits, `--lid-tint current` and `--lid-tint select` draw
+the committed look, rounded half lower-lid correction, zero correction and
+the arm's final look. Each draw uses fresh shadows on the same fitted model.
+Only the study's final evaluation image can change. The editor keeps the
+committed state. `<key>.current.png` holds the first frame for blinded pairs.
+The study counts as a sweep and cannot update the skin fixture.
+
+Run `node scripts/qa/match-eval/compare-tint.mjs manifest.json current-dir`
+for screening coordinates only. Append `repeat-dir select-dir` for paired
+errors and drift checks, using a manifest containing exactly the study rows.
+A failed comparison exits nonzero. The trial errors use the current frame's
+landmarks for every tint. Judge visible casts independently on the images.

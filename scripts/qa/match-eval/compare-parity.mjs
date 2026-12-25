@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url'
 import {readParity} from './report.mjs'
 import {runRenderer} from './renderer.mjs'
 
-function decisions(row){
+export function decisions(row){
   const step=name=>row.steps.find(s=>s.region===name)
   const nose=step('nose')?.nose,hair=step('hair')?.hair
   const info=step('appearance')?.info

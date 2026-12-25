@@ -5,7 +5,7 @@
 // them with download.mjs first.
 //
 //   HUMANOIT_URL=http://127.0.0.1:5875/ CHROME=$(which chromium) \
-//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only] [--software] [--smile-trace] [--ablate-fit] [--parity A|B]
+//     node scripts/qa/match-eval/run.mjs [--images DIR] [--out DIR] [--only a,b] [--jobs N] [--overrides FILE] [--extra FILE] [--pose-only] [--software] [--smile-trace] [--ablate-fit] [--parity A|B] [--lid-tint current|select]
 //
 // Renders on the host GPU by default (renderer.mjs GPU_ARGS, ANGLE/OpenGL);
 //   the run exits 3 without a report if the page reports a software,
@@ -37,8 +37,13 @@ import {renderMode,chromiumArgs,rendererProblem,withTimeout,NO_GPU_HINT} from '.
 // An unknown option (e.g. the removed --gpu) is a usage error: exit 2.
 let arg
 try{({values:arg}=parseArgs({options:{images:{type:'string',default:'/tmp/hd-eval/img'},out:{type:'string'},
-  parity:{type:'string'},'smile-trace':{type:'boolean'},'ablate-fit':{type:'boolean'},only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},software:{type:'boolean',default:false},
+  'lid-tint':{type:'string'},parity:{type:'string'},'smile-trace':{type:'boolean'},'ablate-fit':{type:'boolean'},only:{type:'string'},overrides:{type:'string'},extra:{type:'string'},label:{type:'string'},jobs:{type:'string',default:'1'},'pose-only':{type:'boolean',default:false},software:{type:'boolean',default:false},
   manifest:{type:'string',default:'tests/app/fixtures/match-eval-manifest.json'}}}))}catch(e){console.error(`usage: ${e.message}`);process.exit(2)}
+const tint=arg['lid-tint']
+if(tint!==undefined&&(!['current','select'].includes(tint)||arg['pose-only']||arg.extra||arg.overrides||arg.parity||arg['ablate-fit'])){
+  console.error('Use --lid-tint current|select on public full fits without other interventions')
+  process.exit(2)
+}
 const parity=arg.parity
 if(parity!==undefined&&(!['A','B'].includes(parity)||arg['pose-only']||arg.extra||arg.overrides)){
   console.error('Use --parity A|B on public full fits without overrides')
@@ -54,7 +59,7 @@ const manifest=JSON.parse(await readFile(arg.manifest,'utf8'))
 const extra=arg.extra?JSON.parse(await readFile(arg.extra,'utf8')).images.map(i=>({...i,private:true})):[]
 const only=arg.only?.split(',')
 const images=[...manifest.images,...extra].filter(i=>!only||only.includes(i.key))
-if(parity&&images.some(i=>i.private))throw Error('Public parity rows only')
+if((parity||tint)&&images.some(i=>i.private))throw Error('Public parity rows only')
 const overrides=arg.overrides?JSON.parse(await readFile(arg.overrides,'utf8')):[]
 // What made this run, for gate.mjs: a sweep or a dirty tree is not the committed code.
 const dirty=execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).split('\n').filter(Boolean).map(l=>l.slice(3))
@@ -78,8 +83,8 @@ const renderer=await withTimeout((async()=>{
 const chromiumVersion=browser.version()
 let gpuDriver=null
 try{gpuDriver=execFileSync('nvidia-smi',['--query-gpu=driver_version','--format=csv,noheader'],{encoding:'utf8',timeout:5000}).trim().split('\n')[0]||null}catch{}
-const recorded=parity?[{file:'parity',from:'ordinary',to:parity}]:overrides
-const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides:recorded,parity,mode,poseOnly:arg['pose-only'],renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
+const recorded=tint?[{file:'lid-tint',from:'ordinary',to:tint}]:parity?[{file:'parity',from:'ordinary',to:parity}]:overrides
+const writeMeta=error=>writeFile(join(out,'meta.json'),JSON.stringify({label,sha,dirty,overrides:recorded,parity,tint,mode,poseOnly:arg['pose-only'],renderer,chromium:chromiumVersion,gpuDriver,...error?{rendererError:error}:{}},null,1))
 const problem=rendererProblem(mode,renderer)&&[probeError,rendererProblem(mode,renderer)].filter(Boolean).join(': ')
 await writeMeta(problem)
 console.error('renderer',mode,renderer,'chromium',chromiumVersion,'driver',gpuDriver)
@@ -125,7 +130,7 @@ async function one(image){
       if(why){fatal??=why;throw new Error(why)}
     }
     const bytes=[...await readFile(join(arg.images,image.file??image.key+'.jpg'))]
-    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{parity,trace:!!(arg['smile-trace']||arg['ablate-fit']),ablate:!!arg['ablate-fit'],bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region,poseOnly:arg['pose-only']})
+    result=await page.evaluate(async a=>(await import('/scripts/qa/match-eval/page.js')).evaluate(a),{parity,tint,trace:!!(arg['smile-trace']||arg['ablate-fit']),ablate:!!arg['ablate-fit'],bytes,type:'image/jpeg',crop:image.crop??null,view:image.expect?.region,poseOnly:arg['pose-only']})
   }catch(e){result={error:String(e?.message||e)}}
   for(const [o,n] of applied)if(n!==1)result={...result,error:`override ${o.file} '${o.from}' matched ${n}× (must be exactly 1)`}
   await context.close()
@@ -133,6 +138,10 @@ async function one(image){
     for(const [name,url] of Object.entries(result.diagnosticPngs))
       await writeFile(join(out,image.key+'.exp0-'+name+'.png'),Buffer.from(url.split(',')[1],'base64'))
     delete result.diagnosticPngs
+  }
+  if(result.tintPng){
+    await writeFile(join(out,image.key+'.current.png'),Buffer.from(result.tintPng.split(',')[1],'base64'))
+    delete result.tintPng
   }
   if(result.viewPng){await writeFile(join(out,image.key+'.view.png'),Buffer.from(result.viewPng.split(',')[1],'base64'));delete result.viewPng}
   if(result.posePng){await writeFile(join(out,image.key+'.pose.png'),Buffer.from(result.posePng.split(',')[1],'base64'));delete result.posePng}
