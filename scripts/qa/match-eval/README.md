@@ -283,7 +283,8 @@ synthetic-only checks of the scorer and panel workflow.
 ### Opening-only preview study after confirmation
 
 Use `seam.mjs PHOTO NEW_DIRECTORY gpu preview` with the auto arm's local
-parser setup. This is an offline study. It does not add a picker control.
+parser setup. This offline study exercises the guards used by the optional
+**Match opening** picker control. It does not apply changes to a project.
 The original and chosen panels are identical when the arm abstains.
 The source needs parsed teeth, a mean nonnegative gap over .02 mouth
 spans and a deficit of at least .02 relative to the source in Current.

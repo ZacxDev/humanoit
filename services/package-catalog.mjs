@@ -10,8 +10,8 @@ const epic={publisher:'Epic Games',terms:unreal,license:'Unreal Engine EULA · 5
 export const mouthParserKey='Addons/match/mouth-parser.bin'
 export const groups={
   mouthParser:{title:'Mouth parts',publisher:'EasyPortrait authors',license:'EasyPortrait licence',
-    terms:'./licenses/EasyPortrait.txt',revision:'mouth-parser-v1-'+files[mouthParserKey].sha256,
-    use:'Optional local file for matching mouth opening. Import an authorized converted copy.'},
+    terms:'./licenses/EasyPortrait.txt',
+    use:'Convert your authorized copy of bisenet-fp.pth locally for Match opening.'},
   character:{...epic,title:'Character editor',use:'Body, head, rig, DNA and generated tables.'},
   skin:{...epic,title:'Skin detail',use:'Nine optional 2K normal and cavity maps in Skin.'},
   ...Object.fromEntries(contentItems.map(item=>[item.id,item])),
@@ -84,7 +84,13 @@ export const models=Object.freeze({...mediapipe,...nose})
 // A Companion that knows the nose-fit models says so; older ones reject unknown routes and end the session.
 export const noseModelsProtocol=1
 const noseRoutes=new Set(Object.keys(nose).map(id=>modelRoute(id)))
+// Protocol 1 on experimental builds downloaded the input. Require local-only conversion.
+export const mouthParserProtocol=2
 export const conversions={
+  mouthParser:{...groups.mouthParser,key:mouthParserKey,path:'mouth-parser.bin',
+    bytes:files[mouthParserKey].bytes,url:'https://github.com/hukenovs/easyportrait',
+    input:Object.freeze({path:'bisenet-fp.pth',bytes:177881173,
+      sha256:'25187d0a8c0822af58df0f259ef09e6adceb323ba4ac7ee08236a226c92ee881'})},
   anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
     url:anatomyArchive.url,
     use:'Download selected skull surfaces and simplify them locally for tissue simulation.'}
@@ -106,6 +112,7 @@ export const packageRoutes=new Map([
 // look like a network failure and disconnect the entire editor session.
 export function supportsPackageRoute(path,service){
   if(path===libraryRoute||path===libraryStatusRoute)return service?.library===libraryProtocol
+  if(path===modelRoute('mouthParser'))return service?.mouthParser===mouthParserProtocol
   if(noseRoutes.has(path))return service?.noseModels===noseModelsProtocol
   return packageRoutes.has(path)
 }
@@ -115,7 +122,7 @@ export function supportsPackageRoute(path,service){
 // Companion's packages record, or undefined without one (desktop, development: every route is local).
 export function setupModels(installed,service,{referenceOnly=false}={}){
   const wanted=Object.entries(managed).map(([id,item])=>({...item,id,route:modelRoute(id)}))
-    .filter(item=>!(referenceOnly&&item.key)&&!installed.includes(item.id))
+    .filter(item=>!item.input&&!(referenceOnly&&item.key)&&!installed.includes(item.id))
   const served=item=>!service||supportsPackageRoute(item.route,service)
   return {models:wanted.filter(served),withheld:wanted.filter(item=>!served(item))}
 }

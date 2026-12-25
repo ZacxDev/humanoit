@@ -5,14 +5,20 @@ import {buildDentition} from '../../head/dentition.js'
 import {searchOpening,openingHead} from '../match-image/opening.js'
 import {seam,toothBand} from '../match-image/seam.js'
 import {packFetch,hasPackageFile} from '../../platform/pack-reader.js'
-import {mouthParserKey,matchesHash} from '../../../services/package-catalog.mjs'
+import {currentCompanion,localFetch} from '../../platform/companion.js'
+import {web} from '../../platform/host.js'
+import {mouthParserKey,matchesHash,modelRoute,supportsPackageRoute} from '../../../services/package-catalog.mjs'
 import files from '../../../services/pack-files.json' with {type:'json'}
 
 async function parse(source,stop){
-  if(!hasPackageFile(mouthParserKey))return null
+  const route=modelRoute('mouthParser')
+  const companion=currentCompanion()
+  const local=!web||companion?.connected&&supportsPackageRoute(route,companion.services?.packages)
+  if(!local&&!hasPackageFile(mouthParserKey))return null
   let worker
   try{
-    const response=await packFetch('/match/mouth-parser.bin',{mode:'same-origin',redirect:'error',cache:'no-store'})
+    const response=local?await localFetch('packages',route,{cache:'no-store'},{interactive:false}):
+      await packFetch('/match/mouth-parser.bin',{mode:'same-origin',redirect:'error',cache:'no-store'})
     if(!response.ok)return null
     const bytes=await response.arrayBuffer()
     const hash=await crypto.subtle.digest('SHA-256',bytes)
@@ -61,7 +67,7 @@ export async function openingChoice(ctx,{state,camera,opening},stop,estimate=par
     })
   }
   try{
-    const result=await searchOpening(state.head,{...opening,band,open:true},read,{preview:true})
+    const result=await searchOpening(state.head,{...opening,band},read)
     stop()
     if(!result.changed)return null
     const head=openingHead(state.head,result.pose)

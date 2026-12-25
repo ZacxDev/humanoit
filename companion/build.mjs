@@ -48,12 +48,12 @@ const sources=[
   'skills/humanoit-fitting/references/first-pass.md','skills/humanoit-face/references/style.md','AUTHORS','LICENSE','LICENSES.md','public/body/NOTICE.txt','public/body/LICENSE.txt',
   'public/hair-solver/NOTICE.txt','public/hair-solver/LICENSE',
   ...['index.html','GroomLab-LICENSE.txt','GroomLab-NOTICE.txt','Humanoit.txt','Unreal-Engine.txt','OpenRigLogic.txt','NixieFX.txt','BodyParts3D.txt',
-    'MediaPipe.txt','Native-Web.txt','SeparableSSS.txt','Dependencies.txt'].map(file=>'public/licenses/'+file)
+    'EasyPortrait.txt','MediaPipe.txt','Native-Web.txt','SeparableSSS.txt','Dependencies.txt'].map(file=>'public/licenses/'+file)
 ]
 
 // Use the actual bundle graph, including transitive packages the browser
 // build does not use. Never ship all of node_modules or host-native addons.
-const entries=['companion/unpack.mjs','mcp/server.mjs','services/package-convert.mjs','services/character-body/index.mjs','services/character-head/archive.mjs',
+const entries=['companion/unpack.mjs','mcp/server.mjs','services/package-convert.mjs','services/mouth-parser-convert.mjs','services/character-body/index.mjs','services/character-head/archive.mjs',
   'services/character-tools/archive.mjs']
 const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','mcp/paired-editor.mjs','mcp/discovery.mjs','src/automation/protocol.js',
   'src/clothing/shader-settings.js','src/automation/garment-maps-protocol.js','src/automation/sewing-protocol.js',
@@ -120,7 +120,7 @@ export async function stageShared(stage,origin){
   await bundleMcp(stage)
   // A bundled module may parse differently from its source after a dependency
   // update. Exercise the actual entry point before creating any downloads.
-  for(const path of ['package-convert.mjs','character-body/index.mjs','character-install.mjs','character-tools/setup.mjs',
+  for(const path of ['package-convert.mjs','mouth-parser-convert.mjs','character-body/index.mjs','character-install.mjs','character-tools/setup.mjs',
     ...['head','rig','dna','maps'].map(group=>'character-'+group+'/index.mjs')]){
     await import(pathToFileURL(join(stage,'services',path)))
   }

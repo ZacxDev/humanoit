@@ -38,7 +38,7 @@ The two Anime cards in `public/thumbs/bodies/anime.webp` and `public/thumbs/face
 | Momentum Human Rig, pose data and studio maps | [Apache 2.0](public/body/LICENSE.txt) and [Meta notice](public/body/NOTICE.txt) |
 | Photo hair generation with SAFE-Hair | The [model and reference data licenses](public/licenses/SAFE-Hair.txt) limit this combination to internal noncommercial research. Companion downloads these inputs separately. |
 | Face, pose and hand landmark models, hair and person segmentation models | [MediaPipe model sources and notices](public/licenses/MediaPipe.txt) |
-| Match opening · optional local BiSeNetV2 weights | [EasyPortrait authors and licence](public/licenses/EasyPortrait.txt). Supply a permitted converted copy locally. |
+| Match opening · optional local BiSeNetV2 weights | [EasyPortrait authors and licence](public/licenses/EasyPortrait.txt). Companion converts a user-supplied authorized checkpoint locally. |
 | Nose-fit landmark models (nose-face, nose-crop, nose-chin) | MIT, like the repository; [notice](public/licenses/Humanoit-nose-fit.txt) (trained only on synthetic renders of the character head, which may carry Epic terms of its own). Companion downloads them separately. |
 | Preprocessed facial anatomy | [BodyParts3D, CC BY 4.0](public/licenses/BodyParts3D.txt) · [20130619 archive](https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20130619/) |
 | Local Stocking detail package in `Addons/stockings` and associated behavior | Adapted from Sakura Rabbit’s updated Stocking Tears project. Sources include `Wazi_Normal_Tension.psd`, `Fabric_Linen_Normal.png`, the `Resources/dong` stocking masks, the pull and contour scripts and the tear and fabric shaders. Third-party material. Distribution pending review. |

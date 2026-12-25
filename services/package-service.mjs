@@ -1,6 +1,6 @@
 import {mkdir,mkdtemp,writeFile,rename,rm} from 'node:fs/promises'
 import {join} from 'node:path'
-import {availableMountedFiles,modelRoot,readMountedModel,readMountedFile,validate} from './package-store.mjs'
+import {availableMountedFiles,modelRoot,readMountedModel,readMountedFile,readVerified,validate} from './package-store.mjs'
 import files from './pack-files.json' with {type:'json'}
 import {managed,modelRoute,fileRoute,packageBase,packageRoutes,textileKeys} from './package-catalog.mjs'
 import {downloadVerified} from './package-download.mjs'
@@ -20,11 +20,18 @@ const ids=new Map(Object.keys(managed).map(id=>[modelRoute(id),id]))
 async function install(id,root,download,progress,signal){
   const item=managed[id],target=join(root,item.path)
   if(!item.key)return download(target,item,progress,signal)
-  if(id!=='anatomy')throw Error('Unknown converter.')
-  const {convertAtlas}=await import('./package-convert.mjs')
   const temp=await mkdtemp(join(root,'.prepare-'))
   try{
-    const bytes=await convertAtlas({progress,signal})
+    let bytes
+    if(id==='anatomy'){
+      const {convertAtlas}=await import('./package-convert.mjs')
+      bytes=await convertAtlas({progress,signal})
+    }else if(id==='mouthParser'){
+      const input=await readVerified(root,item.input.path,item.input)
+      const {convertMouthParser}=await import('./mouth-parser-convert.mjs')
+      signal.throwIfAborted()
+      bytes=convertMouthParser(input)
+    }else throw Error('Unknown converter.')
     validate(bytes,files[item.key])
     const path=join(temp,item.path)
     await writeFile(path,bytes,{flag:'wx',mode:0o600,signal})
@@ -135,7 +142,9 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
       report({bytes:item.bytes,verified:true})
     }catch(error){
       if(group)prepared=undefined
-      if(!res.destroyed)report({error:error instanceof SetupError?error.message:'Could not download and verify this package. Check your connection and disk space, then retry.'})
+      if(!res.destroyed)report({error:item.input?
+        'Could not convert bisenet-fp.pth. Check the file, version and write access to the Packages folder.':
+        error instanceof SetupError?error.message:'Could not download and verify this package. Check your connection and disk space, then retry.'})
     }finally{busy.delete(job);res.end()}
   }
 }

@@ -129,3 +129,11 @@ test('legacy auto retains its historical positive-pixel behaviour for reproducib
   const result=await searchOpening(head,target(.2,.4),async(h,name)=>name==='Current'?sample(.1,1,.01):sample(.2,500,.6))
   assert.equal(result.changed,true)
 })
+
+test('the shipped search always uses the preview guards, even without eval options',async()=>{
+  const {searchOpening}=await import('../../src/app/match-image/opening.js')
+  let calls=0
+  const result=await searchOpening(head,target(.01,.4),async()=>{calls++;return row(.005,0)})
+  assert.equal(calls,1)
+  assert.equal(result.changed,false)
+})

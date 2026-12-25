@@ -39,26 +39,30 @@ export function previewSafe(original,next){
     b.pixels<=a.pixels&&b.span<=a.span
 }
 
-export async function searchOpening(head,target,read,{preview=false}={}){
+export function searchOpening(head,target,read){
+  return optimizeOpening(head,target,read,original=>{
+    if(!previewEligible(target,original))return null
+    return row=>previewSafe(original,row)&&row.teeth.all.span>0&&
+      (!original.teeth.lower.pixels||row.teeth.lower.pixels>0)
+  })
+}
+
+// The search and final recheck share the same acceptance predicate.
+export async function optimizeOpening(head,target,read,policy){
   const original=await read(head,'Current')
   const base=score(target,original)
   const keep=reason=>({changed:false,reason,original,final:original,base,loss:base})
-  if(!base||!Number.isFinite(original.teeth.lower?.pixels)||target.uncertain)return keep('unsupported')
-  if(preview&&!previewEligible(target,original))return keep('no supported opening')
+  if(!base||!Number.isFinite(original.teeth.lower?.pixels))return keep('unsupported')
+  const accepts=policy(original)
+  if(!accepts)return keep('no supported opening')
   const e=head.expression??{},u=e.upperLip??0
   if(head.smileStyle?.gumExposure||Object.keys(head.rawExpression??{}).some(k=>/mouth.*(LipRaise|LipDepress|Stretch|Bite)|jawOpen/.test(k)))
     return keep('manual override')
   const start=[u,u,e.lowerLip??0,e.stretch??0,e.jawOpen??0]
   const seen=new Set([start.join()])
   let best=base,pose=start,winningRead=original
-  const acceptable=(r,s)=>s&&(!preview||previewSafe(original,r))&&s.corners<=base.corners+.005&&s.width<=base.width+.005&&
-    s.gaps<=base.gaps+.005&&s.span<=base.span+.02&&
-    (target.band.span===0||r.teeth.all.span>0)&&
-    (target.band.span>0||r.teeth.all.span===0)&&
-    Number.isFinite(r.teeth.lower?.pixels)&&
-    (target.lower||original.teeth.lower.pixels||!r.teeth.lower.pixels)&&
-    (!original.teeth.lower.pixels||!target.open||r.teeth.lower.pixels>0)&&
-    (!target.open||gap(r)>=Math.min(gap(original),gap(target)*.75))
+  const acceptable=(r,s)=>s&&accepts(r)&&s.corners<=base.corners+.005&&s.width<=base.width+.005&&
+    s.gaps<=base.gaps+.005&&s.span<=base.span+.02
   async function trial(values){
     const x=values.map(v=>+clamp(v).toFixed(4))
     if(seen.has(x.join()))return
