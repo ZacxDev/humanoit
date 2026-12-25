@@ -227,3 +227,37 @@ upper teeth outside the incisors. Left and right occupancy are pixel counts.
 Centroid X is positive toward character left, Y upward, in mouth spans from
 the corner midpoint. An empty band has span zero and null centroid. Photo
 tooth extent needs independent annotation.
+
+## Bidirectional seam study (eval only)
+
+Run `node scripts/qa/match-eval/seam.mjs PHOTO NEW_DIRECTORY gpu oracle MARKS.json`
+on development rows. With `gpu auto` instead of `gpu oracle MARKS.json` no
+annotations enter the search. The automatic arm needs the archived parser
+source in local Git at ab984c5 and a locally installed converted model at
+`$HUMANOIT_PACKAGES_ROOT/mouth-parser.bin` or `$SEAM_MODEL`. No download.
+The original CLI without an arm still runs the stage-one ablations.
+
+Manual development marks use the schema below. Numbers are illustrative.
+L/R in the target bands are anatomical. Positive centroid and larger
+leftFraction indicate viewer-right exposure. Gap order is viewer left to right.
+
+```json
+{"group":"short","band":{"span":0.4,"centroid":0.02,"leftFraction":0.55},
+ "gaps":[0,0.02,0.03,0.04,0.03,0.02,0],"open":false,"lower":false}
+```
+
+Use zero span and seven zeros for a sealed mouth. Set open for open controls,
+lower for visible lower teeth and uncertain for unsupported oracle evidence.
+The three panels in sheet.png are source, delivered original and result.
+They include photo-derived data and must stay outside source control.
+
+For blind review, use a study directory named dev or final with images/KEY.jpg
+and marks.json keyed by KEY. Run `python3 scripts/qa/match-eval/opening-review.py
+ROOT freeze` before fitting. For dev only, this writes per-row oracle targets.
+Save each run in ROOT/ARM/KEY. Run the same helper with `ROOT cards ARM`,
+show only the cards directory to three independent reviewers, then use
+`ROOT score ARM` with r1.json through r3.json in ROOT/ARM. Each file maps
+the exact card filename to an array of seven answers. Give preference
+(A/B/tie/?), then for A and B in turn give visible tooth side (viewer
+left/right/both/none/?), open cavity or lower row (yes/no/?) and lower
+teeth (yes/no/?). The helper refuses oracle review for final rows.
