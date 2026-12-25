@@ -1,4 +1,7 @@
-# Handoff: humanoit-image-drop-match — 2026-12-22
+---
+muster-task: 1405
+---
+# Handoff: humanoit-image-drop-match — 2026-12-25
 
 ## Run this first — the index, one command
 ```bash
@@ -146,25 +149,35 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 - **Nothing is serving.** The 5848 editor + 5868 Companion (run from `humanoit-drop`) are down. Not verified in the browser since PR #6.
 
 ## Next steps (ranked)
-1. ~~humanoit: pose #12~~ **#12 MERGED (2bda488)**: pose-only runs disable hair draft + nose; pose runs comparable only on the same renderer and mode (enforced). #15 (`feat/match-pose-arms` ba12eac, draft) misses criterion 1 on GPU (upper arm −0.9°, forearm −0.4°, need ≥1 each; criteria 2–5 pass). #16 parked, needs re-cut onto #15. forcing: none
-2. humanoit: measure the nose step's real drop time and memory in a GPU browser (only GPU-less headless figures exist), plus a visual check of a few public faces before/after the nose fit. forcing: none
-3. ~~humanoit: open follow-ups from the audits (#31 undo leak + cropped-hair warning, #34 WebGL context loss + ORT version tie, #32 registry growth).~~ **DONE in #39 (008a8b9).**
-   - Registry growth was deferred by design: records are ~60 B and are the only provenance of a draft saved to disk.
-   - #39's own follow-up, the resumable sweep, was PR #40: closed unmerged (not worth its cost; see State now).
-   - Still not done: the JS↔Python `scanHair` parity test from #31 (it needs MediaPipe for Python).
+0. humanoit: **IN FLIGHT: Codex frozen-seam study** (fresh-look #2). It asks whether the rig can turn the broad open grin into a closed or short-band smirk with existing opening controls, with head, smile, lift and width frozen.
+   - Codex session `01a29ead-ad3c-7dd0-841d-885cb88fca32`; resume with `cd /home/zach/workspace/humanoit-mouth-cx; codex exec resume <id> -`.
+   - Brief: `/tmp/hd-mouth-cx/prompt45.md`. Deliverables: `seam.bundle` and `report-seam.md`.
+   - Import bundles by verifying each file against the worktree, then `read-tree` + `switch -c` + `git push fork`.
+   - Stop if even hand selection can't make a smirk. Otherwise, plan-seam bars first: 24 independent closed or short-band smiles plus 20 open controls (needs fresh photos). Panel2 stays sealed for tuning.
+   - forcing: user (the operator asked for Codex's fresh look on 2026-12-25 and this is its recommended start)
+1. humanoit: Codex's fresh-look roadmap (`/tmp/hd-mouth-cx/report-fresh.md`), ranked by likeness gain on the operator photo:
+   - (a) Editable hair guide-curve family with crown, fringe, side layers and low ties, offered as user choices. Very high value; 6–10 days plus grooming.
+   - (b) Seam closure (item 0).
+   - (c) Lower-contour refit at the delivered expression. The smile ≥ .4 currently zeroes lower-face landmarks, and identity is never refit after pull drops. Also: face/jaw +9.3/+7.3% share the eye-span denominator, and jaw-to-face width is actually −1.8%.
+   - (d) Optional photo-light preview. A front drop never runs `fitLight` (`appearance/solve.js` runs it only in light modes), and ΔL −9.6 is confounded by hair.
+   - (e) Separate lip gloss from facial oil.
+   - forcing: none
+2. humanoit: pose #15 (`feat/match-pose-arms` ba12eac, draft) misses criterion 1 by about 1°. #16 is parked. forcing: none
+3. humanoit: nose drop time and memory in a GPU browser, plus a before/after visual check. forcing: none
+4. humanoit: close superseded drafts #7 and #29 (ask the operator). forcing: user
+5. humanoit: parked, reopen only on new evidence.
+   - Automatic bite.
+   - Bite realism: 3 procedural correctives plus an 8-version sculpt (`feat/head-lip-catch`); the artist brief is in `/tmp/hd-mouth-cx/report-lipcatch3.md`.
+   - Lid-rim runaway.
+   - Lid tint: `skinLidRed` is too weak.
    forcing: none
-4. humanoit: close superseded drafts: #7 (VLM nose, superseded by #34) and #29 (mouth round 1, kept for reference). Ask the operator first. forcing: user
-5. humanoit: mouth. Automatic bite fit parked after 20 rounds (see State now); manual picker shipped in #43. Re-open only with new real labelled bite photos (a Flickr API key or a paid licence) for a real-photo classifier, or a better vision model (re-run the 61-photo blinded test in `/tmp/hd-mouth-vlm`). forcing: none
-5b. humanoit: Codex roadmap after #46.
-   - (a) A larger, independently labelled public panel: about 30 each of casts, narrowed smiles, complex cuts and clean controls, with 3 reviewers.
-   - ~~(b) A one-sided left/right lip-bite option in the picker.~~ Shipped in #48 and #49; bite realism is parked (see State now).
-   - ~~(c) A tint-only retry on frozen geometry.~~ Ran and failed (see State now). The lid tint control is too weak.
-   - (d) Authored hairstyle guide templates (layered, wispy, tied).
-   forcing: none
-6. humanoit: lid-rim runaway, separate lid-control selection (parked; 6/86 rows). forcing: none
-7. humanoit: nose accuracy beyond P3d. The oracle gap is per-photo lighting/degradation estimation, and the next lever is an estimator on the nose's own shading. Research code is on `feat/nose-synth`, archive in `~/workspace/nose-train/archive/p3/`. forcing: none
-8. humanoit: skin drift, open ideas: set the target light level from the render's studio light; mask beard in the eval's skinLab (this re-baselines every bar). Write criteria first; paste the gate output in the PR. forcing: none
-9. humanoit: wrap-up cleanup. Also `humanoit-rim`, `-edge`, `-runaway`, `-mouth`, `-upstream`, `-docs2`, `-nose-fit`, `-match-nose`, `-nose-base` and the merge follow-up worktrees once their work lands, and `/tmp/hd-codex/cmp/{upstream,fork}` worktrees. Remove the remaining worktrees once their work is done (`humanoit-eval`, `-refine`, `-nose`, `-nosenorm`, `-nosevlm` if PR #7 closed, `-nose-synth` while the nose stays parked, `-handoff2`, `-handoff3` once this doc merges, `/tmp/hd-skin/wt-main`, `/tmp/hd-pose/wt-main`, `/tmp/hd-eval/wt-main`; the merged skin/appear/region/views/handoff/solve-test/eyes worktrees were already removed 2026-12-19); delete scratch `/tmp/hd-*` (private photo data under `/tmp/hd-lm/private`, `/tmp/hd-eval/private`, `/tmp/hd-nosevlm/private`, `/tmp/hd-appear/private-row.json`, `/tmp/hd-refine/private`). Keep `/tmp/hd-eval` (eval images) until the effort ends. forcing: none
+7. humanoit: nose accuracy beyond P3d (`feat/nose-synth`). forcing: none
+8. humanoit: skin drift ideas (target light from the studio light; beard mask). forcing: none
+9. humanoit: wrap-up cleanup.
+   - Worktrees: `humanoit-mouth-cx` (Codex's working tree; currently on `feat/match-lid-tint`), `humanoit-mouth3`, `-mouth12`, `-mouth-picker`, `-pose*`, plus the older list.
+   - Scratch: `/tmp/hd-mouth*`, `/tmp/hd-mouth-cx`, `/tmp/hd-mouth-vlm*`, `/tmp/hd-lipsculpt` (restricted derived asset), `/tmp/rx-review-*`, `/tmp/hd-panel2*` (keep while panel2 is in use).
+   - Private operator data: everything under `/tmp/hd-eval/private` (mode 700); keep it until the effort ends.
+   - forcing: none
 
 ## Defects (batched)
 - Upper-lip measure +1.11 vs +1.0 tolerance after PR #9 on 4 rows — accepted: committed values identical outside hair (detector reads a render with different hair).
