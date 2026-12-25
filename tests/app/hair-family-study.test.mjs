@@ -25,3 +25,18 @@ test('moving both ties also moves the released guides',()=>{
   assert.notDeepEqual(data.src,family('paired').data.src)
   assert.throws(()=>family('unknown'),/Unknown route/)
 })
+
+test('shared release and fringe controls keep their declared topology',()=>{
+  const bun=family('single',{release:'bun',drop:59,escape:0})
+  const side=family('single',{offset:78,carry:1})
+  const braid=family('paired',{release:'braid',fringe:0,carry:2,drop:48})
+  assert.deepEqual(bun.ties,[[0,-59,-111]])
+  assert.deepEqual(side.ties,[[78,-82,-103.2]])
+  assert.deepEqual(braid.ties,[[-87,-48,-69],[87,-48,-69]])
+  assert.ok(!braid.groom.lockGroups.some(g=>g.name.includes('fringe')))
+  assert.ok(!bun.groom.lockGroups.some(g=>g.name.includes('escape')))
+  for(const hair of [bun,side,braid,family('loose',{curl:true,sweep:-1})]){
+    assert.equal(hair.data.src.every(Number.isFinite),true)
+    assert.equal(hair.groom.lockGroups.flatMap(g=>g.guides).length,480)
+  }
+})

@@ -3,7 +3,6 @@ import {family} from './hair-family.js'
 import {simulate,dt,shakeForce} from '../../../src/hair-studio/dynamics.js'
 import {faceSettings} from '../../../src/head/catalog.js'
 import {encodeAsset} from '../../../src/hair-studio/import.js'
-import {probeView} from '../../../src/app/auto-align/probe-view.js'
 import {N,stride} from '../../../src/hair-studio/curves.js'
 
 function checks(points,groups,scalp,ties){
@@ -91,30 +90,43 @@ function diagram(studio,angle,canvas,delta){
   return bare
 }
 
-export function study(ctx,key,kind,quick){
+export function study(ctx,key,kind,quick,{params,fitted=false,matched=false,checkOnly=false}={}){
   const {figure,renderer,scene}=ctx.stage,studio=figure.studio
   const state=ctx.snapshot()
-  state.head=faceSettings(key)
+  if(!fitted)state.head=faceSettings(key)
   const model=ctx.fitIdentity(false,state)
-  const {data,groom,color,ties}=family(kind)
-  const look={...state.look,hair:'studio',showHair:true,groom,head:'none',hairColor:color}
+  const {data,groom,color,ties}=matched?{groom:state.look.groom,color:state.look.hairColor,ties:[]}:family(kind,params)
+  if(fitted&&!matched){
+    for(const k of ['rootColor','accent','gloss','rootFade','strandChroma','shellTint'])
+      if(state.look.groom?.[k]!=null)groom[k]=state.look.groom[k]
+  }
+  const look=matched?state.look:{...state.look,hair:'studio',showHair:true,groom,head:'none',hairColor:fitted?state.look.hairColor:color}
   const w=quick?240:420,h=w*1.5
   const make=(width,height)=>Object.assign(document.createElement('canvas'),{width,height})
   const sheet=make(7*w,h+38),g=sheet.getContext('2d'),frame=make(w,h)
   g.fillStyle='#252832';g.fillRect(0,0,sheet.width,sheet.height)
   g.font='16px sans-serif';g.fillStyle='#fff'
-  const rt=quick?null:new T.WebGLRenderTarget(w,h,{colorSpace:T.SRGBColorSpace,samples:4})
+  const rt=quick||checkOnly?null:new T.WebGLRenderTarget(w,h,{colorSpace:T.SRGBColorSpace,samples:4})
   const old=renderer.getRenderTarget()
-  studio.attach(kind,encodeAsset(data))
+  if(!matched)studio.attach(kind,encodeAsset(data))
   try{
     figure.update(model,look)
     studio.stop()
     const report={key,kind,ties,bare:[],samples:[]}
     function draw(i,angle,label,delta){
-      report.bare.push(diagram(studio,angle,frame,delta))
+      if(checkOnly)return
+      if(!matched)report.bare.push(diagram(studio,angle,frame,delta))
       if(!quick){
-        const view=probeView(ctx,model,{ortho:true,focal:68,size:100,yaw:angle,pitch:0,roll:0,x:0,y:0},w,h)
-        view.zoom=.45;view.position.y-=.095
+        // Rotate about the fitted skull even when the match tilted the head.
+        studio.root.updateWorldMatrix(true,false)
+        const basis=studio.root.matrixWorld
+        const view=new T.OrthographicCamera(-.245,.245,.3675,-.3675,.01,25)
+        const yaw=angle*Math.PI/180
+        const center=new T.Vector3(0,1.49,.01).applyMatrix4(basis)
+        view.position.set(5*Math.sin(yaw),1.49,.01+5*Math.cos(yaw)).applyMatrix4(basis)
+        view.up.set(0,1,0).transformDirection(basis)
+        view.lookAt(center)
+        view.zoom=1/new T.Vector3().setFromMatrixScale(basis).x
         view.updateProjectionMatrix();view.updateMatrixWorld()
         renderer.setRenderTarget(rt)
         for(let j=0;j<2;j++){
@@ -126,13 +138,30 @@ export function study(ctx,key,kind,quick){
         for(let y=0;y<h;y++)img.data.set(buf.subarray(y*w*4,(y+1)*w*4),(h-y-1)*w*4)
         c.putImageData(img,0,0)
       }
+      g.fillStyle='#252832';g.fillRect(i*w,0,w,h+38);g.fillStyle='#fff'
       g.fillText(label,i*w+9,25)
       g.drawImage(frame,i*w,38)
     }
+    const front=()=>g.getImageData(0,38,w,h).data
+    const diff=(a,b)=>{
+      let pixels=0,max=0
+      for(let k=0;k<a.length;k+=4){
+        const d=Math.max(...[0,1,2].map(j=>Math.abs(a[k+j]-b[k+j])))
+        if(d)pixels++
+        max=Math.max(max,d)
+      }
+      return {pixels,max}
+    }
     const inspect=(step,p)=>report.samples.push({step,...checks(p,groom.lockGroups,studio.scalp,ties)})
-    inspect(0,studio.styled.out)
+    if(!matched)inspect(0,studio.styled.out)
     const angles=[0,-45,45,90,180]
     angles.forEach((angle,i)=>draw(i,angle,i?angle+'°':key+' / '+kind))
+    if(matched)return {report,png:sheet.toDataURL()}
+    const initial=front()
+    const fixed=studio.styled.out.slice(),fibres=studio.view.fibers.out.slice()
+    draw(0,0,key+' / '+kind)
+    const repeat=front()
+    report.rotationOnly=diff(initial,repeat)
     const solver=simulate(studio.styled,groom,studio.colliders,studio.scalp,studio.contact)
     let peak=0
     for(let i=0;i<432;i++){
@@ -148,7 +177,11 @@ export function study(ctx,key,kind,quick){
     studio.view.motion.needsUpdate=true
     draw(5,180,'Shake end · rear',solver.delta)
     studio.stop()
+    report.resetExact=studio.view.motion.image.data.every(v=>v===0)&&
+      fixed.every((v,i)=>v===studio.styled.out[i])&&fibres.every((v,i)=>v===studio.view.fibers.out[i])
     draw(6,0,'Rest · front')
+    if(checkOnly)return {report}
+    report.restDiff=diff(repeat,g.getImageData(6*w,38,w,h).data)
     return {report,png:sheet.toDataURL()}
   }finally{
     renderer.setRenderTarget(old);rt?.dispose()
