@@ -12,9 +12,11 @@
 // load_pixels: thumbnail 800 x 800); its pixel-count thresholds below assume
 // that size, so the mask is read at that size too.
 export const SCAN_SIZE=800
-// photo-hair.py constants, unchanged: 92 mm between the outer eye corners,
-// the scalp centre 9 mm above the eye line, the outline rows and limits.
+// Keep photo-hair.py's 92 mm eye span and 9 mm scalp offset. Upstream
+// refuses |sin(roll)| > .12. Here we level every scan up to the limit below.
 const EYE_SPAN_MM=92,PIVOT_MM=9
+// Padded ±25° development rotations measured up to 25.08° at the eyes.
+const MAX_ROLL_SIN=Math.sin(26*Math.PI/180)
 
 // Linear-interpolated percentile, as numpy.percentile's default.
 export function percentile(values,p){
@@ -24,27 +26,46 @@ export function percentile(values,p){
   return s[lo]+(s[hi]-s[lo])*(r-lo)
 }
 
-// photo-hair.py measure() on the match's data. mask: the hair segmenter's
+// Use the same rounded scan dimensions for the fit and its diagnostics.
+// Report signed roll in degrees (positive counterclockwise), even for
+// faces outside the fit limits. The projection itself uses y-down pixels.
+export function scanGeometry(mask,points){
+  if(!mask?.width||!mask.height||![33,263,1].every(i=>points?.[i]))return null
+  const W0=mask.width,H0=mask.height
+  const k=Math.min(1,SCAN_SIZE/W0,SCAN_SIZE/H0)
+  const w=Math.max(1,Math.round(W0*k)),h=Math.max(1,Math.round(H0*k))
+  const ratio=W0/H0
+  const px=p=>[(.5+p.x/ratio)*w,(.5-p.y)*h]
+  const [a,b]=[px(points[33]),px(points[263])]
+  const center=[(a[0]+b[0])/2,(a[1]+b[1])/2]
+  // Coordinates here are y-down. A mirrored retry can reverse the two
+  // landmark indices. Keep the positive axis pointing to image right.
+  const dx=b[0]-a[0],dy=b[1]-a[1],span=Math.hypot(dx,dy)
+  if(!(span>0))return null
+  const cos=Math.abs(dx)/span,sin=(dx<0?-dy:dy)/span
+  const nose=px(points[1])
+  const offset=cos*(nose[0]-center[0])+sin*(nose[1]-center[1])
+  if(!Number.isFinite(offset))return null
+  return {w,h,k,center,span,cos,sin,offset,roll:sin?-Math.atan2(sin,cos)*180/Math.PI:0}
+}
+
+// Adapt photo-hair.py measure() to the levelled eye frame. Mask: the hair segmenter's
 // {width,height,data} (1 = hair; match-image detect: confidence > .5, where
 // the script uses > .55); points: the face landmarks in detect()'s frame
 // (image heights about the centre, y up); pixels: the photo at the mask's
 // size ({width,height,data} RGBA top-down). Returns {spec, warnings} or
 // throws with the script's reason.
 export function scanHair(mask,points,pixels){
-  const W0=mask.width,H0=mask.height
-  const k=Math.min(1,SCAN_SIZE/W0,SCAN_SIZE/H0)
-  const w=Math.max(1,Math.round(W0*k)),h=Math.max(1,Math.round(H0*k))
-  const ratio=W0/H0
-  const px=p=>[(.5+p.x/ratio)*w,(.5-p.y)*h]
-  if(![33,263,1].every(i=>points[i]))throw Error('Use one front face.')
-  const [a,b]=[px(points[33]),px(points[263])]
-  const center=[(a[0]+b[0])/2,(a[1]+b[1])/2]
-  const span=Math.hypot(b[0]-a[0],b[1]-a[1])
-  const nose=px(points[1])
-  if(span<42||Math.abs(b[1]-a[1])>.12*span||Math.abs(nose[0]-center[0])>.18*span)
+  const frame=scanGeometry(mask,points)
+  if(!frame)throw Error('Use one front face.')
+  const {w,h,k,center,span,cos,sin,offset}=frame
+  const {width:W0,height:H0}=mask
+  if(span<42||Math.abs(sin)>MAX_ROLL_SIN||Math.abs(offset)>.18*span)
     throw Error('Use a larger, upright frontal crop or measure the rows by hand.')
   const scale=span/EYE_SPAN_MM
-  // Every hair pixel of the shrunk mask (nearest sample), in scalp mm.
+  // Project the source samples into the eye frame, carrying each mask
+  // sample and its RGB together. No interpolation or invented background.
+  // Keep the original integer sample convention even at zero roll.
   const xs=[],ys=[],rgb=[]
   let edge=false
   for(let v=0;v<h;v++){
@@ -52,8 +73,11 @@ export function scanHair(mask,points,pixels){
     for(let u=0;u<w;u++){
       const su=Math.min(W0-1,Math.floor((u+.5)/k))
       if(!mask.data[sv*W0+su])continue
-      const x=(u-center[0])/scale,y=(center[1]-v)/scale-PIVOT_MM
+      const du=u-center[0],dv=v-center[1]
+      const across=cos*du+sin*dv,down=cos*dv-sin*du
+      const x=across/scale,y=-down/scale-PIVOT_MM
       if(!(Math.abs(x)<240&&y<185))continue
+      // Levelling cannot clip a sample that the source already contains.
       if(v===0||v===h-1||u===0||u===w-1)edge=true
       xs.push(x);ys.push(y)
       const sx=Math.min(pixels.width-1,Math.floor(su*pixels.width/W0)),sy=Math.min(pixels.height-1,Math.floor(sv*pixels.height/H0))
