@@ -149,19 +149,22 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 - **Nothing is serving.** The 5848 editor + 5868 Companion (run from `humanoit-drop`) are down. Not verified in the browser since PR #6.
 
 ## Next steps (ranked)
-0. humanoit: **IN FLIGHT: Codex seam study, stage 2** (fresh-look #2).
-   - Stage 1 (e47d051 on `feat/match-seam`, eval-only) PASSED reachability: lip raise, lip depression and stretch move the seam; jaw does not.
-   - The private stage-1 diagnostic changed the hypothesis from closure-only to a **bidirectional opening fit** (gap profile + tooth span + side). Details stay in `/tmp/hd-mouth-cx` (private, never in git).
-   - Independent check set collected: 44 licensed, deduplicated photos at `/tmp/hd-seam-set` (`set.json`, sheets). Do not tune on it.
-     - closed 001–008, short band 009–016, unilateral 017–024 (viewer-left 017–020), cavity 025–034, lower teeth 035–044.
-     - Unclear: 016, 018, 020, 024, 029. Skews light-skinned, with many children; 20 reserves.
-   - Codex session `01a29ead-ad3c-7dd0-841d-885cb88fca32`; resume with `cd /home/zach/workspace/humanoit-mouth-cx; codex exec resume <id> -`. Brief `/tmp/hd-mouth-cx/prompt46.md`; deliverables `seam2.bundle` and `report-seam2.md`.
-   - Import bundles by verifying each file against the worktree, then `read-tree` + `switch -c` + `git push fork`.
-   - Bars (pre-registered): 16/24 blind wins, 6/8 correct sides, −30% tooth-span error, −25% gap error, corner error worsening ≤ .005, 0 new closures on 20 open controls, keep-current option. Panel2 stays sealed.
-   - forcing: user (the operator asked for Codex's fresh look on 2026-12-25 and this is its recommended start)
+0. humanoit: **SHIPPED #55 (870de61): opt-in "Match opening" picker choice.** Follow-ups below; the automatic opening fit stays unconfirmed.
+   - Study path on `feat/match-seam` (merged): stage 1 reachability passed (e47d051). Stage 2 dev gate STOP (the closed targets were already closed). The pre-registered independent check on the 44-photo set (now SPENT) was a STOP: opening 13 wins / 0 losses / 5 ties / 1 "?" on 19 under-open faces, with an exact tail of .084 against the 14/19 needed. There were 3 losses on the full 44: false teeth on two sealed smiles and over-opening one open mouth.
+   - Shipped variant: preview guards (open only; never increase lower-crown count or span). Dev: 7 wins / 1 loss / 3 ties on 11 changes. It is in-sample only, so it ships as a user choice; Matched stays the default.
+   - Parser: EasyPortrait BiSeNetV2. The operator accepted local use with a user-supplied checkpoint (2026-12-25). Companion converts `bisenet-fp.pth` locally to the pinned `mouth-parser.bin`. Nothing is bundled or downloaded.
+   - Probe shadow fix 8ed8134: picker probes now use their own key-light shadow target, which removed an intermittent PNG-only capture drift.
+   - Audit: round 0 gave D1–D4 (all fixed) and Q1 (answered). Round 1 had no 🔴. Open 🟢 items: the worker is not terminated on stop; Companion conversion is synchronous; the conversion error is generic; a hosted build fetches the parser from the site root.
+   - Next (forcing: none):
+     - (a) The opening cell is slow, appearing ~9–12 s after the other seven on public faces. Try starting it after Matched, and measure the effect on the seven.
+     - (b) Terminate the worker on stop.
+     - (c) A future automatic claim needs ~60 fresh baseline-defined under-open faces plus sealed and lower controls, with mouth-centred side labels (Codex report-seam4).
+     - (d) The lower-lip catch is still not reproduced (bite realism stays parked).
+   - Codex session `01a29ead-ad3c-7dd0-841d-885cb88fca32`; resume with `cd /home/zach/workspace/humanoit-mouth-cx; codex exec resume <id> -`. Reports: `/tmp/hd-mouth-cx/report-seam{2..7}.md`.
+   - Import bundles by verifying each file against the worktree, then `read-tree` + `switch -c` (or `merge --ff-only`) + `git push fork`.
 1. humanoit: Codex's fresh-look roadmap (`/tmp/hd-mouth-cx/report-fresh.md`), ranked by likeness gain on the operator photo:
    - (a) Editable hair guide-curve family with crown, fringe, side layers and low ties, offered as user choices. Very high value; 6–10 days plus grooming.
-   - (b) Seam closure (item 0).
+   - (b) Seam/opening: shipped as an opt-in picker choice (item 0).
    - (c) Lower-contour refit at the delivered expression. The smile ≥ .4 currently zeroes lower-face landmarks, and identity is never refit after pull drops. Also: face/jaw +9.3/+7.3% share the eye-span denominator, and jaw-to-face width is actually −1.8%.
    - (d) Optional photo-light preview. A front drop never runs `fitLight` (`appearance/solve.js` runs it only in light modes), and ΔL −9.6 is confounded by hair.
    - (e) Separate lip gloss from facial oil.
