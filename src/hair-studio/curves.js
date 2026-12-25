@@ -1,4 +1,4 @@
-import {validGather} from './gather-settings.js'
+import {validSavedGather} from './gather-settings.js'
 import {alignFlow} from './line-field.js'
 import * as T from 'three'
 import {cascade} from './cascade.js'
@@ -35,7 +35,11 @@ export function validateGroom(g,hasWig,{project=false}={}){
   // strand-only cut, naming a content-addressed (sha256) asset.
   check(g.source===undefined||g.strandOnly===true&&g.source&&typeof g.source==='object'&&
     g.source.kind==='photo-draft'&&/^[0-9a-f]{64}$/.test(g.source.asset)&&Object.keys(g.source).length===2)
-  if(g.gather!==undefined)check(g.strandOnly&&validGather(g.gather)&&/^[0-9a-f]{64}$/.test(g.gather.asset))
+  // The strand asset can be reopened without a supported shelf recipe.
+  if(g.gather!==undefined&&(!g.strandOnly||!validSavedGather(g.gather))){
+    check(project)
+    delete g.gather
+  }
   if(g.strandOnly)check(g.cut==='custom'&&g.pending===false)
   for(const key of ['endHeight','edgeHeight','tipVariation'])if(g[key]!==undefined)
     check(g.strandOnly&&Number.isInteger(g[key])&&(key==='tipVariation'?num(g[key],0,15):num(g[key],500,1750)))

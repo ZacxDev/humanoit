@@ -59,3 +59,39 @@ test('cancel during generation leaves the project alone and reopening starts cle
   assert.equal(saved.length,0)
   ctrl.abort()
 })
+
+test('reopening a saved gather restores the displayed controls, another wig opens defaults',async()=>{
+  const {ctx,ready,button,shelf,ctrl}=await setup()
+  const id='c'.repeat(64)
+  ctx.s.look.groom={gather:{asset:id,version:1,id:'twins',part:15,drop:68,spacing:95,length:346,fringe:-1}}
+  ctx.s.attachments.groom={id}
+  const values=()=>['Part','Tie drop','Tie spacing','Length','Fringe'].map(label=>
+    Number([...shelf.walk()].find(el=>el.getAttribute('aria-label')===label).value))
+  await ready()
+  button('Low pigtails').click()
+  assert.deepEqual(values(),[15,68,95,346,-1])
+  button('Cancel').click()
+  ctx.s.attachments.groom.id='d'.repeat(64)
+  await ready()
+  button('Low pigtails').click()
+  assert.deepEqual(values(),[-6,78,87,310,0])
+  ctrl.abort()
+})
+
+test('opening a project with a retired gather keeps the same strand attachment and edits',async()=>{
+  const {normalizeProject}=await import('../../src/app/storage.js')
+  const {project}=await import('../../src/app/models.js')
+  const {createGather,settingsFor}=await import('../../src/hair-studio/gathers.js')
+  const state=project('neutral')
+  const settings=settingsFor('twins'),asset='c'.repeat(64)
+  const {groom}=createGather(settings,'#442211')
+  Object.assign(state.look,{hair:'studio',groom})
+  state.attachments.groom={name:'Saved style',id:asset}
+  for(const change of [{id:'plaits'},{version:2}]){
+    groom.gather={...settings,asset,...change}
+    const restored=normalizeProject(state)
+    assert.equal(restored.look.groom.gather,undefined)
+    assert.deepEqual(restored.look.groom.edits,groom.edits)
+    assert.deepEqual(restored.attachments.groom,state.attachments.groom)
+  }
+})

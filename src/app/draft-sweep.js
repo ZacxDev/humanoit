@@ -1,8 +1,8 @@
-// Deletes the strand assets of photo-drop hair drafts (match-image/hair-draft.js)
-// that nothing refers to any more. A drop stores a new ~6 MB asset; after Undo,
+// Deletes the strand assets of photo drafts and generated gathers
+// that nothing refers to any more. Each can store a ~6 MB asset. After Undo,
 // or a later drop, only the undo stack names it, and that is gone when the page is.
 //
-// The draft-registry record ('photo-draft:<sha256>', hair-studio/draft-registry.js)
+// The draft-registry record ('photo-draft:' or 'gather-v1:' plus asset ID)
 // is KEPT: a project saved to disk or downloaded carries the asset's bytes but not
 // the record, and reopening it puts the bytes back. Without the record that hair
 // would be research-labelled (export-terms.js photoDraft). A record is ~60 bytes.
@@ -37,7 +37,7 @@
 //     getAll and a Blob's arrayBuffer.
 // So a start waits for more than the key read at most once a day, and then at
 // most about `budget` ms.
-const PREFIX='photo-draft:'
+const MARK=/^(?:photo-draft|gather-v1):([0-9a-f]{64})$/
 const SHA=/^[0-9a-f]{64}$/
 export const ATTEMPT_KEY='sweep:drafts'
 export const RETRY=24*3600e3
@@ -146,7 +146,11 @@ export async function sweepDrafts({open,idb=globalThis.indexedDB,budget=3000,now
     const [keysQ,lastQ]=await run(db,['assets'],'readonly',t=>[t.objectStore('assets').getAllKeys(),t.objectStore('assets').get(ATTEMPT_KEY)])
     const keys=keysQ.result
     const stored=new Set(keys.filter(k=>typeof k==='string'&&SHA.test(k)))
-    const drafts=keys.filter(k=>typeof k==='string'&&k.startsWith(PREFIX)&&SHA.test(k.slice(PREFIX.length))&&stored.has(k.slice(PREFIX.length)))
+    const drafts=[]
+    for(const key of keys){
+      const id=typeof key==='string'&&MARK.exec(key)?.[1]
+      if(id&&stored.has(id))drafts.push({key,id})
+    }
     if(!drafts.length)return []
     // At most one full read a day, whatever came of the last one.
     const last=lastQ.result?.at
@@ -157,12 +161,14 @@ export async function sweepDrafts({open,idb=globalThis.indexedDB,budget=3000,now
     await run(db,['assets'],'readwrite',t=>t.objectStore('assets').put({at:clock()},ATTEMPT_KEY))
       .catch(e=>{if(e?.name!=='QuotaExceededError')throw e})
     const end=now()+budget,late=()=>now()>end
-    const marks=await run(db,['assets'],'readonly',t=>drafts.map(k=>t.objectStore('assets').get(k)))
-    const ids=new Set(drafts.filter((_,i)=>marks[i].result?.locked===true).map(k=>k.slice(PREFIX.length)))
+    const marks=await run(db,['assets'],'readonly',t=>drafts.map(({key})=>t.objectStore('assets').get(key)))
+    const ids=new Set(drafts.map(d=>d.id))
+    // Even one unproven marker (including legacy boolean gathers) protects the bytes.
+    drafts.forEach(({id},i)=>{if(marks[i].result?.locked!==true)ids.delete(id)})
     if(!ids.size)return []
     // 2. The library's own records, one at a time, timed.
     const blobs=[]
-    const records=keys.filter(k=>k!==ATTEMPT_KEY&&!(typeof k==='string'&&(SHA.test(k)||k.startsWith(PREFIX))))
+    const records=keys.filter(k=>k!==ATTEMPT_KEY&&!(typeof k==='string'&&(SHA.test(k)||MARK.test(k))))
     strike(records,ids,blobs)
     await run(db,['projects','assets'],'readonly',t=>each(t,[
       t=>t.objectStore('projects').getAll(),

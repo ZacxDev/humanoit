@@ -36,7 +36,7 @@ function registry(prefix,recordValue,invalid){
 const drafts=registry('photo-draft:',()=>({drafted:true,locked:libraryLocked()}),'Invalid drafted hair asset id.')
 export const {load:loadDrafts,record:recordDraft,has:isDrafted,ready}=drafts
 
-const gathers=registry('gather-v1:',()=>true,'Invalid gathered asset ID.')
+const gathers=registry('gather-v1:',()=>({locked:libraryLocked()}),'Invalid gathered asset ID.')
 export const recordGather=gathers.record
 export const gatherReady=gathers.ready.then(()=>undefined)
 export const localGather=(g,id)=>g?.cut==='custom'&&g.strandOnly&&g.gather?.asset===id&&gathers.has(id)

@@ -106,9 +106,9 @@ try{
             tile(id).click()
             set('Part',sign*18)
             set('Fringe',sign)
-            if(index)set('Tie spacing',180)
+            if(index)set('Tie spacing',90)
             set('Tie drop',76)
-            set('Length',310)
+            set('Length',326)
             const apply=()=>q('.gather-shelf .primary')
             await wait(()=>apply()&&!apply().disabled)
             const count=c.undo.length
@@ -143,6 +143,17 @@ try{
             await c.replace(normalizeProject(saved.state,c.library),{fit:false,id:saved.id})
             check(c.s.look.groom.gather.asset===item.id&&c.stage.figure.studio.assetId===item.id&&
               await assetId(await getAsset(item.id))===item.id,'reopen')
+            await wait(launch)
+            launch().click()
+            await wait(()=>ready()===2)
+            tile(id).click()
+            const control=name=>q('.gather-shelf [aria-label="'+name+'"]')
+            const value=name=>Number(control(name).value)
+            check(value('Part')===sign*18&&value('Fringe')===sign&&value('Length')===326&&
+              value('Tie drop')===76,'restored shelf controls')
+            if(index)check(value('Tie spacing')===90&&
+              control('Tie spacing').parentElement.querySelector('output').textContent==='180 mm','restored spacing')
+            q('.gather-shelf .groom-row .secondary').click()
             trials.push({id,sign,peak})
           }
         }

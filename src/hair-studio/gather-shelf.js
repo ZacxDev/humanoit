@@ -5,7 +5,7 @@ import {applyStyle} from './library.js'
 import {saveAsset} from '../app/storage.js'
 import {attr,button,div,h,span,info} from '../app/ui.js'
 import {createGather,styles,settingsFor} from './gathers.js'
-import {ranges,validGather} from './gather-settings.js'
+import {ranges} from './gather-settings.js'
 import {recordGather} from './draft-registry.js'
 import './gather-shelf.css'
 
@@ -81,10 +81,7 @@ export function gatherShelf(ctx,signal,{preview=previewGather,store=storeGather}
     for(const style of styles){
       const thumb=h('img')
       thumb.alt=''
-      const options=settingsFor(style.id)
-      if(validGather(saved)&&saved.id===style.id&&saved.asset===state.attachments.groom?.id){
-        for(const key of Object.keys(ranges))options[key]=saved[key]
-      }
+      const options=settingsFor(style.id,saved,state.attachments.groom?.id)
       const row={options,thumb}
       row.tile=button('',()=>select(row))
       row.tile.append(thumb,span('',style.name))
