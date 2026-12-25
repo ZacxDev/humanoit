@@ -275,6 +275,7 @@ test('Match opening is offered last, previews without an edit and cancels or app
   let t
   t=setup({opening:async()=>{
     assert.equal(t.cell('open').disabled,false)
+    assert.equal(t.calls.at(-1)[0],'dispose')
     assert.equal(t.cell('opening'),null)
     return suggestion()
   }})

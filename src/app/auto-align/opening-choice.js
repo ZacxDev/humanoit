@@ -1,4 +1,4 @@
-import {frontProbe,THUMB} from './fit-iris.js'
+import {pickerProbe,THUMB} from './fit-iris.js'
 import {mouthSpan} from './eye-open.js'
 import {mouthRect,renderMasks} from './mouth-masks.js'
 import {buildDentition} from '../../head/dentition.js'
@@ -37,7 +37,7 @@ export async function openingChoice(ctx,{state,camera,opening},stop,estimate=par
   stop()
   if(!band?.span)return null
   const {figure}=ctx.stage
-  const probe=frontProbe(ctx,state,camera,true,true)
+  const probe=pickerProbe(ctx,state,camera)
   const {canvas,view}=probe,{width,height}=canvas
   let rect,before,preview
   async function read(head,name){

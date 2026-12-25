@@ -21,13 +21,19 @@ try{
     const url='http://127.0.0.1:5899'
     await page.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort())
     await page.goto(url+'/editor.html')
-    await page.waitForFunction(()=>window.humanoit&&!window.humanoit.loading&&document.querySelector('.viewport'),null,{timeout:120000})
+    await page.waitForFunction(()=>window.humanoit&&!window.humanoit.loading&&document.querySelector('.viewport'),null,{timeout:300000})
     const renderer=await page.evaluate(()=>{
       const gl=window.humanoit.stage.renderer.getContext()
       return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
     })
     assert(!rendererProblem('gpu',renderer),renderer)
     await page.exposeFunction('snapshotPanel',()=>page.screenshot({path:join(out,key+'-panel.png')}).then(()=>true))
+    await page.exposeFunction('saveDrift',async frames=>{
+      for(const [name,url] of Object.entries(frames)){
+        assert(['before','repeat','after'].includes(name))
+        await writeFile(join(out,key+'-'+name+'.png'),Buffer.from(url.split(',')[1],'base64'))
+      }
+    })
     const result=await page.evaluate(async({bytes,single,first})=>{
       const ctx=window.humanoit,picker=ctx.dom.mouthPicker
       const {capture}=await import('/src/app/photo.js')
@@ -49,11 +55,35 @@ try{
         await ctx.save()
         const row=ctx.saved.find(r=>r.id===ctx.saveId)
         const png=await capture(ctx,{size:0,transparent:false})
-        return await hash(new TextEncoder().encode(JSON.stringify(row.state)))+'-'+await hash(await png.arrayBuffer())
+        const {camera,figure,renderer}=ctx.stage
+        const pixels=await png.arrayBuffer()
+        return {png,state:await hash(new TextEncoder().encode(JSON.stringify(row.state))),
+          digest:await hash(pixels),mesh:await hash(figure.mesh.geometry.attributes.position.array),
+          view:[...camera.matrixWorld.elements,...camera.projectionMatrix.elements],
+          size:[renderer.domElement.width,renderer.domElement.height]}
       }
       const timings={},original=JSON.stringify(ctx.s.head)
       const start=await saved()
-      const stable=start===await saved()
+      const repeat=await saved()
+      async function verify(after){
+        if(single)return
+        const flags={stableState:start.state===repeat.state,stablePng:start.digest===repeat.digest,
+          afterState:start.state===after.state,afterPng:start.digest===after.digest}
+        timings.parity=flags
+        if(Object.values(flags).every(Boolean))return
+        const frames={}
+        timings.evidence=[]
+        for(const [name,{png,...details}] of Object.entries({before:start,repeat,after})){
+          timings.evidence.push({name,...details})
+          frames[name]=await new Promise((resolve,reject)=>{
+            const reader=new FileReader()
+            reader.onload=()=>resolve(reader.result)
+            reader.onerror=()=>reject(reader.error)
+            reader.readAsDataURL(png)
+          })
+        }
+        await window.saveDrift(frames)
+      }
       for(const active of single?[true]:first?[true,false]:[false,true]){
         offer(active?info:{...info,opening:null})
         const begin=performance.now(),times={}
@@ -73,6 +103,13 @@ try{
         check(JSON.stringify(ctx.s.head)===original,'Preparation changed head')
         check(cell('matched').getAttribute('aria-pressed')==='true','Lost Matched')
         if(!active)check(!cell('opening'),'Unexpected option')
+        if(active){
+          const hint=cell('matched').querySelector('.mp-hint')
+          const bounds=hint.getBoundingClientRect(),box=cell('matched').getBoundingClientRect()
+          check(bounds.left>=box.left&&bounds.right<=box.right&&hint.scrollWidth<=hint.clientWidth+1,
+            'Matched subtitle overflow')
+          if(!cell('opening'))await verify(await saved())
+        }
         if(active&&cell('opening')){
           cell('opening').click()
           check(JSON.stringify(ctx.s.head)===original,'Preview leaked')
@@ -93,8 +130,7 @@ try{
           timings.sheet=canvas.toDataURL()
           picker.root.querySelector('.mp-cancel').click()
           check(JSON.stringify(ctx.s.head)===original,'Cancel leaked')
-          const after=await saved()
-          check(stable&&after===start,'Unstable repeat or Save/Capture drift')
+          await verify(await saved())
           cell('opening').click()
           picker.root.querySelector('.mp-apply').click()
           check(cell('opening').getAttribute('aria-pressed')==='true'&&JSON.stringify(ctx.s.head)!==original,'Apply failed')
@@ -125,6 +161,9 @@ if(!single){
     assert(delta.every(Number.isFinite))
     console.log(k,'median extra ms',median(delta))
   }
+  // Collect all four diagnostics before failing. No tolerance or retries.
+  for(const r of results)assert.deepEqual(r.parity,
+    {stableState:true,stablePng:true,afterState:true,afterPng:true},r.key+' unstable repeat or Save/Capture drift')
   assert(results[0].active.opening>0,'Expected smilefreck opening')
   assert(!results[1].active.opening,'Unexpected closed control offer')
 }

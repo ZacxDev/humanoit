@@ -152,6 +152,9 @@ export function mouthPicker(ctx,{opening=prepareOpening,load=()=>import('./auto-
       })
       stop()
       if(info.opening){
+        // The opening search owns another render target and key shadow.
+        probe.dispose()
+        probe=null
         status.textContent='Checking opening…'
         await new Promise(resolve=>setTimeout(resolve,0))
         stop()

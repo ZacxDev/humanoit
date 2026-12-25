@@ -21,7 +21,7 @@
 .mp-wait{position:absolute;inset:0;margin:auto;width:16px;height:16px;border-radius:50%;border:2px solid #fff4;border-top-color:#fffc;animation:mp-spin .8s linear infinite}
 .mp-choice:is(.ready,.stopped,.unavailable) .mp-wait{display:none}
 .mp-label{font-weight:560}
-.mp-hint{color:var(--sub);font-size:10.5px}
+.mp-hint{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.2;text-align:center;color:var(--sub);font-size:10.5px}
 @keyframes mp-spin{to{transform:rotate(360deg)}}
 /* The match toast sits above the open panel (mouth-picker.js sets the height). */
 .viewport>.toast{bottom:max(76px,calc(var(--mouth-picker-h,0px) + 26px))}

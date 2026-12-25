@@ -847,3 +847,54 @@ test('opening reads and masks leave the live project and figure untouched',async
   assert.ok(ctx.shadows.length>=2&&ctx.shadows.every(Boolean))
   assert.ok(ctx.widths.every(x=>x===7))
 })
+
+test('a picker shadow cannot leak into Capture if a different draw consumes the refresh',async()=>{
+  const {DirectionalLight}=await import('three')
+  const ctx=stage(),{renderer}=ctx.stage
+  const key=new DirectionalLight()
+  ctx.stage.light={activeKey:key}
+  const live=key.shadow
+  live.map={pose:'matched'}
+  let disposed=0
+  const targets=new Set()
+  renderer.render=()=>{
+    assert.equal(renderer.shadowMap.needsUpdate,true)
+    targets.add(key.shadow)
+    key.shadow.map??={dispose(){disposed++}}
+    key.shadow.map.pose='probe'
+    renderer.shadowMap.needsUpdate=false
+  }
+  const s={head:{expression:{upperLip:.4},values:{mouthWidth:0}},look:{}}
+  const probe=mouthChoiceProbe(ctx,s,null)
+  try{
+    for(const pending of [false,true]){
+      renderer.shadowMap.needsUpdate=pending
+      await probe.thumbnail({...s,head:{...s.head,expression:{upperLip:pending?.2:.4}}})
+      assert.equal(key.shadow,live)
+      // A different scene can use the same renderer before the still.
+      const dirty=renderer.shadowMap.needsUpdate
+      renderer.shadowMap.needsUpdate=false
+      assert.equal(key.shadow.map.pose,'matched')
+      assert.equal(dirty,pending)
+    }
+  }finally{probe.dispose()}
+  assert.equal(targets.size,1)
+  assert.equal(disposed,1)
+})
+
+test('a failed isolated draw restores the active shadow and pending refresh before returning',async()=>{
+  const {SpotLight}=await import('three')
+  const ctx=stage(),key=new SpotLight(),live=key.shadow
+  ctx.stage.light={activeKey:key}
+  ctx.stage.renderer.render=()=>{
+    assert.notEqual(key.shadow,live)
+    throw Error('lost frame')
+  }
+  const state={head:{expression:{},values:{mouthWidth:0}},look:{}}
+  const probe=frontProbe(ctx,state,null,true,true,{privateShadow:true})
+  try{assert.throws(()=>probe.readState(state),/lost frame/)}
+  finally{probe.dispose()}
+  assert.equal(key.shadow,live)
+  assert.equal(ctx.stage.renderer.shadowMap.needsUpdate,false)
+  assert.ok(ctx.isLive())
+})
