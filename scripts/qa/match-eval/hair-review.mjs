@@ -47,7 +47,7 @@ try{
     }
     const p=await editor()
     try{
-      const bytes=await readFile('/tmp/hd-hair-set/img/'+id+'.jpg')
+      const bytes=await readFile('/tmp/hd-hair-set/final2/'+id+'.jpg')
       const pair=await p.evaluate(async({id,bytes,kind,params})=>{
         const {matchImage}=await import('/src/app/match-image/index.js')
         const {study}=await import('/scripts/qa/match-eval/hair-shape.js')
