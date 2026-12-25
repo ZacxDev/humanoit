@@ -16,5 +16,6 @@ export async function searchOpening(head,target,read,{preview=false}={}){
     Number.isFinite(r.teeth.lower?.pixels)&&
     (target.lower||original.teeth.lower.pixels||!r.teeth.lower.pixels)&&
     (!original.teeth.lower.pixels||!target.open||r.teeth.lower.pixels>0)&&
-    (!target.open||gap(r)>=Math.min(gap(original),gap(target)*.75)))
+    (!target.open||gap(r)>=Math.min(gap(original),gap(target)*.75)),
+    ([l,r,d,s,j])=>[[0,0,0,0,0],[l,r,d,s,0],[0,0,0,s,j],[.2,0,0,0,0],[0,.2,0,0,0]])
 }

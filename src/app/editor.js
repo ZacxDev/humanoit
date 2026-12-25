@@ -108,6 +108,7 @@ const ctx={
   async task(label,fn){
     if(ctx.loading)return
     ctx.loading=true
+    ctx.dom.mouthPicker?.cancelPreparation?.()
     const {busy,root}=ctx.dom
     const wasInert=root.inert
     busy.textContent=label;busy.hidden=false;root.inert=true

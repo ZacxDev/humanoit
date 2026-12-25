@@ -11,6 +11,18 @@ import {installCharacter,inspectCharacter} from './character-install.mjs'
 import {setupCharacterTools} from './character-tools/setup.mjs'
 import {SetupError} from './character-download.mjs'
 
+export function conversionError(error){
+  switch(error.code){
+    case 'ENOENT':return 'Missing bisenet-fp.pth. Place it in the Packages folder.'
+    case 'ELOOP':return 'Refused a symbolic link. Use a regular bisenet-fp.pth file in the Packages folder.'
+    case 'EBADMSG':return 'Wrong version or checksum. Check the required bisenet-fp.pth release.'
+    case 'EINPUT':return 'Cannot read bisenet-fp.pth. Check file permissions.'
+    case 'EWRITE':case 'ENOSPC':case 'EDQUOT':case 'EROFS':case 'EPERM':case 'EACCES':
+      return 'Cannot write the conversion. Check Packages folder permissions and free space.'
+    default:return 'Could not convert bisenet-fp.pth.'
+  }
+}
+
 const loopback=new Set(['127.0.0.1','::1','::ffff:127.0.0.1'])
 const builds=new Map(Object.keys(characterPackages).map(id=>[characterRoute(id),id]))
 const ids=new Map(Object.keys(managed).map(id=>[modelRoute(id),id]))
@@ -27,16 +39,24 @@ async function install(id,root,download,progress,signal){
       const {convertAtlas}=await import('./package-convert.mjs')
       bytes=await convertAtlas({progress,signal})
     }else if(id==='mouthParser'){
-      const input=await readVerified(root,item.input.path,item.input)
+      const input=await readVerified(root,item.input.path,item.input).catch(error=>{
+        if(['ENOENT','ELOOP','EBADMSG'].includes(error.code))throw error
+        throw Object.assign(Error('Cannot read input.',{cause:error}),{code:'EINPUT'})
+      })
       const {convertMouthParser}=await import('./mouth-parser-convert.mjs')
       signal.throwIfAborted()
       bytes=convertMouthParser(input)
     }else throw Error('Unknown converter.')
     validate(bytes,files[item.key])
     const path=join(temp,item.path)
-    await writeFile(path,bytes,{flag:'wx',mode:0o600,signal})
-    signal.throwIfAborted()
-    await rename(path,target)
+    try{
+      await writeFile(path,bytes,{flag:'wx',mode:0o600,signal})
+      signal.throwIfAborted()
+      await rename(path,target)
+    }catch(error){
+      if(!item.input||signal.aborted)throw error
+      throw Object.assign(Error('Cannot write conversion.',{cause:error}),{code:'EWRITE'})
+    }
   }finally{await rm(temp,{recursive:true,force:true})}
 }
 
@@ -142,8 +162,7 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
       report({bytes:item.bytes,verified:true})
     }catch(error){
       if(group)prepared=undefined
-      if(!res.destroyed)report({error:item.input?
-        'Could not convert bisenet-fp.pth. Check the file, version and write access to the Packages folder.':
+      if(!res.destroyed)report({error:item.input?conversionError(error):
         error instanceof SetupError?error.message:'Could not download and verify this package. Check your connection and disk space, then retry.'})
     }finally{busy.delete(job);res.end()}
   }

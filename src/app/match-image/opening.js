@@ -48,7 +48,7 @@ export function searchOpening(head,target,read){
 }
 
 // The search and final recheck share the same acceptance predicate.
-export async function optimizeOpening(head,target,read,policy){
+export async function optimizeOpening(head,target,read,policy,seeds){
   const original=await read(head,'Current')
   const base=score(target,original)
   const keep=reason=>({changed:false,reason,original,final:original,base,loss:base})
@@ -71,8 +71,8 @@ export async function optimizeOpening(head,target,read,policy){
     const s=score(target,r)
     if(acceptable(r,s)&&s.total<best.total){best=s;pose=x;winningRead=r}
   }
-  const [l,r,d,s,j]=start
-  for(const x of [[0,0,0,0,0],[l,r,d,s,0],[0,0,0,s,j],[.2,0,0,0,0],[0,.2,0,0,0]])await trial(x)
+  // Only the historical study arms use closure and isolated-raise seeds.
+  for(const x of seeds?.(start)??[])await trial(x)
   // A common step can cross a symmetric plateau. The two sides can then diverge.
   for(const step of [.2,.08]){
     for(const slots of [[0,1],[0],[1],[2],[3],[4]]){

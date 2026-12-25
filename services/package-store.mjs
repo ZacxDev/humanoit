@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto'
 import {constants} from 'node:fs'
-import {open,realpath,stat} from 'node:fs/promises'
+import {open,realpath,stat,lstat} from 'node:fs/promises'
 import {join} from 'node:path'
 import {generatedKeys,managedFolder} from './character-catalog.mjs'
 import {contentFiles} from './content-catalog.mjs'
@@ -11,13 +11,14 @@ import {expectedHash,matchesHash,entries,managed,conversions} from './package-ca
 export {modelRoot}
 export function validate(bytes,record){
   if(!matchesHash(record,bytes.length,createHash('sha256').update(bytes).digest('hex')))
-    throw Error('Package checksum mismatch.')
+    throw Object.assign(Error('Package checksum mismatch.'),{code:'EBADMSG'})
   return bytes
 }
 
 async function pathFor(root,key){
   const path=join(await realpath(root),key)
-  if(await realpath(path)!==path)throw Error('Unexpected package link.')
+  if((await lstat(path)).isSymbolicLink()||await realpath(path)!==path)
+    throw Object.assign(Error('Unexpected package link.'),{code:'ELOOP'})
   return path
 }
 
@@ -26,7 +27,7 @@ export async function readVerified(root,key,record){
   const file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
   try{
     const info=await file.stat()
-    if(!info.isFile()||!expectedHash(record,info.size))throw Error('Unexpected file size.')
+    if(!info.isFile()||!expectedHash(record,info.size))throw Object.assign(Error('Unexpected file size.'),{code:'EBADMSG'})
     return validate(await file.readFile(),record)
   }finally{await file.close()}
 }

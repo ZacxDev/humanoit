@@ -898,3 +898,25 @@ test('a failed isolated draw restores the active shadow and pending refresh befo
   assert.equal(ctx.stage.renderer.shadowMap.needsUpdate,false)
   assert.ok(ctx.isLive())
 })
+
+test('aborting a pending parser terminates its worker without waiting for a message',async()=>{
+  const {workerBand}=await import(ROOT+'src/app/auto-align/opening-choice.js')
+  const controller=new AbortController()
+  let terminated=0
+  const worker={postMessage(){},terminate(){terminated++}}
+  const result=workerBand(worker,{},new ArrayBuffer(8),controller.signal)
+  controller.abort()
+  await assert.rejects(result,{name:'AbortError'})
+  assert.equal(terminated,1)
+})
+
+test('depth rejection discards impossible exposures before an RGB read',async()=>{
+  const {rejectMask}=await import(ROOT+'src/app/auto-align/opening-choice.js')
+  const mask=Uint8Array.of(3,1,0,2,2)
+  assert.equal(rejectMask(mask,2),false)
+  assert.equal(rejectMask(mask,1),true)
+  assert.equal(rejectMask(mask,0),true)
+  assert.equal(rejectMask(Uint8Array.of(1,1,3),1),true)
+  assert.equal(rejectMask(Uint8Array.of(0,3),0),true)
+  assert.equal(rejectMask(Uint8Array.of(1,3),0),false)
+})

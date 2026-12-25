@@ -134,6 +134,11 @@ try{
           cell('opening').click()
           picker.root.querySelector('.mp-apply').click()
           check(cell('opening').getAttribute('aria-pressed')==='true'&&JSON.stringify(ctx.s.head)!==original,'Apply failed')
+          if(!single){
+            const {expression,rawExpression,values}=ctx.s.head
+            timings.pose=[rawExpression.mouthUpperLipRaiseL,rawExpression.mouthUpperLipRaiseR,
+              expression.lowerLip,expression.stretch,expression.jawOpen,values.mouthWidth]
+          }
           await ctx.travel(-1)
           check(JSON.stringify(ctx.s.head)===original,'Undo failed')
         }

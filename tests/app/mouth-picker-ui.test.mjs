@@ -15,7 +15,7 @@ const {mouthPicker}=await import('../../src/app/mouth-picker.js')
 const tick=()=>new Promise(r=>setTimeout(r,0))
 const detected={smile:.5}
 // A project and its offer: a width target, so every non-matched option fits its width.
-function setup({onContact,onWidth,onThumb,onLoad,opening}={}){
+function setup({onContact,onWidth,onThumb,onLoad,opening,estimate=async()=>null}={}){
   const calls=[],errors=[]
   const ctx={s:{head:{expression:{...detected},rawExpression:{},values:{mouthWidth:6}}},undo:[],loading:false,
     stage:{figure:{group:{position:new Vector3()}}},
@@ -26,7 +26,7 @@ function setup({onContact,onWidth,onThumb,onLoad,opening}={}){
   probe.width=async(s,target,stop)=>{calls.push(['width',target]);stop();await onWidth?.(s);return 20}
   const load=async()=>(await onLoad?.(),{
     mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe}})
-  const picker=mouthPicker(ctx,{load,opening})
+  const picker=mouthPicker(ctx,{load,opening,estimate})
   const viewport=doc.createElement('div');viewport.append(picker.root)
   const offer={opening:!!opening,state:structuredClone(ctx.s),camera:{yaw:1},start:4,photo:null,widthTarget:.8}
   picker.offer(offer)
@@ -317,3 +317,24 @@ test('a pending opening cannot publish into a replacement offer',async()=>{
   release();await old
   assert.equal(t.cell('opening'),null)
 })
+
+for(const interrupt of ['hide','offer','project','task']){
+  test('opening inference overlaps the seven and aborts on '+interrupt,async()=>{
+    let signal,t
+    t=setup({opening:async()=>suggestion(),estimate:async(_,s)=>{
+      signal=s
+      return new Promise(resolve=>s.addEventListener('abort',()=>resolve(null)))
+    },onContact:()=>{
+      assert.ok(signal)
+      assert.equal(signal.aborted,false)
+      if(interrupt==='hide')t.picker.hide()
+      if(interrupt==='offer')t.picker.offer({state:structuredClone(t.ctx.s)})
+      if(interrupt==='project'){t.ctx.undo=[];t.picker.sync()}
+      if(interrupt==='task')t.picker.cancelPreparation()
+    }})
+    await t.picker.expand()
+    assert.equal(signal.aborted,true)
+    assert.equal(t.cell('opening'),null)
+    assert.deepEqual(t.errors,[])
+  })
+}

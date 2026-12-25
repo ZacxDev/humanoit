@@ -10,46 +10,82 @@ import {web} from '../../platform/host.js'
 import {mouthParserKey,matchesHash,modelRoute,supportsPackageRoute} from '../../../services/package-catalog.mjs'
 import files from '../../../services/pack-files.json' with {type:'json'}
 
-async function parse(source,stop){
+export async function workerBand(worker,source,bytes,signal){
+  let abort
+  try{
+    signal?.throwIfAborted()
+    return await new Promise((resolve,reject)=>{
+      abort=()=>reject(signal.reason)
+      signal?.addEventListener('abort',abort,{once:true})
+      worker.onmessage=e=>resolve(e.data)
+      worker.onerror=reject
+      worker.onmessageerror=reject
+      worker.postMessage({...source,bytes},[bytes])
+    })
+  }finally{
+    signal?.removeEventListener('abort',abort)
+    worker.terminate()
+  }
+}
+
+export async function parse(source,signal){
+  signal?.throwIfAborted()
   const route=modelRoute('mouthParser')
   const companion=currentCompanion()
   const local=!web||companion?.connected&&supportsPackageRoute(route,companion.services?.packages)
   if(!local&&!hasPackageFile(mouthParserKey))return null
-  let worker
   try{
-    const response=local?await localFetch('packages',route,{cache:'no-store'},{interactive:false}):
-      await packFetch('/match/mouth-parser.bin',{mode:'same-origin',redirect:'error',cache:'no-store'})
+    const response=local?await localFetch('packages',route,{cache:'no-store',signal},{interactive:false}):
+      await packFetch('/match/mouth-parser.bin',{mode:'same-origin',redirect:'error',cache:'no-store',signal})
     if(!response.ok)return null
     const bytes=await response.arrayBuffer()
     const hash=await crypto.subtle.digest('SHA-256',bytes)
     const hex=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')
     if(!matchesHash(files[mouthParserKey],bytes.byteLength,hex))return null
-    stop()
-    worker=new Worker(new URL('../match-image/opening-worker.js',import.meta.url),{type:'module'})
-    return await new Promise((resolve,reject)=>{
-      worker.onmessage=e=>resolve(e.data)
-      worker.onerror=reject
-      worker.postMessage({...source,bytes},[bytes])
-    })
+    signal?.throwIfAborted()
+    const worker=new Worker(new URL('../match-image/opening-worker.js',import.meta.url),{type:'module'})
+    return await workerBand(worker,source,bytes,signal)
   }catch(e){
     if(e?.name==='AbortError')throw e
     return null
-  }finally{worker?.terminate()}
+  }
+}
+
+// The preview guards forbid adding lower pixels, losing the entire
+// existing lower row, or losing all enamel. None needs a landmark frame.
+export function rejectMask(mask,originalLower){
+  let lower=0,upper=false
+  for(const value of mask){
+    if(value===2)lower++
+    if(value===1)upper=true
+  }
+  return lower>originalLower||(!lower&&(originalLower>0||!upper))
 }
 
 let crowns
 export async function openingChoice(ctx,{state,camera,opening},stop,estimate=parse){
-  const band=await estimate(opening,stop)
+  const band=await estimate(opening)
   stop()
   if(!band?.span)return null
   const {figure}=ctx.stage
   const probe=pickerProbe(ctx,state,camera)
   const {canvas,view}=probe,{width,height}=canvas
-  let rect,before,preview
+  let rect,before,preview,originalLower
+  function depth(candidate){
+    return probe.posed(candidate,()=>{
+      const teeth=figure.group.getObjectByName('Teeth')
+      if(!teeth?.geometry.userData.dental||!figure.mesh.geometry.attributes.lipBand)return null
+      crowns??=buildDentition().crowns.map(c=>({...c,incisor:!c.lower}))
+      return renderMasks({body:figure.mesh,teeth,crowns,camera:view,width,height,rect})
+    })
+  }
   async function read(head,name){
     await new Promise(resolve=>setTimeout(resolve,0))
     stop()
     const candidate={...state,head}
+    // Current establishes the fixed rect. Always repeat the winner in full.
+    const early=name==='Trial'?depth(candidate):null
+    if(name==='Trial'&&(!early||rejectMask(early,originalLower)))return null
     const detection=await probe.readState(candidate)
     stop()
     const r=seam(detection)
@@ -57,14 +93,12 @@ export async function openingChoice(ctx,{state,camera,opening},stop,estimate=par
     if(name==='Current')before=canvas.toDataURL()
     if(name==='Recheck')preview=canvas.toDataURL()
     rect??=mouthRect(detection.points,width,height)
-    return probe.posed(candidate,()=>{
-      const teeth=figure.group.getObjectByName('Teeth')
-      if(!teeth?.geometry.userData.dental||!figure.mesh.geometry.attributes.lipBand)return null
-      crowns??=buildDentition().crowns.map(c=>({...c,incisor:!c.lower}))
-      const mask=renderMasks({body:figure.mesh,teeth,crowns,camera:view,width,height,rect})
-      const measure=k=>toothBand(mask,rect,width,height,r.frame,k)
-      return {...r,width:mouthSpan(detection.points),teeth:{all:measure(0),lower:measure(2)}}
-    })
+    const mask=early??depth(candidate)
+    if(!mask)return null
+    const measure=k=>toothBand(mask,rect,width,height,r.frame,k)
+    const lower=measure(2)
+    if(name==='Current')originalLower=lower.pixels
+    return {...r,width:mouthSpan(detection.points),teeth:{all:measure(0),lower}}
   }
   try{
     const result=await searchOpening(state.head,{...opening,band},read)
