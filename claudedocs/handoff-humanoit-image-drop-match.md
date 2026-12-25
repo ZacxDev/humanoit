@@ -126,6 +126,13 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
   - **Geometry medians:** jaw +0.42 and mouthWidth +0.37, mostly from #45 (#46 recovers half the mouth width); eyeOpen +0.34, noisy in both steps. Few rows move by more than 2 pp.
   - **Skin:** unchanged.
   - The pre-registered bars and the attribution are under "Panel2 check" and "Panel2 attribution" in `/tmp/hd-mouth/criteria.md`.
+- **Lid-tint rescue: PARKED (2026-12-25).** Branch `feat/match-lid-tint` (590e33b) is eval-only: a terminal tint choice of current, half or neutral, applied on a frozen post-fit mesh.
+  - **Parity:** held on every row.
+  - **Changes:** the selector changed 6 rows, but only 1 of the 14 confirmed-cast faces.
+  - **Rim a\* on cast faces:** 1.047 → 1.046 (bar: 20% lower).
+  - **Blind review:** 1 for the new tint, 2 against, 11 ties.
+  - **Visible change:** at most 4–9 grey levels.
+  - **Conclusion:** `skinLidRed` alone is too weak a lever for the grey/olive under-lid cast. Panel2 stayed sealed.
   - Levers and criteria: `/tmp/hd-mouth/criteria.md`.
 - **Lid-rim runaway: PARKED.** On 6/86 rows `skinLidRed` ends at ±100. A step cap missed the redder-rim bar (18 against ≤ 16). Cap + rim term in the shared loss missed 4 bars. Untried: choose the lid control separately from the skin best-pass. Branch `feat/match-lid-runaway` d32c4ee; notes in `/tmp/hd-rim/criteria-runaway.md`.
 - **Nose: PARKED after P2e (2026-12-19).** P2e added expression-paired training (neutral + smiling renders of the same face, consistency loss, λ 0.1 chosen on held-out pairs). Gate 3 still fails: M2 0.329, M3 0.230, M4 0.20003 vs < 0.2. At equal length the loss moves gate 3 by only −0.01 to −0.02 of a step; M2 does not respond. P2e code is on `feat/nose-synth` (ae11b95 and later); its outputs are in `~/workspace/nose-train/archive/p2e/`. Before P2e: branch `feat/nose-synth` @ f38f1f0 on fork. Criteria, results and parked notes are in the criteria file archived at `~/workspace/nose-train/archive/`. It is a synthetic-trained dense 607-vertex landmark net (stage 1 whole face, stage 2 native nose crop, stage 3 native chin crop). Gates 1, 2, 4 and 5 pass (held-out 0.40% IOD, slopes ~1.0). Gate 3 (smile consistency) fails: M2 0.332, M3 0.256, M4 0.238 vs a 0.20 limit. Training ran on the homelab cluster GPU (ad hoc namespace; stt-nemotron scaled down during jobs and restored).
@@ -151,7 +158,7 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 5b. humanoit: Codex roadmap after #46.
    - (a) A larger, independently labelled public panel: about 30 each of casts, narrowed smiles, complex cuts and clean controls, with 3 reviewers.
    - ~~(b) A one-sided left/right lip-bite option in the picker.~~ Shipped in #48 and #49; bite realism is parked (see State now).
-   - (c) A tint-only retry on frozen geometry.
+   - ~~(c) A tint-only retry on frozen geometry.~~ Ran and failed (see State now). The lid tint control is too weak.
    - (d) Authored hairstyle guide templates (layered, wispy, tied).
    forcing: none
 6. humanoit: lid-rim runaway, separate lid-control selection (parked; 6/86 rows). forcing: none
