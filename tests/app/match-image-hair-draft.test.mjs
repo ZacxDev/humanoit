@@ -21,8 +21,8 @@ test('percentile interpolates linearly, as numpy.percentile does',()=>{
 // u 300..499, v 250..599: x -100..99 mm, y 141..-208 mm.
 const W=800,H=800
 const at=(u,v)=>({x:u/H-.5*W/H,y:.5-v/H})
-function pointsAt({tilt=0}={}){
-  const p=[];p[33]=at(354,400);p[263]=at(446,400+tilt);p[1]=at(400,450);return p
+function pointsAt(){
+  const p=[];p[33]=at(354,400);p[263]=at(446,400);p[1]=at(400,450);return p
 }
 function rect(u0,u1,v0,v1){
   const data=new Uint8Array(W*H)
@@ -49,8 +49,10 @@ test('scan: the family follows the shorter tip (crop above -82 mm, bob above -17
   assert.equal(scanHair(rect(300,499,250,550),pointsAt(),brown).spec.family,'bob')
 })
 
-test('scan: refuses a tilted face, too little hair and a missing side, with the script\'s reasons',()=>{
-  assert.throws(()=>scanHair(rect(300,499,250,599),pointsAt({tilt:12}),brown),/upright frontal crop/)
+test('scan: refuses a small face, too little hair and a missing side, with the script\'s reasons',()=>{
+  const small=pointsAt()
+  small[33]=at(380,400);small[263]=at(420,400)
+  assert.throws(()=>scanHair(rect(300,499,250,599),small,brown),/upright frontal crop/)
   assert.throws(()=>scanHair(rect(300,310,250,270),pointsAt(),brown),/Too little visible hair/)
   assert.throws(()=>scanHair(rect(400,499,250,599),pointsAt(),brown),/One side is missing/)
 })
@@ -210,4 +212,67 @@ test('a re-match whose colour is refused corrects the new shell only when the pr
   await matchImage(t.ctx,{name:'p.jpg',type:'image/jpeg'},t.deps)
   assert.equal(t.ctx.s.look.groom.shellTint,true)
   assert.notEqual(t.ctx.s.look.hairColor,'#6b5a4f')
+})
+
+// 12-5-13 lattice. The eye line has 12 steps of 13 px = 92 mm.
+// Sparse coloured samples make a mask/RGB indexing mismatch observable.
+function tilted(sign=1){
+  const mask={width:W,height:H,data:new Uint8Array(W*H)}
+  const pixels={width:W,height:H,data:new Uint8ClampedArray(W*H*4)}
+  const xy=(i,j)=>[365+12*i-sign*5*j,399+sign*5*i+12*j]
+  const pts=[]
+  const eye=i=>{const [u,v]=xy(i,0);return at(u,v+.25)}
+  pts[33]=eye(-6);pts[263]=eye(6);pts[1]=at(...xy(0,8))
+  for(let i=-12;i<=12;i++)for(let j=-18;j<=25;j++){
+    const [u,v]=xy(i,j),k=v*W+u
+    mask.data[k]=1
+    pixels.data.set([120,80,40,255],4*k)
+  }
+  return {mask,pixels,pts}
+}
+
+test('scan: both roll directions put hair, pigment and nose in the eye frame',()=>{
+  for(const sign of [-1,1]){
+    const {mask,pixels,pts}=tilted(sign)
+    const result=scanHair(mask,pts,pixels)
+    // Two lattice rows at the crown retain ±92. Single rows trim to ±88.32.
+    assert.deepEqual(result.spec.front.filter(([y])=>[110,50,-10,-70,-170].includes(y)),
+      [[110,-92,92],[50,-88,88],[-10,-88,88],[-70,-88,88],[-170,-88,88]])
+    assert.deepEqual(result.spec.ends,[-200,-200])
+    assert.equal(result.spec.lift,18)
+    assert.equal(result.spec.color,'#785028')
+    assert.deepEqual(result.warnings,[])
+    const retry=pts.slice()
+    retry[33]=pts[263];retry[263]=pts[33]
+    assert.deepEqual(scanHair(mask,retry,pixels),result)
+    // Centred in the image axes, but 40 px off in the levelled frame.
+    pts[1]=at(365,503)
+    assert.throws(()=>scanHair(mask,pts,pixels),/upright frontal crop/)
+  }
+})
+
+test('scan: a source edge or a sample beyond the rotated frame flags unknown support',()=>{
+  const {mask,pixels,pts}=tilted()
+  for(const k of [399*W,790*W+190]){
+    mask.data[k]=1
+    assert.deepEqual(scanHair(mask,pts,pixels).warnings,['cropped hair'])
+    mask.data[k]=0
+  }
+})
+
+test('scan: reject excessive roll even with a centred nose and plenty of hair',()=>{
+  for(const degrees of [25.9,26.1,30,-30]){
+    const t=degrees*Math.PI/180,p=[]
+    p[33]=at(400-46*Math.cos(t),400-46*Math.sin(t))
+    p[263]=at(400+46*Math.cos(t),400+46*Math.sin(t))
+    p[1]=at(400-55*Math.sin(t),400+55*Math.cos(t))
+    const scan=()=>scanHair(rect(300,499,250,799),p,brown)
+    if(degrees===25.9)assert.deepEqual(scan().warnings,['cropped hair'])
+    else assert.throws(scan,/upright frontal crop/)
+  }
+})
+
+test('scan: zero-roll spec and crop warning retain the original serialized bytes',()=>{
+  const scan=scanHair(rect(300,499,250,799),pointsAt(),brown)
+  assert.equal(JSON.stringify(scan),'{"spec":{"family":"layers","front":[[110,-96,95],[90,-96,95],[70,-96,95],[50,-96,95],[30,-96,95],[10,-96,95],[-10,-96,95],[-30,-96,95],[-50,-96,95],[-70,-96,95],[-90,-96,95],[-110,-96,95],[-130,-96,95],[-150,-96,95],[-170,-96,95],[-190,-96,95],[-210,-96,95],[-230,-96,95],[-250,-96,95],[-270,-96,95],[-290,-96,95],[-310,-96,95],[-330,-96,95],[-350,-96,95],[-370,-96,95],[-390,-96,95],[-410,-96,95]],"color":"#785028","accent":"#785028","rootColor":"#785028","lift":25,"ends":[-404,-404]},"warnings":["cropped hair"]}')
 })

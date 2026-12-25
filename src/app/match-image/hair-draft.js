@@ -15,6 +15,8 @@ export const SCAN_SIZE=800
 // photo-hair.py constants, unchanged: 92 mm between the outer eye corners,
 // the scalp centre 9 mm above the eye line, the outline rows and limits.
 const EYE_SPAN_MM=92,PIVOT_MM=9
+// Padded ±25° development rotations measured up to 25.08° at the eyes.
+const MAX_ROLL_SIN=Math.sin(26*Math.PI/180)
 
 // Linear-interpolated percentile, as numpy.percentile's default.
 export function percentile(values,p){
@@ -39,12 +41,19 @@ export function scanHair(mask,points,pixels){
   if(![33,263,1].every(i=>points[i]))throw Error('Use one front face.')
   const [a,b]=[px(points[33]),px(points[263])]
   const center=[(a[0]+b[0])/2,(a[1]+b[1])/2]
-  const span=Math.hypot(b[0]-a[0],b[1]-a[1])
+  // Coordinates here are y-down. A mirrored retry can reverse the two
+  // landmark indices. Keep the positive axis pointing to image right.
+  const dx=b[0]-a[0],dy=b[1]-a[1],span=Math.hypot(dx,dy)
+  if(!(span>=42))throw Error('Use a larger, upright frontal crop or measure the rows by hand.')
+  const cos=Math.abs(dx)/span,sin=(dx<0?-dy:dy)/span
   const nose=px(points[1])
-  if(span<42||Math.abs(b[1]-a[1])>.12*span||Math.abs(nose[0]-center[0])>.18*span)
+  const offset=cos*(nose[0]-center[0])+sin*(nose[1]-center[1])
+  if(Math.abs(sin)>MAX_ROLL_SIN||Math.abs(offset)>.18*span)
     throw Error('Use a larger, upright frontal crop or measure the rows by hand.')
   const scale=span/EYE_SPAN_MM
-  // Every hair pixel of the shrunk mask (nearest sample), in scalp mm.
+  // Project the source samples into the eye frame, carrying each mask
+  // sample and its RGB together. No interpolation or invented background.
+  // Keep the original integer sample convention even at zero roll.
   const xs=[],ys=[],rgb=[]
   let edge=false
   for(let v=0;v<h;v++){
@@ -52,9 +61,14 @@ export function scanHair(mask,points,pixels){
     for(let u=0;u<w;u++){
       const su=Math.min(W0-1,Math.floor((u+.5)/k))
       if(!mask.data[sv*W0+su])continue
-      const x=(u-center[0])/scale,y=(center[1]-v)/scale-PIVOT_MM
+      const du=u-center[0],dv=v-center[1]
+      const across=cos*du+sin*dv,down=cos*dv-sin*du
+      const x=across/scale,y=-down/scale-PIVOT_MM
       if(!(Math.abs(x)<240&&y<185))continue
-      if(v===0||v===h-1||u===0||u===w-1)edge=true
+      // A source edge can lie inside the levelled rectangle and vice
+      // versa. Keep known samples beyond that rectangle but flag clipping.
+      if(v===0||v===h-1||u===0||u===w-1||
+        across < -center[0]||across>w-1-center[0]||down < -center[1]||down>h-1-center[1])edge=true
       xs.push(x);ys.push(y)
       const sx=Math.min(pixels.width-1,Math.floor(su*pixels.width/W0)),sy=Math.min(pixels.height-1,Math.floor(sv*pixels.height/H0))
       const i=4*(sy*pixels.width+sx)
