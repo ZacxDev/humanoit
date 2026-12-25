@@ -42,7 +42,11 @@ for k,t in refs.items():
     photo=root/'images'/(k+'.jpg')
     digest.update(hashlib.sha256(photo.read_bytes()).digest())
 digest=digest.hexdigest()
-if final and groups!=Counter(closed=8,short=8,left=4,right=4,cavity=10,lower=10):
+# Amended 2026-12-25 before any final fit: three independent source-only readers relabelled
+# s_018/s_020/s_024 (unilateral -> short) and swapped s_029/s_038 (cavity <-> lower); none of the
+# 18 reserves read as unilateral, so the strata follow the resolved labels. Side accuracy is
+# descriptive only (5 unilateral rows cannot meet 6/8).
+if final and groups!=Counter(closed=8,short=11,left=2,right=3,cavity=10,lower=10):
     raise ValueError(groups)
 if action=='freeze':
     print(groups)
