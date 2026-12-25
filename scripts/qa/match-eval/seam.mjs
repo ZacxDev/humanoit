@@ -20,11 +20,6 @@ try{
   const page=await browser.newPage({serviceWorkers:'block'})
   page.on('pageerror',e=>console.error(e.name))
   await page.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort())
-  // Expose the production depth pass in this browser only.
-  await page.route(url+'/src/app/auto-align/mouth-masks.js*',async r=>{
-    const response=await r.fetch()
-    await r.fulfill({response,body:await response.text()+'\nexport {renderMasks}'})
-  })
   if(arm==='auto'||arm==='preview'){
     // Load only the local archived parser and crop source. No shipped assets or network download.
     const source=name=>execFileSync('git',['show','ab984c51883196fde52dc1cf4820c07d36dbb3f3:src/app/match-image/'+name+'.js'],{encoding:'utf8'})

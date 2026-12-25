@@ -7,7 +7,11 @@ import files from './pack-files.json' with {type:'json'}
 
 const unreal='https://www.unrealengine.com/eula/unrealengine'
 const epic={publisher:'Epic Games',terms:unreal,license:'Unreal Engine EULA · 5.9'}
+export const mouthParserKey='Addons/match/mouth-parser.bin'
 export const groups={
+  mouthParser:{title:'Mouth parts',publisher:'EasyPortrait authors',license:'EasyPortrait licence',
+    terms:'./licenses/EasyPortrait.txt',revision:'mouth-parser-v1-'+files[mouthParserKey].sha256,
+    use:'Optional local file for matching mouth opening. Import an authorized converted copy.'},
   character:{...epic,title:'Character editor',use:'Body, head, rig, DNA and generated tables.'},
   skin:{...epic,title:'Skin detail',use:'Nine optional 2K normal and cavity maps in Skin.'},
   ...Object.fromEntries(contentItems.map(item=>[item.id,item])),

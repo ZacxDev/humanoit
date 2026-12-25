@@ -6,7 +6,7 @@ import {generatedKeys,managedFolder} from './character-catalog.mjs'
 import {contentFiles} from './content-catalog.mjs'
 import {epicRoot,modelRoot} from './epic-paths.mjs'
 import files from './pack-files.json' with {type:'json'}
-import {expectedHash,matchesHash,entries,managed,conversions} from './package-catalog.mjs'
+import {expectedHash,matchesHash,entries,managed,conversions,mouthParserKey} from './package-catalog.mjs'
 
 export {modelRoot}
 export function validate(bytes,record){
@@ -52,6 +52,10 @@ export async function readMountedFile(key,pack,root=modelRoot,source){
   catch(error){
     const group=generatedKeys.get(key)
     if(group)return readVerified(root,join(managedFolder,group,key),files[key])
+    if(key===mouthParserKey){
+      try{return await readVerified(root,'mouth-parser.bin',files[key])}
+      catch(e){if(!source)throw e}
+    }
     const id=supplements.get(key)
     if(id){
       try{return await readModel(id,root)}
@@ -84,6 +88,7 @@ export const availableFiles=(root=epicRoot)=>discover(root,entries)
 export async function availableMountedFiles(pack=epicRoot,root=modelRoot,source){
   const present=new Set(await availableFiles(pack))
   if(source)for(const key of await discover(source,extras))present.add(key)
+  for(const key of await discover(root,[[mouthParserKey,files[mouthParserKey]]],()=> 'mouth-parser.bin'))present.add(key)
   const library=[...contentFiles.keys()].map(key=>[key,files[key]])
   for(const key of await discover(root,library,libraryPath))present.add(key)
   await Promise.all([...generatedKeys].map(async([key,id])=>{

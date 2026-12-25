@@ -447,5 +447,10 @@
     "group": "footsie2-profile",
     "bytes": 4194304,
     "sha256": "bad0657c63e2a21daf1e354b823fff04ec9017b9516874818b18d12bc778c198"
+  },
+  "Addons/match/mouth-parser.bin": {
+    "group": "mouthParser",
+    "bytes": 13360636,
+    "sha256": "cf628a4d91e5cb5e26a5745ac407bf121b9fd80fdda999930c9de924a0833fe4"
   }
 }

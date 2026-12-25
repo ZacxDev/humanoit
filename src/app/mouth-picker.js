@@ -1,19 +1,35 @@
 import {attr,button,div,h,pressed,span,tool} from './ui.js'
-import {FAMILIES,chooseMouth,currentChoice,prepareChoices} from './match-image/mouth-picker.js'
+import {FAMILIES,openingFamily,chooseMouth,currentChoice,prepareChoices} from './match-image/mouth-picker.js'
 import './mouth-picker.css'
 
 // After a photo match: a small "Mouth" chip in the viewport. Opening it
 // renders the mouth choices (match-image/mouth-picker.js) as thumbnails of
 // this character; one click applies a choice as one undoable edit.
 // load: the probe module (a test seam; auto-align/fit-iris.js).
-export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}){
+async function prepareOpening(...args){
+  const {openingChoice}=await import('./auto-align/opening-choice.js')
+  return openingChoice(...args)
+}
+export function mouthPicker(ctx,{opening=prepareOpening,load=()=>import('./auto-align/fit-iris.js')}={}){
   const label=span('mp-current')
   const open=button('',()=>expand(),'Smile','mp-chip floating')
   open.append(span('','Mouth'),label,span('mp-change','Change'))
   const status=attr(span('mp-status'),{role:'status','aria-live':'polite'})
   const close=tool('X','Close mouth choices',()=>hide(true))
   const grid=div('mp-grid')
-  const panel=attr(div('mp-panel',div('mp-head',h('strong','','Mouth'),status,close),grid),
+  const before=attr(h('img',''),{alt:'Matched'})
+  const after=attr(h('img',''),{alt:'Match opening'})
+  const cancel=button('Cancel',()=>dismiss(true),'','mp-cancel')
+  const apply=button('Apply',()=>{
+    if(pending&&owner===ctx.undo&&!ctx.loading&&chooseMouth(ctx,pending,choices)){
+      dismiss(true)
+      sync()
+    }
+  },'','mp-apply')
+  const comparison=div('mp-comparison',div('',before,span('','Matched')),div('',after,span('','Match opening')),
+    div('mp-actions',cancel,apply))
+  comparison.hidden=true
+  const panel=attr(div('mp-panel',div('mp-head',h('strong','','Mouth'),status,close),grid,comparison),
     {id:'mouth-picker-panel',role:'dialog','aria-label':'Mouth choices',tabindex:'-1'})
   attr(open,{'aria-expanded':'false','aria-controls':panel.id})
   panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();hide(true)}})
@@ -23,7 +39,12 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
   // choices: the options ready so far (each clickable as soon as it is here).
   let info=null,choices=[],preparing=null,owner=null,generation=0
   const cells=new Map()
-  let unavailable=new Set()
+  let unavailable=new Set(),pending=null
+  function dismiss(focus=false){
+    pending=null
+    comparison.hidden=true
+    if(focus)cells.get('opening')?.b.focus()
+  }
 
   function cell({id,label:name,hint}){
     const img=h('img','mp-thumb')
@@ -32,7 +53,17 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
     const b=h('button','mp-choice',div('mp-frame',img,span('mp-wait'),reason),span('mp-label',name),hint?span('mp-hint',hint):null)
     b.type='button';b.disabled=true;b.dataset.family=id
     b.onclick=()=>{
+      if(!info||owner!==ctx.undo||ctx.loading||b!==cells.get(id)?.b)return
       const c=choices.find(x=>x?.family===id)
+      if(c&&id==='opening'){
+        pending=c
+        before.src=c.before
+        after.src=c.preview
+        comparison.hidden=false
+        cancel.focus()
+        return
+      }
+      dismiss()
       if(c&&chooseMouth(ctx,c,choices))sync()
     }
     cells.set(id,{b,img,reason,name})
@@ -63,7 +94,7 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
     panel.focus()
     lift()
     if(preparing)return preparing
-    if(choices.length+unavailable.size===FAMILIES.length&&choices.every(c=>'thumbnail' in c))return sync()
+    if(!info.opening&&choices.length+unavailable.size>=FAMILIES.length&&choices.every(c=>'thumbnail' in c))return sync()
     const mine=generation
     preparing=prepare().finally(()=>{
       if(mine===generation){preparing=null;sync()}
@@ -119,6 +150,22 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
         ready:c=>{if(mine===generation)ready(c)},
         shown:c=>{if(mine===generation)shown(c)}
       })
+      stop()
+      if(info.opening){
+        status.textContent='Checking opening…'
+        await new Promise(resolve=>setTimeout(resolve,0))
+        stop()
+        const c=await opening(ctx,info,stop)
+        stop()
+        info={...info,opening:null}
+        if(c){
+          const extra=cell(openingFamily)
+          const [first,...rest]=grid.children
+          grid.replaceChildren(first,extra,...rest)
+          ready(c)
+          shown(c)
+        }
+      }
     }catch(e){if(e?.name!=='AbortError')ctx.error(e)}
     finally{probe?.dispose()}
     if(mine!==generation)return
@@ -130,12 +177,17 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
   // focus: back to the chip (closed by the user); not when a new match or
   // another project closes it.
   function hide(focus=false){
+    dismiss()
     const was=!panel.hidden
     panel.hidden=true;open.hidden=false;attr(open,{'aria-expanded':'false'});lift()
     if(focus&&was)open.focus()
   }
 
   function offer(next){
+    cells.get('opening')?.b.remove()
+    cells.delete('opening')
+    before.removeAttribute('src')
+    after.removeAttribute('src')
     info=next;choices=[];owner=ctx.undo;generation++
     preparing=null;unavailable=new Set()
     status.textContent=''
@@ -157,7 +209,7 @@ export function mouthPicker(ctx,{load=()=>import('./auto-align/fit-iris.js')}={}
     if(ctx.undo!==owner){root.hidden=true;info=null;hide();return}
     const {expression,rawExpression,values}=info.state.head
     const current=currentChoice(ctx.s,choices.length?choices:[{family:'matched',expression,raw:rawExpression,mouthWidth:values?.mouthWidth}])
-    label.textContent=FAMILIES.find(f=>f.id===current)?.label??'Edited'
+    label.textContent=[openingFamily,...FAMILIES].find(f=>f.id===current)?.label??'Edited'
     for(const [id,{b}] of cells)pressed(b,id===current)
   }
 

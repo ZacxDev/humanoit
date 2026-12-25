@@ -217,3 +217,15 @@ The local server reads the converted files in `PrivateAssets/ProjectMigration` s
 Version 3 bundles with retired presets can recover their editable body and face from their own verified version 1 rig. The original full-length FaceROM selection is unavailable. A project that also selected the expression review reel keeps that reel. Custom or unknown ranges are rejected.
 
 If the preset is missing and the project has no rig, use a rigged sibling with identical shape settings. Run `npm run projects:recover -- original.forma rigged-copy.forma /private/path/recovered.humanoit`. Both inputs stay unchanged. The command verifies the donor identity and attachment hashes, refuses to overwrite a file and writes a new private copy with the missing sources. Keep that copy private.
+
+## Optional Match opening prototype
+
+The mouth picker can use the EasyPortrait BiSeNetV2 parser when an authorized,
+locally converted copy is present. See [source, changes and terms](../public/licenses/EasyPortrait.txt).
+No parser weights are bundled or downloaded. Import a local pack containing
+`Addons/match/mouth-parser.bin` through Settings → Integrations → Packages,
+or use an existing converted `mouth-parser.bin` in the local packages directory.
+The editor checks the 13,360,636-byte file against the SHA-256 in
+`services/pack-files.json`. A raw training checkpoint cannot be used directly.
+The parser runs on a transient face crop in a local worker. Without a verified
+file or a supported pose the picker keeps the existing seven choices.

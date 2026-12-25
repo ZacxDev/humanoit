@@ -820,3 +820,30 @@ test('Matched releases the picker roll and keeps manually posed opposite-side ch
   applyMouthChoice(s,matched,[matched,c])
   assert.deepEqual(s,before)
 })
+
+test('opening edits own raises only while active, support Undo and preserve other edits',()=>{
+  const ctx=editor({head:{expression:{smile:.4},rawExpression:{mouthCornerUpR:.3},values:{mouthWidth:9}}})
+  const before=structuredClone(ctx.s)
+  const choice={family:'opening',expression:{lowerLip:.12},raw:{mouthUpperLipRaiseL:.2,mouthUpperLipRaiseR:.4},mouthWidth:9}
+  chooseMouth(ctx,choice,[choice])
+  assert.equal(currentChoice(ctx.s,[choice]),'opening')
+  assert.deepEqual(ctx.s.head.rawExpression,{mouthCornerUpR:.3,...choice.raw})
+  ctx.travel(-1)
+  assert.deepEqual(ctx.s,before)
+  ctx.travel(1)
+  ctx.s.head.rawExpression.mouthUpperLipRaiseR=.77
+  chooseMouth(ctx,{family:'closed',expression:{},raw:{}},[choice])
+  assert.deepEqual(ctx.s.head.rawExpression,{mouthCornerUpR:.3,mouthUpperLipRaiseR:.77})
+})
+
+test('opening reads and masks leave the live project and figure untouched',async()=>{
+  const {openingChoice}=await import(ROOT+'src/app/auto-align/opening-choice.js')
+  const ctx=stage(),state={head:{expression:{smile:.4},rawExpression:{},values:{mouthWidth:7}},look:{}}
+  const original=structuredClone(state)
+  const info={state,opening:{gaps:Array(7).fill(.2),width:.6,corners:{L:.1,R:.1}}}
+  await openingChoice(ctx,info,()=>{},async()=>({span:.4,centroid:0,leftFraction:.5}))
+  assert.ok(ctx.isLive())
+  assert.deepEqual(state,original)
+  assert.ok(ctx.shadows.length>=2&&ctx.shadows.every(Boolean))
+  assert.ok(ctx.widths.every(x=>x===7))
+})

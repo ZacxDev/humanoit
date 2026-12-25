@@ -1,3 +1,4 @@
+import {openingSource} from './opening-source.js'
 import {applyAlign,fitLabels} from '../auto-align/apply.js'
 import {applyAppearance} from '../appearance/apply.js'
 import {cancellable} from '../auto-align/progress.js'
@@ -246,6 +247,7 @@ export async function matchImage(ctx,file,deps=defaults){
   const locked=await deps.locked(original)
   if(ctx.s!==original)return
   const watch=cancellable(ctx,original)
+  let openingFace
   const run=await ctx.task('Reading photo…',async()=>{
     watch.start()
     let photo
@@ -416,6 +418,7 @@ export async function matchImage(ctx,file,deps=defaults){
       const cam=facePlacement?.camera
       const mouthChoices=facePlacement&&found.face?.points&&Math.abs(cam?.yaw||0)<=MOUTH_PICKER_TURN&&Math.abs(cam?.pitch||0)<=MOUTH_PICKER_TURN?
         {camera:cam,photo:mouthGeometry(found.face.points),start:mouthWidth?.start??state.head.values?.mouthWidth??0,widthTarget:mouthWidth?.target??null}:null
+      if(mouthChoices)openingFace=found.face
       return {classified,plan,steps,changed:diffPaths(base,state),mouthChoices}
     }catch(e){
       if(e.name==='AbortError')return {cancelled:true}
@@ -453,6 +456,6 @@ export async function matchImage(ctx,file,deps=defaults){
   }
   ctx.notify(summary(run),false,TOAST_MS)
   // Offered after the commit, on the state it left; nothing runs until opened.
-  if(run.mouthChoices&&ctx.dom?.mouthPicker)ctx.dom.mouthPicker.offer({...run.mouthChoices,state:structuredClone(ctx.s)})
+  if(run.mouthChoices&&ctx.dom?.mouthPicker)ctx.dom.mouthPicker.offer({...run.mouthChoices,opening:openingSource(openingFace),state:structuredClone(ctx.s)})
   return run
 }
