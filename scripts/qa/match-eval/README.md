@@ -207,3 +207,23 @@ attributing excess drift to the probe.
 | 1 | `decision-change` | A committed decision or control digest changed in the repeat or third run, even if numeric drift also occurred. |
 | 2 | `invalid` | Invalid inputs, incompatible readings or a mismatched camera. Input errors may only print to stderr. |
 | 3 | `numeric-drift` | Decisions and digests match but numeric drift exceeds the observed repeat spread. |
+
+## Frozen mouth study
+
+With a local backend Vite on loopback port 5899 and CHROME set to the browser,
+run `node scripts/qa/match-eval/seam.mjs PHOTO NEW_DIRECTORY [gpu|software]`.
+Pass `-` for stdin. Use a fresh directory outside the repository. It contains a
+copy of the source in sheet.png and face-derived measurements in seam.json.
+Keep both local. The study uses an ephemeral browser, blocks non-local page
+requests and never writes a shared eval run. No project is saved.
+
+The six columns after the source reuse one front camera and the committed
+width. L and R are anatomical. Raise is .20 on one side from the closed
+candidate. The gap array is ordered from viewer left to right in mouth spans.
+Each gap is a signed normal projection in the lip-corner frame. Corner heights
+use the roll-corrected outer-eye frame relative to the central seam. Missing
+landmarks give null. The depth pass counts all visible crown pixels, including
+upper teeth outside the incisors. Left and right occupancy are pixel counts.
+Centroid X is positive toward character left, Y upward, in mouth spans from
+the corner midpoint. An empty band has span zero and null centroid. Photo
+tooth extent needs independent annotation.
