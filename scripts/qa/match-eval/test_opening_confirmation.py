@@ -52,7 +52,7 @@ class Panel(unittest.TestCase):
             (root/'images').mkdir(parents=True)
             arm=root/'auto'
             refs={}
-            groups=['closed']*8+['short']*8+['left']*4+['right']*4+['lower']*10+['cavity']*10
+            groups=['closed']*8+['short']*11+['left']*2+['right']*3+['lower']*10+['cavity']*10
             for i,group in enumerate(groups):
                 k='fixture'+str(i)
                 (root/'images'/(k+'.jpg')).write_bytes(bytes([i]))
