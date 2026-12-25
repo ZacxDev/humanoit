@@ -5,6 +5,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {register} from 'node:module'
+import {editorTask} from '../../src/app/editor-task.js'
 import {Vector3} from 'three'
 import {installDom} from './fixtures/fake-dom.mjs'
 
@@ -15,7 +16,7 @@ const {mouthPicker}=await import('../../src/app/mouth-picker.js')
 const tick=()=>new Promise(r=>setTimeout(r,0))
 const detected={smile:.5}
 // A project and its offer: a width target, so every non-matched option fits its width.
-function setup({onContact,onWidth,onThumb,onLoad,opening}={}){
+function setup({onContact,onWidth,onThumb,onLoad,opening,estimate=async()=>null}={}){
   const calls=[],errors=[]
   const ctx={s:{head:{expression:{...detected},rawExpression:{},values:{mouthWidth:6}}},undo:[],loading:false,
     stage:{figure:{group:{position:new Vector3()}}},
@@ -26,7 +27,7 @@ function setup({onContact,onWidth,onThumb,onLoad,opening}={}){
   probe.width=async(s,target,stop)=>{calls.push(['width',target]);stop();await onWidth?.(s);return 20}
   const load=async()=>(await onLoad?.(),{
     mouthChoiceProbe:(c,state,camera)=>{calls.push(['probe',state===offer.state,camera]);return probe}})
-  const picker=mouthPicker(ctx,{load,opening})
+  const picker=mouthPicker(ctx,{load,opening,estimate})
   const viewport=doc.createElement('div');viewport.append(picker.root)
   const offer={opening:!!opening,state:structuredClone(ctx.s),camera:{yaw:1},start:4,photo:null,widthTarget:.8}
   picker.offer(offer)
@@ -315,5 +316,64 @@ test('a pending opening cannot publish into a replacement offer',async()=>{
   await entered
   t.picker.offer({state:structuredClone(t.ctx.s),start:0})
   release();await old
+  assert.equal(t.cell('opening'),null)
+})
+
+test('stopping during the seven never starts the parser',async()=>{
+  let calls=0
+  const t=setup({opening:async()=>suggestion(),estimate:async()=>{calls++},onContact:()=>t.picker.hide()})
+  await t.picker.expand()
+  assert.equal(calls,0)
+  assert.equal(t.cell('opening'),null)
+})
+
+for(const interrupt of ['hide','offer','project','task']){
+  test('inference waits for all seven terminal cells and aborts on '+interrupt,async()=>{
+    let signal,startedAt
+    const t=setup({opening:async(ctx,info,stop,estimate)=>{
+      await estimate(info.opening)
+      stop()
+      return suggestion()
+    },estimate:async(_,s)=>{
+      signal=s
+      startedAt=['matched','closed','smile','bite','open','biteLeft','biteRight'].map(id=>
+        t.cell(id).classList.contains('ready')?'ready':t.cell(id).classList.contains('unavailable')?'unavailable':'pending')
+      const pending=new Promise(resolve=>s.addEventListener('abort',()=>resolve(null)))
+      if(interrupt==='hide')t.picker.hide()
+      if(interrupt==='offer')t.picker.offer({state:structuredClone(t.ctx.s)})
+      if(interrupt==='project'){t.ctx.undo=[];t.picker.sync()}
+      if(interrupt==='task'){
+        t.ctx.dom={mouthPicker:t.picker,busy:{},root:t.picker.root}
+        t.ctx.task=editorTask(t.ctx)
+        await t.ctx.task('Reading photo…',async()=>{})
+      }
+      return pending
+    }})
+    await t.picker.expand()
+    assert.deepEqual(startedAt,['ready','ready','ready','ready','ready','unavailable','unavailable'])
+    assert.equal(signal.aborted,true)
+    assert.equal(t.cell('opening'),null)
+    assert.deepEqual(t.errors,[])
+  })
+}
+
+test('editor task cancels pending inference before running the task body',async()=>{
+  const order=[]
+  const ctx={dom:{busy:{},root:{},mouthPicker:{cancelPreparation(){order.push('cancel')}}}}
+  ctx.task=editorTask(ctx)
+  await ctx.task('Reading photo…',async()=>order.push('body'))
+  assert.deepEqual(order,['cancel','body'])
+})
+
+test('the pre-worker stop check rejects a figure moved during model loading',async()=>{
+  const t=setup({opening:async(ctx,info,stop,estimate)=>{
+    await estimate(info.opening)
+    return suggestion()
+  },estimate:async(source,signal,stop)=>{
+    t.ctx.stage.figure.group.position.x++
+    stop()
+  }})
+  await t.picker.expand()
+  assert.deepEqual(t.errors,[])
   assert.equal(t.cell('opening'),null)
 })

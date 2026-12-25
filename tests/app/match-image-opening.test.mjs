@@ -137,3 +137,18 @@ test('the shipped search always uses the preview guards, even without eval optio
   assert.equal(calls,1)
   assert.equal(result.changed,false)
 })
+
+test('picker starts at a joint positive step, retaining fine corrections when coarse trials plateau',async()=>{
+  const {searchOpening}=await import('../../src/app/match-image/opening.js')
+  const calls=[]
+  const answer=await searchOpening({...head,expression:{upperLip:.4,lowerLip:.2}},target(.2,.5),async(h,name)=>{
+    const {mouthUpperLipRaiseL:l,mouthUpperLipRaiseR:r}=h.rawExpression
+    calls.push([name,l,r])
+    const result=row(l===.48&&r===.4?.2:.1,.5)
+    result.teeth.lower.span=0
+    return result
+  })
+  assert.deepEqual(calls[1],['Trial',.6,.6])
+  assert.deepEqual(answer.pose,[.48,.4,.2,0,0])
+  assert.deepEqual(calls.at(-1),['Recheck',.48,.4])
+})

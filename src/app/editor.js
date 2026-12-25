@@ -1,3 +1,4 @@
+import {editorTask} from './editor-task.js'
 import {prepareAtlas} from '../head/tissue/atlas/index.js'
 import {directLibrary} from '../platform/library-cache.js'
 import {addGarmentPreset} from '../clothing/atelier.js'
@@ -105,15 +106,6 @@ const ctx={
     ctx.timer=setTimeout(()=>toast.classList.remove('show'),duration??(error?6800:2800))
   },
   error(e){console.error(e);ctx.notify(e?.message||String(e),true)},
-  async task(label,fn){
-    if(ctx.loading)return
-    ctx.loading=true
-    const {busy,root}=ctx.dom
-    const wasInert=root.inert
-    busy.textContent=label;busy.hidden=false;root.inert=true
-    try{return await fn()}catch(e){ctx.error(e)}
-    finally{root.inert=wasInert;ctx.loading=false;busy.hidden=true}
-  },
   draw(fit=false,follow=false,ranges=false,bodyEditing=false,blendPreview){
     const pose=ctx.previewDentalPose()
     const state=pose?{...ctx.s,head:{...ctx.s.head,expression:pose,rawExpression:{}}}:ctx.s
@@ -779,6 +771,7 @@ const ctx={
     })
   }
 }
+ctx.task=editorTask(ctx)
 ctx.footLift=footLift(ctx)
 ctx.eyes=eyePlayback(()=>ctx.stage.renderer.domElement,sample=>{
   if(!ctx.stage||ctx.loading&&sample||ctx.motion?.active||ctx.model?.head?.inspectTeeth)return

@@ -6,11 +6,15 @@ import './mouth-picker.css'
 // renders the mouth choices (match-image/mouth-picker.js) as thumbnails of
 // this character; one click applies a choice as one undoable edit.
 // load: the probe module (a test seam; auto-align/fit-iris.js).
+async function estimateOpening(source,signal,stop){
+  const {parse}=await import('./auto-align/opening-choice.js')
+  return parse(source,signal,stop)
+}
 async function prepareOpening(...args){
   const {openingChoice}=await import('./auto-align/opening-choice.js')
   return openingChoice(...args)
 }
-export function mouthPicker(ctx,{opening=prepareOpening,load=()=>import('./auto-align/fit-iris.js')}={}){
+export function mouthPicker(ctx,{opening=prepareOpening,estimate=estimateOpening,load=()=>import('./auto-align/fit-iris.js')}={}){
   const label=span('mp-current')
   const open=button('',()=>expand(),'Smile','mp-chip floating')
   open.append(span('','Mouth'),label,span('mp-change','Change'))
@@ -37,7 +41,7 @@ export function mouthPicker(ctx,{opening=prepareOpening,load=()=>import('./auto-
   const root=div('mouth-picker',open,panel)
   root.hidden=true
   // choices: the options ready so far (each clickable as soon as it is here).
-  let info=null,choices=[],preparing=null,owner=null,generation=0
+  let controller,info=null,choices=[],preparing=null,owner=null,generation=0
   const cells=new Map()
   let unavailable=new Set(),pending=null
   function dismiss(focus=false){
@@ -93,10 +97,18 @@ export function mouthPicker(ctx,{opening=prepareOpening,load=()=>import('./auto-
     attr(open,{'aria-expanded':'true'})
     panel.focus()
     lift()
+    if(preparing&&controller.signal.aborted){
+      await preparing
+      if(!panel.hidden)return expand()
+      return
+    }
     if(preparing)return preparing
     if(!info.opening&&choices.length+unavailable.size>=FAMILIES.length&&choices.every(c=>'thumbnail' in c))return sync()
     const mine=generation
-    preparing=prepare().finally(()=>{
+    controller=new AbortController()
+    const current=controller
+    preparing=prepare(current.signal).finally(()=>{
+      current.abort()
       if(mine===generation){preparing=null;sync()}
     })
     return preparing
@@ -110,13 +122,14 @@ export function mouthPicker(ctx,{opening=prepareOpening,load=()=>import('./auto-
   // figure moves (compare mode places it by the camera, and the probe camera
   // was aimed at the old place); opening again resumes. Other errors go to
   // ctx.error.
-  async function prepare(){
+  async function prepare(signal){
     if(ctx.loading)return
     const mine=generation,place=ctx.stage.figure.group.position.clone()
     for(const {b} of cells.values())b.classList.remove('stopped')
     status.textContent='Rendering…'
     let probe
     const stop=()=>{
+      signal.throwIfAborted()
       if(panel.hidden||ctx.loading||mine!==generation||ctx.undo!==owner||!ctx.stage.figure.group.position.equals(place))
         throw new DOMException('Stopped','AbortError')
     }
@@ -158,7 +171,9 @@ export function mouthPicker(ctx,{opening=prepareOpening,load=()=>import('./auto-
         status.textContent='Checking opening…'
         await new Promise(resolve=>setTimeout(resolve,0))
         stop()
-        const c=await opening(ctx,info,stop)
+        // Worker inference competes with the picker on two-core systems.
+        // Defer even the parser import until the seven are ready or unavailable.
+        const c=await opening(ctx,info,stop,source=>estimate(source,signal,stop))
         stop()
         info={...info,opening:null}
         if(c){
@@ -177,9 +192,12 @@ export function mouthPicker(ctx,{opening=prepareOpening,load=()=>import('./auto-
     for(const {b} of cells.values())if(!b.classList.contains('ready')&&!b.classList.contains('unavailable'))b.classList.add('stopped')
   }
 
+  function cancelPreparation(){controller?.abort()}
+
   // focus: back to the chip (closed by the user); not when a new match or
   // another project closes it.
   function hide(focus=false){
+    cancelPreparation()
     dismiss()
     const was=!panel.hidden
     panel.hidden=true;open.hidden=false;attr(open,{'aria-expanded':'false'});lift()
@@ -216,5 +234,5 @@ export function mouthPicker(ctx,{opening=prepareOpening,load=()=>import('./auto-
     for(const [id,{b}] of cells)pressed(b,id===current)
   }
 
-  return {root,offer,sync,expand,hide}
+  return {root,offer,sync,expand,hide,cancelPreparation}
 }
