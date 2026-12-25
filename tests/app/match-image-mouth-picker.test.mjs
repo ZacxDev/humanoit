@@ -920,3 +920,27 @@ test('depth rejection discards impossible exposures before an RGB read',async()=
   assert.equal(rejectMask(Uint8Array.of(0,3),0),true)
   assert.equal(rejectMask(Uint8Array.of(1,3),0),false)
 })
+
+test('every depth rejection also fails the full preview search at lower-pixel boundaries',async()=>{
+  const {rejectMask}=await import(ROOT+'src/app/auto-align/opening-choice.js')
+  const {searchOpening}=await import(ROOT+'src/app/match-image/opening.js')
+  const {toothBand}=await import(ROOT+'src/app/match-image/seam.js')
+  // Stack lower pixels in one column so span cannot mask an area regression.
+  const sample=(g,mask)=>{
+    const band=k=>toothBand(mask,{x:0,y:0,w:2},2,10,{x:0,y:0,dx:.5,dy:0},k)
+    return {width:.6,corners:{L:.1,R:.1},gaps:Array(7).fill(g),teeth:{all:band(0),lower:band(2)}}
+  }
+  for(const [before,after,upper,accept] of [
+    [0,0,true,true],[0,0,false,false],[0,1,true,false],[1,0,true,false],
+    [1,1,false,true],[1,2,true,false],[4,3,true,true],[4,4,true,true],[4,5,true,false]
+  ]){
+    const pixels=n=>Uint8Array.from([3,0,...Array(n).fill([2,0]).flat()])
+    const mask=pixels(after)
+    if(upper)mask[0]=1
+    const original=sample(.05,pixels(before)),trial=sample(.2,mask)
+    const target={...trial,band:{span:.2,centroid:.5,leftFraction:1}}
+    const result=await searchOpening({},target,async(_,name)=>name==='Current'?original:trial)
+    assert.equal(rejectMask(mask,before),!accept)
+    assert.equal(result.changed,accept,`lower ${before} -> ${after}, upper ${upper}`)
+  }
+})

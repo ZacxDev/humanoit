@@ -28,7 +28,7 @@ export async function workerBand(worker,source,bytes,signal){
   }
 }
 
-export async function parse(source,signal){
+export async function parse(source,signal,stop){
   signal?.throwIfAborted()
   const route=modelRoute('mouthParser')
   const companion=currentCompanion()
@@ -43,6 +43,7 @@ export async function parse(source,signal){
     const hex=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')
     if(!matchesHash(files[mouthParserKey],bytes.byteLength,hex))return null
     signal?.throwIfAborted()
+    stop?.() // The figure may have moved during model fetch or verification.
     const worker=new Worker(new URL('../match-image/opening-worker.js',import.meta.url),{type:'module'})
     return await workerBand(worker,source,bytes,signal)
   }catch(e){

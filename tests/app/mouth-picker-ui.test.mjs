@@ -5,6 +5,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {register} from 'node:module'
+import {editorTask} from '../../src/app/editor-task.js'
 import {Vector3} from 'three'
 import {installDom} from './fixtures/fake-dom.mjs'
 
@@ -341,7 +342,11 @@ for(const interrupt of ['hide','offer','project','task']){
       if(interrupt==='hide')t.picker.hide()
       if(interrupt==='offer')t.picker.offer({state:structuredClone(t.ctx.s)})
       if(interrupt==='project'){t.ctx.undo=[];t.picker.sync()}
-      if(interrupt==='task')t.picker.cancelPreparation()
+      if(interrupt==='task'){
+        t.ctx.dom={mouthPicker:t.picker,busy:{},root:t.picker.root}
+        t.ctx.task=editorTask(t.ctx)
+        await t.ctx.task('Reading photo…',async()=>{})
+      }
       return pending
     }})
     await t.picker.expand()
@@ -351,3 +356,24 @@ for(const interrupt of ['hide','offer','project','task']){
     assert.deepEqual(t.errors,[])
   })
 }
+
+test('editor task cancels pending inference before running the task body',async()=>{
+  const order=[]
+  const ctx={dom:{busy:{},root:{},mouthPicker:{cancelPreparation(){order.push('cancel')}}}}
+  ctx.task=editorTask(ctx)
+  await ctx.task('Reading photo…',async()=>order.push('body'))
+  assert.deepEqual(order,['cancel','body'])
+})
+
+test('the pre-worker stop check rejects a figure moved during model loading',async()=>{
+  const t=setup({opening:async(ctx,info,stop,estimate)=>{
+    await estimate(info.opening)
+    return suggestion()
+  },estimate:async(source,signal,stop)=>{
+    t.ctx.stage.figure.group.position.x++
+    stop()
+  }})
+  await t.picker.expand()
+  assert.deepEqual(t.errors,[])
+  assert.equal(t.cell('opening'),null)
+})

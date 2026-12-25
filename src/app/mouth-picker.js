@@ -6,9 +6,9 @@ import './mouth-picker.css'
 // renders the mouth choices (match-image/mouth-picker.js) as thumbnails of
 // this character; one click applies a choice as one undoable edit.
 // load: the probe module (a test seam; auto-align/fit-iris.js).
-async function estimateOpening(source,signal){
+async function estimateOpening(source,signal,stop){
   const {parse}=await import('./auto-align/opening-choice.js')
-  return parse(source,signal)
+  return parse(source,signal,stop)
 }
 async function prepareOpening(...args){
   const {openingChoice}=await import('./auto-align/opening-choice.js')
@@ -173,7 +173,7 @@ export function mouthPicker(ctx,{opening=prepareOpening,estimate=estimateOpening
         stop()
         // Worker inference competes with the picker on two-core systems.
         // Defer even the parser import until the seven are ready or unavailable.
-        const c=await opening(ctx,info,stop,source=>estimate(source,signal))
+        const c=await opening(ctx,info,stop,source=>estimate(source,signal,stop))
         stop()
         info={...info,opening:null}
         if(c){

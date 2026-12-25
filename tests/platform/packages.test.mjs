@@ -265,3 +265,12 @@ test('mouth conversion errors distinguish writing, bad input and missing input w
   assert.match(conversionError(error('EBADMSG')),/version/)
   assert.doesNotMatch(conversionError(error('EACCES')),/secret/)
 })
+
+test('a converted file that fails its own pin does not blame the verified input',async()=>{
+  const {validateConversion,conversionError}=await import('../../services/package-service.mjs')
+  assert.throws(()=>validateConversion(Buffer.from('synthetic'),managed.mouthParser),error=>{
+    assert.equal(error.code,'EOUTPUT')
+    assert.equal(conversionError(error),'Conversion produced an unexpected file.')
+    return true
+  })
+})

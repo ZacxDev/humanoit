@@ -16,10 +16,19 @@ export function conversionError(error){
     case 'ENOENT':return 'Missing bisenet-fp.pth. Place it in the Packages folder.'
     case 'ELOOP':return 'Refused a symbolic link. Use a regular bisenet-fp.pth file in the Packages folder.'
     case 'EBADMSG':return 'Wrong version or checksum. Check the required bisenet-fp.pth release.'
+    case 'EOUTPUT':return 'Conversion produced an unexpected file.'
     case 'EINPUT':return 'Cannot read bisenet-fp.pth. Check file permissions.'
     case 'EWRITE':case 'ENOSPC':case 'EDQUOT':case 'EROFS':case 'EPERM':case 'EACCES':
       return 'Cannot write the conversion. Check Packages folder permissions and free space.'
     default:return 'Could not convert bisenet-fp.pth.'
+  }
+}
+
+export function validateConversion(bytes,item){
+  try{return validate(bytes,files[item.key])}
+  catch(error){
+    if(!item.input||error.code!=='EBADMSG')throw error
+    throw Object.assign(Error('Conversion produced an unexpected file.',{cause:error}),{code:'EOUTPUT'})
   }
 }
 
@@ -47,7 +56,7 @@ async function install(id,root,download,progress,signal){
       signal.throwIfAborted()
       bytes=convertMouthParser(input)
     }else throw Error('Unknown converter.')
-    validate(bytes,files[item.key])
+    validateConversion(bytes,item)
     const path=join(temp,item.path)
     try{
       await writeFile(path,bytes,{flag:'wx',mode:0o600,signal})
