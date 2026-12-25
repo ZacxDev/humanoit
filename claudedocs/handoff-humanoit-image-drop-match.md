@@ -149,42 +149,65 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 - **Nothing is serving.** The 5848 editor + 5868 Companion (run from `humanoit-drop`) are down. Not verified in the browser since PR #6.
 
 ## Next steps (ranked)
-0. humanoit: **SHIPPED #55 (870de61): opt-in "Match opening" picker choice.** Follow-ups below; the automatic opening fit stays unconfirmed.
-   - Study path on `feat/match-seam` (merged): stage 1 reachability passed (e47d051). Stage 2 dev gate STOP (the closed targets were already closed). The pre-registered independent check on the 44-photo set (now SPENT) was a STOP: opening 13 wins / 0 losses / 5 ties / 1 "?" on 19 under-open faces, with an exact tail of .084 against the 14/19 needed. There were 3 losses on the full 44: false teeth on two sealed smiles and over-opening one open mouth.
-   - Shipped variant: preview guards (open only; never increase lower-crown count or span). Dev: 7 wins / 1 loss / 3 ties on 11 changes. It is in-sample only, so it ships as a user choice; Matched stays the default.
-   - Parser: EasyPortrait BiSeNetV2. The operator accepted local use with a user-supplied checkpoint (2026-12-25). Companion converts `bisenet-fp.pth` locally to the pinned `mouth-parser.bin`. Nothing is bundled or downloaded.
-   - Probe shadow fix 8ed8134: picker probes now use their own key-light shadow target, which removed an intermittent PNG-only capture drift.
-   - Audit: round 0 gave D1–D4 (all fixed) and Q1 (answered). Round 1 had no 🔴. Still-open 🟢 items: Companion conversion is synchronous; a hosted build fetches the parser from the site root.
-   - Next (forcing: none):
-     - (a) DONE in #57 (f48cc8b): depth-first pre-reject plus dropping the 5 seed trials cut full reads from 355 to 199 on the dev replay (decisions and poses unchanged). On the GPU the opening cell is −1.5 s and the seven −73 ms (median). Overlapping inference with the seven was tried and rejected: +1.08 s on the seven under the 2-core pin.
-     - (b) DONE in #57: the worker is cancellable (hide, new offer, project, editor task, moved figure), and conversion errors are specific.
-     - (c) A future automatic claim needs ~60 fresh baseline-defined under-open faces plus sealed and lower controls, with mouth-centred side labels (Codex report-seam4).
-     - (d) The lower-lip catch is still not reproduced (bite realism stays parked).
-   - Codex session `01a29ead-ad3c-7dd0-841d-885cb88fca32`; resume with `cd /home/zach/workspace/humanoit-mouth-cx; codex exec resume <id> -`. Reports: `/tmp/hd-mouth-cx/report-seam{2..7}.md`.
-   - Import bundles by verifying each file against the worktree, then `read-tree` + `switch -c` (or `merge --ff-only`) + `git push fork`.
+0. humanoit: **SHIPPED #55 (870de61): opt-in "Match opening" picker choice.** Follow-ups are listed below. The automatic opening fit is still unconfirmed.
+   - **Study path** (`feat/match-seam`, merged):
+     - Stage 1 reachability passed (e47d051).
+     - Stage 2 dev gate: STOP, because the closed targets were already closed.
+     - The pre-registered independent check on the 44-photo set (now SPENT) was also a STOP. On 19 under-open faces the opening scored 13 wins, 0 losses, 5 ties and 1 "?". The exact tail was .084; it needed 14/19. On the full 44 there were 3 losses: false teeth on two sealed smiles, and over-opening on one open mouth.
+   - **Shipped variant:** preview guards (open only; never increase the lower-crown count or span). Dev result: 7 wins, 1 loss, 3 ties on 11 changes. That is in-sample only, so it ships as a user choice and Matched stays the default.
+   - **Parser:** EasyPortrait BiSeNetV2. The operator accepted local use with a user-supplied checkpoint (2026-12-25). Companion converts `bisenet-fp.pth` locally to the pinned `mouth-parser.bin`. Nothing is bundled or downloaded.
+   - **Probe shadow fix (8ed8134):** picker probes now use their own key-light shadow target. This removed an intermittent PNG-only capture drift.
+   - **Audit:** round 0 gave D1–D4 (all fixed) and Q1 (answered). Round 1 had no 🔴. Two 🟢 items are still open: Companion conversion is synchronous, and a hosted build fetches the parser from the site root.
+   - **Next** (forcing: none):
+     - (a) DONE in #57 (f48cc8b). A depth-first pre-reject plus dropping the 5 seed trials cut full reads from 355 to 199 on the dev replay, with decisions and poses unchanged. On the GPU the opening cell is −1.5 s and the seven are −73 ms (median). Overlapping inference with the seven was tried and rejected: +1.08 s on the seven under the 2-core pin.
+     - (b) DONE in #57. The worker is cancellable (on hide, a new offer, project change, editor task or moved figure), and conversion errors are specific.
+     - (c) A future automatic claim needs about 60 fresh, baseline-defined under-open faces, plus sealed and lower controls with mouth-centred side labels (Codex report-seam4).
+     - (d) The lower-lip catch is still not reproduced; bite realism stays parked.
+   - **Codex:** session `01a29ead-ad3c-7dd0-841d-885cb88fca32`. Resume with `cd /home/zach/workspace/humanoit-mouth-cx; codex exec resume <id> -`. Reports: `/tmp/hd-mouth-cx/report-seam{2..7}.md`.
+   - **Importing bundles:** verify each file against the worktree, then `read-tree` plus `switch -c` (or `merge --ff-only`), then `git push fork`.
 1. humanoit: Codex's fresh-look roadmap (`/tmp/hd-mouth-cx/report-fresh.md`), ranked by likeness gain on the operator photo:
-   - (a) Editable hair guide-curve family with crown, fringe, side layers and low ties, offered as user choices. Very high value; 6–10 days plus grooming.
+   - (a) **Hair: SHIPPED #59 (d744849): opt-in "Gathered styles" shelf** under Hair → Hairstyle → Library, with low ponytail and low pigtails. The shelf works as follows:
+     - Handles for tie height, spacing, length, parting and fringe, with a preview.
+     - Apply is one undoable step, and the controls are restored when the project is reopened.
+     - Assets use the `gather-v1:` registry plus export terms and draft-sweep.
+     - Project load fails closed on bad gather metadata.
+     - **Plan and registrations:** `/tmp/hd-mouth-cx/plan-hair.md`, with dated amendments. Codex reports: `report-hair0..7.md`.
+     - **Stage 1 (12 dev references): registered STOP.**
+     - Structure scored 10/12 (paired 4/4), but preference scored 7 wins on 9 eligible against a bar of ≥8/12.
+     - The loose styles h_01 and h_02 collapse in profile (a ledge at ear height).
+     - The gathered styles were 8/8 structure-correct, with 5/5 unanimous wins where eligible.
+     - Votes are in `/tmp/hd-hair-review/r1–3.json`.
+     - **Operator decision (2026-12-25):** continue with ties only; loose is parked. This is a post-hoc scope change, so a product claim needs a fresh confirmation.
+     - **#59 audit:** round 0 dropped Twin twists (D1). Round 1 had no 🔴; its 🟡 items were fixed in 17b0c73. On the GPU stock shelf at 17b0c73, the first preview took 682 ms and both took 1273 ms (medians); all 7 heads passed.
+     - **Gathered confirmation: INCONCLUSIVE (2026-12-25), registered before collection.**
+     - Fresh set: `/tmp/hd-gather-conf` (49 candidates: 11 single, 16 paired, 22 controls; 783 of the 900-request budget used).
+     - GPU screen (`screen.json`, 17b0c73) eligible counts: single 5, paired 4, controls 12, against 12/12/12. Quotas could not be met; denominators were not shrunk; no fits were run and no renders were viewed.
+     - The set is still unseen by development. **Do not tune on it.**
+     - **IN FLIGHT: head-tilt (roll) tolerance for the hair draft** (operator choice, 2026-12-25).
+     - The cause: `scanHair` (`src/app/match-image/hair-draft.js:44`) refuses an eye-line tilt over about 6.9°. It refused 23/49: 20 of those 23 tilt ≥8.3°, while every eligible photo tilts ≤7.7°.
+     - Codex prompt 63, branch `feat/hair-roll` off 3ce47de. Development uses only the spent `/tmp/hd-hair-set` pools plus synthetic rotations.
+     - After the fix: re-screen the 49, top up single-tie photos with one more collection round, then run the confirmation as registered.
+     - forcing for (a): user
    - (b) Seam/opening: shipped as an opt-in picker choice (item 0).
-   - (c) Lower-contour refit at the delivered expression. The smile ≥ .4 currently zeroes lower-face landmarks, and identity is never refit after pull drops. Also: face/jaw +9.3/+7.3% share the eye-span denominator, and jaw-to-face width is actually −1.8%.
-   - (d) Optional photo-light preview. A front drop never runs `fitLight` (`appearance/solve.js` runs it only in light modes), and ΔL −9.6 is confounded by hair.
+   - (c) Lower-contour refit at the delivered expression. A smile of ≥ .4 currently zeroes the lower-face landmarks, and identity is never refit after pull drops. Also, face and jaw (+9.3% and +7.3%) share the eye-span denominator, while jaw-to-face width is actually −1.8%.
+   - (d) Optional photo-light preview. A front drop never runs `fitLight` (`appearance/solve.js` runs it only in light modes), and the ΔL of −9.6 is confounded by hair.
    - (e) Separate lip gloss from facial oil.
-   - forcing: none
+   - (f) Loose hair regrooming (parked from stage 1; needs a fix for the profile ledge and a fresh test).
+   - forcing: user
 2. humanoit: pose #15 (`feat/match-pose-arms` ba12eac, draft) misses criterion 1 by about 1°. #16 is parked. forcing: none
 3. humanoit: nose drop time and memory in a GPU browser, plus a before/after visual check. forcing: none
-4. humanoit: close superseded drafts #7 and #29 (ask the operator). forcing: user
-5. humanoit: parked, reopen only on new evidence.
+4. humanoit: close the superseded drafts #7 and #29 (ask the operator). forcing: user
+5. humanoit: parked; reopen only on new evidence. forcing: none
    - Automatic bite.
-   - Bite realism: 3 procedural correctives plus an 8-version sculpt (`feat/head-lip-catch`); the artist brief is in `/tmp/hd-mouth-cx/report-lipcatch3.md`.
+   - Bite realism: 3 procedural correctives plus an 8-version sculpt (`feat/head-lip-catch`). The artist brief is in `/tmp/hd-mouth-cx/report-lipcatch3.md`.
    - Lid-rim runaway.
    - Lid tint: `skinLidRed` is too weak.
-   forcing: none
 7. humanoit: nose accuracy beyond P3d (`feat/nose-synth`). forcing: none
-8. humanoit: skin drift ideas (target light from the studio light; beard mask). forcing: none
-9. humanoit: wrap-up cleanup.
-   - Worktrees: `humanoit-mouth-cx` (Codex's working tree; currently on `feat/match-lid-tint`), `humanoit-mouth3`, `-mouth12`, `-mouth-picker`, `-pose*`, plus the older list.
-   - Scratch: `/tmp/hd-mouth*`, `/tmp/hd-mouth-cx`, `/tmp/hd-mouth-vlm*`, `/tmp/hd-lipsculpt` (restricted derived asset), `/tmp/rx-review-*`, `/tmp/hd-panel2*` (keep while panel2 is in use).
-   - Private operator data: everything under `/tmp/hd-eval/private` (mode 700); keep it until the effort ends.
-   - forcing: none
+8. humanoit: skin drift ideas (target the light from the studio light; beard mask). forcing: none
+9. humanoit: wrap-up cleanup. forcing: none
+   - Worktrees: `humanoit-mouth-cx` (Codex's working tree), `humanoit-mouth3`, `-mouth12`, `-mouth-picker`, `-pose*`, `humanoit-doc-seam`, plus the older list.
+   - Scratch: `/tmp/hd-mouth*`, `/tmp/hd-mouth-cx`, `/tmp/hd-mouth-vlm*`, `/tmp/hd-lipsculpt` (restricted derived asset), `/tmp/rx-review-*`, `/tmp/hd-panel2*` (sealed), `/tmp/hd-hair-*`, `/tmp/hd-gather-conf*` (keep until the confirmation runs).
+   - Private operator data: everything under `/tmp/hd-eval/private` (mode 700), plus `~/opening-study.*` and `~/opening-picker.*`. Keep it until the effort ends.
 
 ## Defects (batched)
 - Upper-lip measure +1.11 vs +1.0 tolerance after PR #9 on 4 rows — accepted: committed values identical outside hair (detector reads a render with different hair).
