@@ -175,6 +175,17 @@ export function hairPanel(ctx,colors){
     area.append(notice)
     if(!ui.edit||look.hair!=='studio'||!s||s.pending){
       const forget=id=>{if(ui.draft?.recentId===id)ui.draft=null}
+      if(studio){
+        const shelf=button('Gathered styles',guard(ctx,async()=>{
+          const {gatherShelf}=await import('./gather-shelf.js')
+          if(!alive()||!shelf.isConnected)return
+          const box=gatherShelf(ctx,abort.signal)
+          shelf.replaceWith(box)
+          box.querySelector('button').click()
+        }),'Sparkles','secondary fill')
+        shelf.dataset.gathers='open'
+        area.append(shelf)
+      }
       area.append(libraryPanel(ctx,{open,generate,forget,edit:()=>{ui.edit=true;ui.page='Edit';panel()},remove,signal:abort.signal}))
       return area
     }

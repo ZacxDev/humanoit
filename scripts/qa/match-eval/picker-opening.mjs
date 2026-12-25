@@ -43,11 +43,13 @@ try{
       let info
       const offer=picker.offer
       picker.offer=x=>{info=x;offer(x)}
+      const dropped=performance.now()
       const transfer=new DataTransfer()
       transfer.items.add(new File([new Uint8Array(bytes)],'source.jpg',{type:'image/jpeg'}))
       document.querySelector('.viewport').dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true}))
       for(let i=0;i<3600&&(!info||ctx.loading);i++)await delay(100)
       check(info&&!ctx.loading,'No completed match')
+      const match=performance.now()-dropped
       await delay(500)
       async function saved(){
         if(single)return ''
@@ -62,7 +64,7 @@ try{
           view:[...camera.matrixWorld.elements,...camera.projectionMatrix.elements],
           size:[renderer.domElement.width,renderer.domElement.height]}
       }
-      const timings={},original=JSON.stringify(ctx.s.head)
+      const timings={match},original=JSON.stringify(ctx.s.head)
       const start=await saved()
       const repeat=await saved()
       async function verify(after){
