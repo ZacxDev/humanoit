@@ -149,11 +149,15 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 - **Nothing is serving.** The 5848 editor + 5868 Companion (run from `humanoit-drop`) are down. Not verified in the browser since PR #6.
 
 ## Next steps (ranked)
-0. humanoit: **IN FLIGHT: Codex frozen-seam study** (fresh-look #2). It asks whether the rig can turn the broad open grin into a closed or short-band smirk with existing opening controls, with head, smile, lift and width frozen.
-   - Codex session `01a29ead-ad3c-7dd0-841d-885cb88fca32`; resume with `cd /home/zach/workspace/humanoit-mouth-cx; codex exec resume <id> -`.
-   - Brief: `/tmp/hd-mouth-cx/prompt45.md`. Deliverables: `seam.bundle` and `report-seam.md`.
+0. humanoit: **IN FLIGHT: Codex seam study, stage 2** (fresh-look #2).
+   - Stage 1 (e47d051 on `feat/match-seam`, eval-only) PASSED reachability: lip raise, lip depression and stretch move the seam; jaw does not.
+   - The private stage-1 diagnostic changed the hypothesis from closure-only to a **bidirectional opening fit** (gap profile + tooth span + side). Details stay in `/tmp/hd-mouth-cx` (private, never in git).
+   - Independent check set collected: 44 licensed, deduplicated photos at `/tmp/hd-seam-set` (`set.json`, sheets). Do not tune on it.
+     - closed 001–008, short band 009–016, unilateral 017–024 (viewer-left 017–020), cavity 025–034, lower teeth 035–044.
+     - Unclear: 016, 018, 020, 024, 029. Skews light-skinned, with many children; 20 reserves.
+   - Codex session `01a29ead-ad3c-7dd0-841d-885cb88fca32`; resume with `cd /home/zach/workspace/humanoit-mouth-cx; codex exec resume <id> -`. Brief `/tmp/hd-mouth-cx/prompt46.md`; deliverables `seam2.bundle` and `report-seam2.md`.
    - Import bundles by verifying each file against the worktree, then `read-tree` + `switch -c` + `git push fork`.
-   - Stop if even hand selection can't make a smirk. Otherwise, plan-seam bars first: 24 independent closed or short-band smiles plus 20 open controls (needs fresh photos). Panel2 stays sealed for tuning.
+   - Bars (pre-registered): 16/24 blind wins, 6/8 correct sides, −30% tooth-span error, −25% gap error, corner error worsening ≤ .005, 0 new closures on 20 open controls, keep-current option. Panel2 stays sealed.
    - forcing: user (the operator asked for Codex's fresh look on 2026-12-25 and this is its recommended start)
 1. humanoit: Codex's fresh-look roadmap (`/tmp/hd-mouth-cx/report-fresh.md`), ranked by likeness gain on the operator photo:
    - (a) Editable hair guide-curve family with crown, fringe, side layers and low ties, offered as user choices. Very high value; 6–10 days plus grooming.
