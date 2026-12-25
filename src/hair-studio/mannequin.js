@@ -35,17 +35,17 @@ export function mannequin(mat){
 
 // Draw the edited fibers in neutral portrait coordinates. No character pixels
 // or camera settings are stored in a library entry.
-export function hairThumbnail(renderer,studio,color){
+export function hairThumbnail(renderer,studio,color,angle){
   const view=studio.view
   if(!view?.mesh)throw Error('Show the hairstyle first to create a thumbnail.')
   // A Hybrid preview retains the fitted fibers but releases the full draw
   // buffers. Borrow them only while rendering this neutral portrait.
   const temporary=view.resume()
-  try{return portrait(renderer,view,color)}
+  try{return portrait(renderer,view,color,angle)}
   finally{if(temporary)view.suspend()}
 }
 
-function portrait(renderer,view,color){
+function portrait(renderer,view,color,angle){
   const {mesh}=view
   // A warm, low-chroma surface keeps the wispy fringe legible. The green
   // segmentation pass used during generation has its own material.
@@ -85,7 +85,9 @@ function portrait(renderer,view,color){
   const r=Math.max(.223,(top-low)*.57,Math.abs(box.min.x)*1.13,Math.abs(box.max.x)*1.13)
   const y=top-r+.12*r
   const camera=new T.OrthographicCamera(-r,r,r,-r,.1,4)
-  camera.position.set(.29,y+.045,1);camera.lookAt(0,y,0)
+  if(angle===undefined)camera.position.set(.29,y+.045,1)
+  else camera.position.set(Math.sin(angle),y,Math.cos(angle))
+  camera.lookAt(0,y,0)
   const target=new T.WebGLRenderTarget(384,384,{samples:4})
   target.texture.colorSpace=T.SRGBColorSpace
   const prev=renderer.getRenderTarget()

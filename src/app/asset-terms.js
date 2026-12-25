@@ -1,4 +1,5 @@
 import {attr,div,h,icon,span} from './ui.js'
+import {localGather} from '../hair-studio/draft-registry.js'
 import {researchHair,photoDraft} from '../hair-studio/export-terms.js'
 import {preference} from './preferences.js'
 
@@ -25,6 +26,7 @@ export function assetTerms(ctx){
   }else row('Body & rig',link('Momentum Human Rig','./body/NOTICE.txt'),' · ',link('Apache 2.0','./body/LICENSE.txt'))
   if(portrait)row('SAFE-Hair',link('Internal noncommercial research only.','./licenses/SAFE-Hair.txt'),
     preference('hideResearchHair')?' Remove this style to export the character.':' Replace this style before commercial use.')
+  if(localGather(groom,studio?.assetId))row('Hair','Gathered hairstyle generated locally in Humanoit.')
   if(drafted)row('Hair','Procedural hair drafted from your photo; no SAFE-Hair data.')
   if(stocking)row('Stockings','Distribution rights for the detail maps are under review.')
   row('Credits','Check imported clothing, hair and textures separately. ',link('Licenses and credits','./licenses/index.html#exports'))

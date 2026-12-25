@@ -2,6 +2,14 @@
 
 Open **Hair → Hairstyle → Library** and choose a style. **Edit hairstyle** opens the strand controls. If the hair covers the screen while you work, hold <kbd>Alt</kbd> and drag to orbit.
 
+## Try a gathered style
+
+In the Epic editor, open **Hair → Hairstyle → Library → Gathered styles**. Choose a low ponytail or low pigtails. Turn the mannequin to check the back and sides. Adjust the tie drop, spacing for paired styles, length, part and fringe. Left and right refer to the front view. Larger drop values lower the tie.
+
+**Cancel** keeps your current hair. **Apply** replaces the hairstyle and its strand edits in one undoable step. Check the result on your character because clothing can change the drape. The project stores the generated strands and construction settings. Returning to the shelf rebuilds from those settings, so apply any brush work after choosing the shape.
+
+The shelf generates original paths locally. Export checks recognize the exact strand asset generated in this browser. On another browser or after clearing local storage, unverified custom hair retains the usual research restrictions.
+
 ## Reconstruct guide curves from reference views
 
 The [reference guide workflow](../skills/humanoit-hair/references/photo.md#reconstruct-a-reference-hairstyle) uses the source checkout and a separately built local GroomLab core. It produces an editable .hair file. Import it under **Hair → Hairstyle → Library**. The browser and Companion can use the resulting design without the native solver.

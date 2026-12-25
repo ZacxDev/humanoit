@@ -1,7 +1,7 @@
 import {preference} from '../app/preferences.js'
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {createExportNotice} from '../epic/export-terms.js'
-import {isDrafted} from './draft-registry.js'
+import {isDrafted,localGather} from './draft-registry.js'
 
 const researchNotice=[
   'Portrait hair generated with SAFE-Hair. Internal noncommercial research only.',
@@ -20,7 +20,7 @@ const confirmResearch=createExportNotice('humanoit.export.safe-hair.v1','Portrai
   <p>By selecting “I agree and download”, I agree to these terms for this and subsequent portrait hair exports in this tab.</p>`)
 
 export function researchHair(groom,asset,assetId){
-  return groom?.cut==='custom'&&!original.has(assetId)&&!photoDraft(groom,assetId)&&
+  return groom?.cut==='custom'&&!original.has(assetId)&&!localGather(groom,assetId)&&!photoDraft(groom,assetId)&&
     !!(groom.strandOnly||asset?.strandOnly||asset?.follicleIds)
 }
 
@@ -62,6 +62,7 @@ function sourceTerms(groom,asset,assetId){
   if(!groom)return
   if(groom.cut==='custom'&&original.has(assetId))
     return {confirm:()=>true,notice:original.get(assetId)+' · Humanoit Content Library\nhttps://humanoit.dev/licenses/index.html#library'}
+  if(localGather(groom,assetId))return {confirm:()=>true,notice:'Humanoit gathered hairstyle · locally generated procedural strands.'}
   if(photoDraft(groom,assetId))return {confirm:()=>true,notice:photoDraftNotice}
   if(researchHair(groom,asset,assetId))
     return {confirm:confirmResearch,notice:researchNotice}

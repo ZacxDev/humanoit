@@ -258,10 +258,10 @@ test('while another page has the library open, nothing is swept (its undo stack 
   const {LIBRARY_LOCK}=await freshLibrary()
   await new Promise(held=>locks.request(LIBRARY_LOCK,{mode:'shared'},()=>{held();return new Promise(r=>{release=r})}))
   try{
-    library(idb,{drafts:[1]})
+    library(idb,{drafts:[1],assets:[2],records:{['gather-v1:'+id(2)]:{locked:true}}})
     const {tx}=await start()
     await tx('assets','readonly',t=>t.getAllKeys())
-    assert.deepEqual(stored(idb),[id(1)])
+    assert.deepEqual(stored(idb),[id(1),id(2)])
   }finally{release();delete globalThis.indexedDB}
   // Control: once both pages have gone (a fresh lock space here), the next start sweeps the same library.
   ownLocks()
@@ -303,6 +303,20 @@ test('a page whose lock request fails opens the library unlocked and records its
     // draft-registry.js uses the one shared library module: only this test in the file may (its lock fails too).
     const registry=await import('../../src/hair-studio/draft-registry.js?unlocked')
     await registry.recordDraft(id(3))
+    await registry.recordGather(id(4))
+    assert.deepEqual(idb.store(LIB,'assets').get('gather-v1:'+id(4)),{locked:false})
     assert.deepEqual(idb.store(LIB,'assets').get('photo-draft:'+id(3)),{drafted:true,locked:false})
   }finally{delete globalThis.indexedDB}
+})
+
+test('only unreferenced, lock-proven gather bytes are collected, with provenance retained',async()=>{
+  const idb=fakeIndexedDB()
+  library(idb,{assets:[1,2,3,4,5,6],projects:{saved:{state:{attachments:{groom:{id:id(2)}}}}},
+    records:{'hair:style':{item:{id:id(3)}}}})
+  const store=idb.store(LIB,'assets')
+  for(const n of [1,2,3,4,5])store.set('gather-v1:'+id(n),{locked:n!==4})
+  store.set('gather-v1:'+id(6),true) // legacy marker, no lock evidence
+  assert.deepEqual(await sweep(idb,{elsewhere:()=>[{recovery:id(5)}]}),[id(1)])
+  assert.deepEqual(stored(idb),[2,3,4,5,6].map(id))
+  assert.deepEqual(store.get('gather-v1:'+id(1)),{locked:true})
 })
