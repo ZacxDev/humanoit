@@ -9,6 +9,7 @@ from pathlib import Path
 from statistics import mean
 
 from PIL import Image
+from opening_confirmation import check_card,confirm,errors,gap,lock_entry,opportunity,panel_vote,span,summary
 
 os.umask(0o077)
 root,action=Path(sys.argv[1]),sys.argv[2]
@@ -63,6 +64,7 @@ if action=='cards':
     cards=run/'cards'
     cards.mkdir()
     keys={}
+    locked={}
     for k in refs:
         data=load(run/k/'seam.json')
         if data['oracle']!=(arm=='oracle'):raise ValueError(k)
@@ -76,10 +78,19 @@ if action=='cards':
         name=secrets.token_hex(8)+'.png'
         sheet.save(cards/name)
         keys[name]=[k,'A' if flip else 'B']
+        if final:
+            locked[k]=lock_entry(run,k,name,keys[name][1],refs[k],data)
+    if final:
+        save(run/'opportunities.json',locked)
     save(run/'key.json',keys)
     sys.exit()
 if action!='score':raise ValueError(action)
 keys=load(run/'key.json')
+if len(keys)!=len(refs) or any(Path(name).name!=name or choice not in ('A','B')
+                              for name,(_,choice) in keys.items()):
+    raise ValueError('Invalid key')
+locked=load(run/'opportunities.json') if final else None
+rows=[]
 votes=[load(run/f'r{i}.json') for i in (1,2,3)]
 if any(set(v)!=set(keys) for v in votes) or {k for k,_ in keys.values()}!=set(refs):raise ValueError('Incomplete panels')
 wins=correct=nside=changed=opened=closed=0
@@ -93,22 +104,32 @@ for name,(k,chosen) in keys.items():
     old,new=(f[:3],f[3:]) if chosen=='B' else (f[3:],f[:3])
     t=refs[k];group=t['group']
     data=load(run/k/'seam.json')
+    if data['oracle']!=(arm=='oracle'):
+        raise ValueError('Wrong study arm')
+    if final and lock_entry(run,k,name,chosen,t,data)!=locked[k]:
+        raise ValueError('Changed locked evidence '+k)
+    identical=check_card(run,k,name,chosen)
     r=data['result']
     a,b=r['original'],r['final']
+    if not r['changed'] and (not identical or a!=b):
+        raise ValueError('Retained fit changed '+k)
+    raw=panel_vote(win,chosen,True,False)
+    vote=panel_vote(win,chosen,r['changed'],identical)
+    if identical and win in ('A','B'):
+        print('Identical-panel preference',k,win,raw)
+    rows.append(dict(group=group,direction=opportunity(t,a),
+                     before=errors(t,data['photo'],a),after=errors(t,data['photo'],b),
+                     motion=(gap(b)-gap(a),span(b)-span(a)),raw=raw,vote=vote))
     delta=mean(b['gaps'])-mean(a['gaps'])
     changed+=r['changed']
     opened+=delta>0
     closed+=delta<0
     if group in ('closed','short','left','right'):
-        wins+=win==chosen and r['changed']
+        wins+=vote=='win'
         if group in ('left','right'):
             nside+=1
             correct+=new[0]==group
-        def errors(x):
-            return [abs(x['teeth']['all']['span']-t['band']['span']),
-                    mean(abs(max(0,u)-v) for u,v in zip(x['gaps'],t['gaps'],strict=True)),
-                    mean(abs(x['corners'][side]-data['photo']['corners'][side]) for side in 'LR')]
-        pairs.append([errors(a),errors(b)])
+        pairs.append([rows[-1]['before'],rows[-1]['after']])
     if group in ('cavity','lower'):
         if '?' in [old[1],new[1]] or (group=='lower' and '?' in (old[2],new[2])):unclear.append(k)
         if (old[1]=='yes' and new[1]=='no') or (group=='lower' and old[2]=='yes' and new[2]=='no'):harm.append(k)
@@ -119,5 +140,15 @@ passed=(len(pairs)>=(24 if final else 6) and wins*3>=2*len(pairs) and (not final
         and not harm and not unclear and (final or (opened and closed)))
 print('wins',wins,len(pairs),'correct side',correct,nside,'changed',changed,'wider/narrower gap',opened,closed)
 print('span, gap, corner MAEs',a,b,'harm',harm,'unresolved',unclear)
+if final:
+    print('Legacy all-24 verdict','PASS' if passed else 'STOP')
+    print('Side criterion',correct>=6)
+    result=confirm(rows,harm,unclear)
+    passed=result['opening']=='PASS'
+else:
+    # Descriptive only. Stage 2 keeps its original decision.
+    summary('Exploratory all',rows)
+    for direction in ('opening','closing'):
+        summary('Exploratory '+direction,[r for r in rows if r['direction']==direction])
 print('PASS' if passed else 'STOP')
 if not passed:sys.exit(1)

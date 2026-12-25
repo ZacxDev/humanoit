@@ -261,3 +261,21 @@ the exact card filename to an array of seven answers. Give preference
 (A/B/tie/?), then for A and B in turn give visible tooth side (viewer
 left/right/both/none/?), open cavity or lower row (yes/no/?) and lower
 teeth (yes/no/?). The helper refuses oracle review for final rows.
+
+### Independent opening confirmation
+
+The original development decision stays in force in the dev report. The
+final auto-only scorer separately prints the original 24-face verdict,
+opening, closing and per-group summaries. The final exit status applies
+only to the primary opening claim. A nonzero status includes insufficient
+opportunities. A closing claim requires its own PASS after opening passes.
+
+Freeze the source roster and marks before fitting. At card generation the
+scorer records baseline-defined membership and evidence hashes in
+`opportunities.json`. Keep this file, the key, all measurements and source
+filenames away from reviewers. Seal the three vote files before scoring.
+An identical-panel preference is logged and treated as a tie. Changed
+evidence or inconsistent retained fits invalidate scoring.
+
+Run `python3 -B scripts/qa/match-eval/test_opening_confirmation.py` for
+synthetic-only checks of the scorer and panel workflow.
