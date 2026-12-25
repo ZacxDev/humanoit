@@ -135,8 +135,6 @@ export function mouthPicker(ctx,{opening=prepareOpening,estimate=estimateOpening
     }
     const checked=fn=>(...a)=>{stop();return fn(...a)}
     try{
-      // Only the CPU worker overlaps the original choices. Keep GPU reads serial.
-      const band=info.opening?estimate(info.opening,signal).catch(()=>null):null
       const {mouthChoiceProbe}=await load()
       stop()
       probe=mouthChoiceProbe(ctx,info.state,info.camera)
@@ -173,7 +171,9 @@ export function mouthPicker(ctx,{opening=prepareOpening,estimate=estimateOpening
         status.textContent='Checking opening…'
         await new Promise(resolve=>setTimeout(resolve,0))
         stop()
-        const c=await opening(ctx,info,stop,()=>band)
+        // Worker inference competes with the picker on two-core systems.
+        // Defer even the parser import until the seven are ready or unavailable.
+        const c=await opening(ctx,info,stop,source=>estimate(source,signal))
         stop()
         info={...info,opening:null}
         if(c){

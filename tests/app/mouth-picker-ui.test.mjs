@@ -318,21 +318,34 @@ test('a pending opening cannot publish into a replacement offer',async()=>{
   assert.equal(t.cell('opening'),null)
 })
 
+test('stopping during the seven never starts the parser',async()=>{
+  let calls=0
+  const t=setup({opening:async()=>suggestion(),estimate:async()=>{calls++},onContact:()=>t.picker.hide()})
+  await t.picker.expand()
+  assert.equal(calls,0)
+  assert.equal(t.cell('opening'),null)
+})
+
 for(const interrupt of ['hide','offer','project','task']){
-  test('opening inference overlaps the seven and aborts on '+interrupt,async()=>{
-    let signal,t
-    t=setup({opening:async()=>suggestion(),estimate:async(_,s)=>{
+  test('inference waits for all seven terminal cells and aborts on '+interrupt,async()=>{
+    let signal,startedAt
+    const t=setup({opening:async(ctx,info,stop,estimate)=>{
+      await estimate(info.opening)
+      stop()
+      return suggestion()
+    },estimate:async(_,s)=>{
       signal=s
-      return new Promise(resolve=>s.addEventListener('abort',()=>resolve(null)))
-    },onContact:()=>{
-      assert.ok(signal)
-      assert.equal(signal.aborted,false)
+      startedAt=['matched','closed','smile','bite','open','biteLeft','biteRight'].map(id=>
+        t.cell(id).classList.contains('ready')?'ready':t.cell(id).classList.contains('unavailable')?'unavailable':'pending')
+      const pending=new Promise(resolve=>s.addEventListener('abort',()=>resolve(null)))
       if(interrupt==='hide')t.picker.hide()
       if(interrupt==='offer')t.picker.offer({state:structuredClone(t.ctx.s)})
       if(interrupt==='project'){t.ctx.undo=[];t.picker.sync()}
       if(interrupt==='task')t.picker.cancelPreparation()
+      return pending
     }})
     await t.picker.expand()
+    assert.deepEqual(startedAt,['ready','ready','ready','ready','ready','unavailable','unavailable'])
     assert.equal(signal.aborted,true)
     assert.equal(t.cell('opening'),null)
     assert.deepEqual(t.errors,[])
