@@ -1,0 +1,16 @@
+# Contour study (public manifest only)
+
+Use a disposable local backend at 127.0.0.1:5899 with the usual match-eval packages and CHROME. Run from the repository root.
+
+    node scripts/qa/match-eval/contour-run.mjs OUT/ordinary control harris,chari-face,jemison-face,smithlake,bonanni,andykim
+    node scripts/qa/match-eval/contour-run.mjs OUT/a study
+    node scripts/qa/match-eval/contour-run.mjs OUT/b study
+    node scripts/qa/match-eval/contour-summary.mjs OUT/a OUT/b OUT/ordinary
+
+Create OUT first. Each leaf must be new. The two study runs are independent full fits on GPU. Control runs the normal match with no observation hooks. The loader observes existing local variables in served modules of study pages only. It copies heads and retains the actual detection and solver view until after matchImage returns. There are no extra draws or solver calls during the fit. No post-fit diagnostic state is committed; each page is discarded. Inspect controls against the pilot and between repeats. A repeatable difference specific to the observer invalidates the run. Resolve it before interpreting any verdict.
+
+For a cheap scan use mode source and give the summary just its output directory. This uses the face detector and real view builder without pose, plan eligibility, fit, appearance or render. It may include small faces the production fit never sees. Mode smoke runs a single full software path with an optional key list. Neither mode can enter the paired verdict.
+
+Quantities are percentages. Mesh and detector share an anatomical polyline (234,136,148,152,377,365,454); dense adds the 19-point detector jaw trace. Mirror handling follows image coordinates. Chin is sagitta/chord, not a radius. The forehead proxy is vertex 2949. Fixed vertices are not necessarily silhouette points. Do not interpret mesh versus photo offsets as millimetres of anatomical error. edgeMM gives the actual solver silhouette residuals in sample order, even for zero-weight points, using the first registration. They saturate at 30 mm. Outline native region and nearest anatomical region are both logged. Weight here is the actual mouth multiplier before robust loss and edge confidence; observed distinguishes supported edges, imputed edges and null landmark fallback. Fixed landmark weights are the values entering the fit. Confidence failures and outline substitutions are distinct from mouth cutoff.
+
+All staged renders share final lighting, materials, head pose and projection. firstNeutral and neutral remove expression and overrides on first and delivered identities respectively. first is before iris and smile refinement. pullLift changes only smile and the two raw corner lifts on that same head. smiled follows iris and smile. cheeks is the appearance cheek substep if reached. hidden and visible differ only in hair visibility. control and oracle each rerun fitFace from the delivered identity with the original views and weights. The control restores incoming smile before solving. Both are evaluated at delivered smile. This deliberately allows normal registration inside the solver, with no lens or crop change in the renders. Detector errors come from repeated image reads, not recycled mesh predictions. Missing values have no contribution as zero errors.
