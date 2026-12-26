@@ -6,7 +6,7 @@ const median=a=>{
   const b=a.slice().sort((x,y)=>x-y)
   return b.length?(b[b.length>>1]+b[(b.length-1)>>1])/2:null
 }
-function pixel(s,id,u,v,photo){
+export function pixel(s,id,u,v,photo){
   const {width:w,height:h,reverse}=s.pixels
   const {points:p,retry}=s
   const a=p?.[retry?263:33],b=p?.[retry?33:263],o=p?.[retry?({50:280,280:50}[id]??id):id]

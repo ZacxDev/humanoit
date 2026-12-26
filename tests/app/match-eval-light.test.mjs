@@ -1,3 +1,5 @@
+import {qualify,screen} from '../../scripts/qa/match-eval/light-source.js'
+import {combine} from '../../scripts/qa/match-eval/light-controls-join.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {group,score,verdict,support,measure} from '../../scripts/qa/match-eval/light-score.js'
@@ -94,4 +96,66 @@ test('resume rejects incompatible rows, never replaces a published row, and retr
   assert.equal(n,3)
   await assert.rejects(openWithRetry(()=>{n++;throw Error('GPU')}),/GPU/)
   assert.equal(n,4)
+})
+
+test('source-only eligibility uses unrounded supported odd medians and both parity floors',()=>{
+  const counts={50:[20,20],280:[21,20],151:[19,25],199:[20,20]}
+  const levels={50:68,280:71,151:100,199:68}
+  const read=(l={},n=20,front=true,c={})=>qualify({...counts,...c},{...levels,...l},n,front)
+  assert.deepEqual(read().sites,[50,280,199])
+  assert.equal(read().meanL,69)
+  assert.equal(read().qualified,true)
+  assert.equal(read({280:71.000001}).qualified,false)
+  assert.equal(read({280:74}).reason,'directional')
+  assert.equal(read({199:71}).reason,'high-key')
+  assert.equal(read({199:70.999999}).qualified,true)
+  assert.equal(read({},19).qualified,false)
+  assert.equal(read({},20,false).qualified,false)
+  assert.equal(read({},20,true,{280:[20,19],151:[25,25]}).qualified,false)
+})
+
+test('source sampling counts unique pixels, preserves retry sides and excludes hair',()=>{
+  const points=Array.from({length:478},()=>({x:0,y:0,confidence:1}))
+  for(const [id,x,y] of [[33,-.3,.2],[263,.3,.2],[50,-.2,0],[280,.2,0],[151,0,.3],[199,0,-.3],[10,0,.4],[152,0,-.4]])points[id]={x,y}
+  const raster=(v,n=1)=>({width:200,height:200,data:new Uint8Array(40000*n).fill(v)})
+  const photo=raster(100,4)
+  for(let y=0;y<200;y++)photo.data.fill(120,(y*200+100)*4,(y+1)*200*4)
+  const face={points,photo,matrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}
+  const found={face,segment:raster(FACE_SKIN),hair:raster(0)}
+  const a=screen(found)
+  assert.equal(a.frontFit,true)
+  assert.equal(a.nose,317)
+  assert.deepEqual(a.coverage[50],[161,156])
+  assert.ok(Math.abs(a.oddL[50]-42.3746)<.001)
+  assert.equal(a.reason,'directional')
+  for(const [i,j] of [[33,263],[50,280]])[points[i],points[j]]=[points[j],points[i]]
+  for(let y=0;y<200;y++)photo.data.subarray(y*800,(y+1)*800).reverse()
+  face.retry=photo.reverse=true
+  assert.deepEqual(screen(found),a)
+  found.hair.data.fill(1,0,200*80)
+  assert.deepEqual(screen(found).coverage[151],[0,0])
+  photo.width=photo.height=50
+  const [even,odd]=screen(found).coverage[50]
+  assert.ok(even+odd<=49)
+})
+
+test('append only A-even controls, count B support and veto drift even in exclusions',()=>{
+  const full=fixture(),base=full.slice(0,13),extra=full.slice(13)
+  for(const r of base.at(-1))r.key='teenboy'
+  extra[0][1].group='bright'
+  for(const pair of extra)for(const r of pair)r.scores.fit.light=6.5
+  const excluded=fixture()[0]
+  const joined=combine(base,[...extra,excluded])
+  assert.equal(joined.count,8)
+  assert.equal(joined.evenL,.5)
+  assert.equal(joined.evenGradient,-3)
+  assert.equal(joined.numeric,'PASS')
+  excluded[1].drift=true
+  assert.equal(combine(base,[...extra,excluded]).numeric,'STOP')
+  extra[0][1].ids=[50,280,199]
+  const short=combine(base,extra)
+  assert.equal(short.firstEven,8)
+  assert.equal(short.count,7)
+  assert.equal(short.numeric,'INCONCLUSIVE')
+  assert.equal(combine(base,extra,true).evenL,undefined)
 })
