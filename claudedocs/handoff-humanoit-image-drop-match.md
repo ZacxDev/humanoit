@@ -201,6 +201,16 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
      - Descriptive only: the existing lip estimator called all 10 agreed-matte lips glossy.
      - Advancing would need consented paired captures (gloss on and off, same person), which means contacting third parties.
    - **The roadmap in `report-fresh.md` is exhausted** as of 2026-12-26: (a), (c), (d) and (e) stopped or were inconclusive under pre-registered tests; (b) shipped opt-in; (f) is parked.
+   - **EFFORT STOPPED (operator decision, 2026-12-26).**
+     - **Closing judgement:** the operator viewed a private side-by-side of their reference photo against current main (69f880d) and judged the match not close; it reads as a different, older person. The closing condition was therefore not met, and the operator chose to stop.
+     - **Ceiling test** (coordinator, local, about 4 h, private outputs only under `/tmp/hd-eval/private/ceiling`; harness copy in `/tmp/hd-eval/tools/ceiling/`): hand-tuning with every lever reached "younger generic woman", not a likeness. Write-up: `/tmp/hd-eval/private/gap-analysis-69f880d.md` (private; never commit).
+     - **Code facts found (public, rig properties):**
+       - `head.values` sliders move the fitted surface only about 2–11 mm at ±100, and the match also caps them at ±55 (`auto-align/controls.js:29`).
+       - Stronger levers exist and the match never writes them: `head.transforms` with `bounds:false` (per-region ±35 mm, ±70°, ×0.5–1.65), `head.precision` points (exact vertex offsets ≤20 mm), `head.scale` and `dna:` neutrals (`head/library.js` `registerNeutral`).
+       - There is no built-in library of real face identities.
+       - Defaults that make a fit look older: the `nocturne` light preset, the fitted skin seed, and auto-applied eye makeup.
+       - The gather shelf has no long wispy fringe option.
+     - **Only credible route if reopened:** a whole-face identity source. Reconstruct a dense face shape from the photo and load it as a `dna:` neutral, plus a groom with long wispy bangs and photo skin projection. Multi-week, uncertain payoff; needs a written plan and a go/no-go test first.
    - (f) Loose hair regrooming (parked from stage 1; needs a fix for the profile ledge and a fresh test).
    - forcing: user
 2. humanoit: pose #15 (`feat/match-pose-arms` ba12eac, draft) misses criterion 1 by about 1°. #16 is parked. forcing: none
@@ -214,7 +224,8 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 7. humanoit: nose accuracy beyond P3d (`feat/nose-synth`). forcing: none
 8. humanoit: skin drift ideas (target the light from the studio light; beard mask). forcing: none
 9. humanoit: wrap-up cleanup. forcing: none
-   - Worktrees: `humanoit-mouth-cx` (Codex's working tree), `humanoit-mouth3`, `-mouth12`, `-mouth-picker`, `-pose*`, `humanoit-doc-seam`, plus the older list.
+   - Worktrees: DONE 2026-12-26. 21 worktrees were removed after checking each was clean and its commit was on the fork. The local `feat/match-pose-eval` tip 42c6e29 had diverged from the fork, so it was pushed to `fork/backup/match-pose-eval-local` first. Remaining: the base clone, `humanoit-doc-seam` and `/tmp/hd-skin/wt-main` (restricted; untouched). Codex's working tree `humanoit-mouth-cx` is gone, so recreate it from a fork branch before resuming that Codex session.
+   - `/tmp` scratch was left in place by choice (cheap, partly sealed, and needed if the reconstruction route is ever taken).
    - Scratch: `/tmp/hd-mouth*`, `/tmp/hd-mouth-cx`, `/tmp/hd-mouth-vlm*`, `/tmp/hd-lipsculpt` (restricted derived asset), `/tmp/rx-review-*`, `/tmp/hd-panel2*` (sealed), `/tmp/hd-hair-*`, `/tmp/hd-gather-conf*` and `/tmp/hd-gather-read*` (keep: unseen by development, reusable for a future hair confirmation), `/tmp/hd-mouth-cx/contour0-gpu.*`, `/tmp/hd-mouth-cx/light0-gpu.*`, `light-stills.*`, `light-visual-review`, `/tmp/hd-light-ctrl{,-tools}`, `/tmp/hd-light-read{1,2,3}`, `/tmp/hd-light-keyhash.txt`.
    - Private operator data: everything under `/tmp/hd-eval/private` (mode 700), plus `~/opening-study.*` and `~/opening-picker.*`. Keep it until the effort ends.
 
