@@ -25,7 +25,7 @@ export async function targets(root){
   }))
 }
 
-export function validate(a,b){
+export function validate(a,b,{scoresOnly=false}={}){
   for(const k of ['sha','renderer','key','source','before','after','ids','selected','pipeline','processing','hair'])
     assert.deepEqual(b[k],a[k],a.key+' mismatch '+k)
   assert(!b.skip&&!b.drift&&b.fitCompleted)
@@ -36,7 +36,7 @@ export function validate(a,b){
         assert(Math.abs(site(a)[k][0]-site(b)[k][0])<=.25,a.key+' L* mismatch '+arm+' '+id+' '+k)
     }
   }
-  for(const k of ['source','studio','exposure','fit'])assert(b.images[k].startsWith('data:image/png;base64,'))
+  if(!scoresOnly)for(const k of ['source','studio','exposure','fit'])assert(b.images[k].startsWith('data:image/png;base64,'))
 }
 
 // Similarity in top-down pixels. detect() already unflips coordinates but
@@ -77,8 +77,29 @@ function capture({photo,shown,out,read,test,align}){
   }
 }
 
+// Read only after every still is captured. The diagnostic can resample
+// the very same pixels with an earlier run's indices, without another draw.
+function trace({out,shown,hidden,grid,measure,view,photo}){
+  const pixels=shown.display
+  const baseline=window.firstGrid??grid
+  const read=(template,shift)=>measure({...template,sites:template.sites.map(site=>({
+    ...site,halves:site.halves.map(h=>({...h,indices:h.indices.map(i=>i+4*shift)}))
+  }))},pixels,1).sites.map(s=>[s.id,s.render[0]])
+  const anchors=face=>Object.fromEntries([33,263,50,280,151,199,1].map(i=>[i,face.points[i]]))
+  out.trace={grid,photo:anchors(photo),render:anchors(shown),retry:[photo.retry,shown.retry],
+    matrix:view.projectionMatrix.clone().multiply(view.matrixWorldInverse).toArray(),
+    locked:read(baseline,0),offsets:[-640,-1,0,1,640].map(i=>read(grid,i))}
+  // Hash the actual scoring buffers, including masks, separately from PNGs.
+  return Promise.all(Object.entries({display:pixels.data,studio:shown.pixels.data,
+    skin:shown.skin.data,hair:shown.hair.data,hiddenSkin:hidden.skin.data,
+    sourceSkin:photo.skin.data,sourceHair:photo.hair.data}).map(async([key,bytes])=>{
+    const digest=await crypto.subtle.digest('SHA-256',bytes)
+    out.trace[key]=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
+  }))
+}
+
 export function replayModule(code){
   const marker='  // Match the wizard lighting-only pass'
   assert.equal(code.split(marker).length,2)
-  return code.slice(0,code.indexOf(marker))+'  ;('+capture.toString()+')({photo,shown,out,read,test,align:'+align.toString()+'})\n}\n'
+  return code.slice(0,code.indexOf(marker))+'  ;('+capture.toString()+')({photo,shown,out,read,test,align:'+align.toString()+'})\n  await ('+trace.toString()+')({out,shown,hidden,grid,measure,view,photo})\n}\n'
 }

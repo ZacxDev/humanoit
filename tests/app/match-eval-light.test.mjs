@@ -225,3 +225,38 @@ test('only original unique majority wins count, three harms stop, inconsistency 
   delete votes[0][cards[0].id]
   assert.throws(read)
 })
+
+import {comparison,describe,saveReplay} from '../../scripts/qa/match-eval/light-rejections.mjs'
+
+test('a rejected still keeps all comparison values, blocks publication and never overwrites evidence',async t=>{
+  const {mkdtemp,rm,readFile,readdir}=await import('node:fs/promises')
+  const {tmpdir}=await import('node:os')
+  const {join}=await import('node:path')
+  const dir=await mkdtemp(join(tmpdir(),'light-replay-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const arms=['studio','studioHidden','display','displayHidden','exposure','fit']
+  const scores=Object.fromEntries(arms.map(k=>[k,{sites:[{id:199,target:[67],render:[61]}]}]))
+  const row={key:'example',ids:[199],before:{head:'a'},coverage:{199:[161,156]},scores}
+  const png='data:image/png;base64,x'
+  const card={...structuredClone(row),fitCompleted:true,images:{source:png,studio:png,exposure:png,fit:png}}
+  card.scores.display.sites[0].render[0]=61.5
+  card.scores.fit.sites[0].render[0]=60
+  await assert.rejects(saveReplay(dir,row,card),/display 199 render/)
+  assert.deepEqual(await readdir(dir),['example.rejected.json'])
+  const path=join(dir,'example.rejected.json'),raw=await readFile(path,'utf8')
+  const rejection=JSON.parse(raw)
+  assert.deepEqual(rejection.replay,card)
+  assert.deepEqual(rejection.reference,row)
+  assert.equal(rejection.sites.length,12)
+  assert.equal(rejection.sites.find(r=>r.arm==='fit'&&r.field==='render').delta,-1)
+  await assert.rejects(saveReplay(dir,row,card))
+  assert.equal(await readFile(path,'utf8'),raw)
+  card.scores=structuredClone(scores)
+  const diagnostic=await saveReplay(dir,row,card,'replay1')
+  assert.equal(diagnostic.reason,null)
+  assert.equal(describe([diagnostic,rejection]).display.spread,.5)
+  assert.equal((await readdir(dir)).includes('example.json'),false)
+  await saveReplay(dir,row,card)
+  assert.deepEqual(JSON.parse(await readFile(join(dir,'example.json'))),card)
+  assert.equal(describe([comparison(row,{})]).display.spread,null)
+})
