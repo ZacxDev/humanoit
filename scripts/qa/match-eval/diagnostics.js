@@ -97,7 +97,7 @@ function maskPNG({width,height,data}){
 // Draw the real strand shader against the ordinary occluder depth, with
 // non-hair color writes disabled. Alpha now contains effective coverage.
 // Reuse that depth with only the welded head writing white for skin.
-function render(ctx,figure,view){
+export function render(ctx,figure,view){
   const {renderer,scene}=ctx.stage,w=640,h=768
   const rt=new T.WebGLRenderTarget(w,h,{colorSpace:T.SRGBColorSpace,samples:4})
   // Three's pixel readback binds the resolved buffer of a multisampled
@@ -170,7 +170,7 @@ function render(ctx,figure,view){
 }
 
 // Exclude the scalp and neck using the same detector frame as the sites.
-function trimFace(skin,detection){
+export function trimFace(skin,detection){
   const {width,height,data}=skin
   if(oval.some(i=>!detection.points?.[i])){data.fill(0);return}
   const c=Object.assign(document.createElement('canvas'),{width,height})
