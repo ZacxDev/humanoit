@@ -192,8 +192,11 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
      - Plan with criteria frozen before measurement: `/tmp/hd-mouth-cx/plan-contour.md`. Instrument: `feat/match-contour` (9fe1d5e, eval-only, no `src/` change; pushed to fork, not a PR). Codex report: `report-contour0.md`.
      - **Stage 0: registered STOP (2026-12-25).** On 26/26 public front smiles at least 40% of the jaw outline is switched off (that half holds), but the smile hardly moves the fitted jaw shape: only 12/25 rows move more than .25 pp against a bar of 2/3, and the median is .20. Refitting at the delivered expression did not help either: 8/25 wins and a median gain of 0; on 10 rows the fit changed nothing. The pilot was identical to the control and between-run noise was 0. Output: `/tmp/hd-mouth-cx/contour0-gpu.diwBOd0F`; amendment in `plan-contour.md`.
      - **Item CLOSED.** There was no stage 1 and no public call for donor photos.
-   - (d) **ACTIVE (2026-12-25, next in rank after (c) stopped): optional photo-light preview.** Stage 0 is with Codex (prompt 66, plan `/tmp/hd-mouth-cx/plan-light.md`). A front drop never runs `fitLight` (`appearance/solve.js` runs it only in light modes), and the ΔL of −9.6 is confounded by hair.
-   - (e) Separate lip gloss from facial oil.
+   - (d) **CLOSED (2026-12-26): optional photo-light preview.** A front drop never runs `fitLight` (`appearance/solve.js` runs it only in light modes). Plan and dated amendments: `/tmp/hd-mouth-cx/plan-light.md`. Instrument: `feat/match-light` (f4a2721, eval-only, pushed to fork, not a PR). Codex reports: `report-light0..4.md`.
+     - Stage 0 (GPU, 126 rows × 2): INCONCLUSIVE on missing even-lit controls (1, needs 8). Hair and display processing do not explain the lightness gap. The light search cut the cheek-gradient error 20.6 → 1.8, but that score is effectively in-sample (fit and score gains correlate .994).
+     - Control top-up stopped after batch 1 (`/tmp/hd-light-ctrl`): 0/7 visually even studio headshots passed the cheek proxy (|ΔL*| 5–21). The proxy does not track how evenly lit a face looks.
+     - Stage 0b blinded visual check (3 readers, 44 panels, frozen bars): relit won only 11/38 (bar 20) and drew 3 majority harms (cap 2). Registered INCONCLUSIVE (5 rows lacked safety votes), but neither bar is reachable. No preview.
+   - (e) **ACTIVE (2026-12-26): separate lip gloss from facial oil.** Stage 0 is with Codex (prompt 71, plan `/tmp/hd-mouth-cx/plan-gloss.md`).
    - (f) Loose hair regrooming (parked from stage 1; needs a fix for the profile ledge and a fresh test).
    - forcing: user
 2. humanoit: pose #15 (`feat/match-pose-arms` ba12eac, draft) misses criterion 1 by about 1°. #16 is parked. forcing: none
@@ -208,7 +211,7 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 8. humanoit: skin drift ideas (target the light from the studio light; beard mask). forcing: none
 9. humanoit: wrap-up cleanup. forcing: none
    - Worktrees: `humanoit-mouth-cx` (Codex's working tree), `humanoit-mouth3`, `-mouth12`, `-mouth-picker`, `-pose*`, `humanoit-doc-seam`, plus the older list.
-   - Scratch: `/tmp/hd-mouth*`, `/tmp/hd-mouth-cx`, `/tmp/hd-mouth-vlm*`, `/tmp/hd-lipsculpt` (restricted derived asset), `/tmp/rx-review-*`, `/tmp/hd-panel2*` (sealed), `/tmp/hd-hair-*`, `/tmp/hd-gather-conf*` and `/tmp/hd-gather-read*` (keep: unseen by development, reusable for a future hair confirmation), `/tmp/hd-mouth-cx/contour0-gpu.*`.
+   - Scratch: `/tmp/hd-mouth*`, `/tmp/hd-mouth-cx`, `/tmp/hd-mouth-vlm*`, `/tmp/hd-lipsculpt` (restricted derived asset), `/tmp/rx-review-*`, `/tmp/hd-panel2*` (sealed), `/tmp/hd-hair-*`, `/tmp/hd-gather-conf*` and `/tmp/hd-gather-read*` (keep: unseen by development, reusable for a future hair confirmation), `/tmp/hd-mouth-cx/contour0-gpu.*`, `/tmp/hd-mouth-cx/light0-gpu.*`, `light-stills.*`, `light-visual-review`, `/tmp/hd-light-ctrl{,-tools}`, `/tmp/hd-light-read{1,2,3}`, `/tmp/hd-light-keyhash.txt`.
    - Private operator data: everything under `/tmp/hd-eval/private` (mode 700), plus `~/opening-study.*` and `~/opening-picker.*`. Keep it until the effort ends.
 
 ## Defects (batched)
