@@ -159,3 +159,69 @@ test('append only A-even controls, count B support and veto drift even in exclus
   assert.equal(short.numeric,'INCONCLUSIVE')
   assert.equal(combine(base,extra,true).evenL,undefined)
 })
+
+import {align,replayModule,validate} from '../../scripts/qa/match-eval/light-replay.mjs'
+import {schedule,scorePanels} from '../../scripts/qa/match-eval/light-blind.mjs'
+
+test('registration maps full eye segment including retry without reflection',()=>{
+  const pixels={width:200,height:100}
+  const source={pixels,retry:true,points:{263:{x:-.5,y:0},33:{x:.5,y:0}}}
+  const render={pixels,points:{33:{x:0,y:.25},263:{x:0,y:-.25}}}
+  assert.deepEqual(align(source,render),[0,.5,-.5,0,125,0])
+  assert.throws(()=>replayModule('no match'))
+})
+
+test('stills require matching controls, supported sites and a quarter L* replay bound',()=>{
+  const score={sites:[{id:50,render:[25],target:[30]}]}
+  const a={ids:[50],before:{mesh:'same'},scores:{display:score,fit:score,exposure:score}}
+  const png='data:image/png;base64,x'
+  const b={...structuredClone(a),fitCompleted:true,images:{source:png,studio:png,fit:png,exposure:png}}
+  b.scores.fit.sites[0].render[0]=25.25
+  validate(a,b)
+  b.scores.fit.sites[0].render[0]=25.251
+  assert.throws(()=>validate(a,b))
+  b.scores.fit.sites[0].render[0]=25
+  b.before.mesh='other'
+  assert.throws(()=>validate(a,b))
+})
+
+const panelFixture=()=>schedule(Array.from({length:38},(_,i)=>({key:String(i),group:i<8?'bright':'directional'})))
+test('balance method positions and change every position on six spaced repeats',()=>{
+  const cards=panelFixture()
+  assert.equal(cards.length,44)
+  assert.equal(new Set(cards.map(r=>r.id)).size,44)
+  assert.equal(new Set(cards.slice(38).map(c=>c.key)).size,6)
+  for(const m of ['studio','exposure','fit'])for(const i of [0,1,2]){
+    assert.ok([12,13].includes(cards.slice(0,38).filter(c=>c.order[i]===m).length))
+  }
+  for(const c of cards.slice(38)){
+    const first=cards.find(r=>r.key===c.key)
+    assert.ok(first.order.every((v,i)=>v!==c.order[i]))
+    assert.ok(cards.indexOf(c)-cards.indexOf(first)>12)
+  }
+})
+
+test('only original unique majority wins count, three harms stop, inconsistency blocks',()=>{
+  const cards=panelFixture()
+  const votes=Array.from({length:3},(_,i)=>Object.fromEntries(cards.map(c=>{
+    const flag={cast:'no',implausible:'no'}
+    return [c.id,{best:+c.key<20&&i<2?'ABC'[c.order.indexOf('fit')]:'tie',cue:'shadow',A:{...flag},B:{...flag},C:{...flag}}]
+  })))
+  const read=()=>scorePanels(cards,votes)
+  assert.equal(read().wins,20)
+  const winner=cards.find(c=>c.key==='0')
+  winner.identical=true
+  assert.equal(read().status,'STOP')
+  winner.identical=false
+  for(let i=0;i<3;i++){
+    const c=cards[i],letter='ABC'[c.order.indexOf('fit')]
+    votes[0][c.id][letter].cast='yes'
+    votes[1][c.id][letter].implausible='yes'
+    assert.equal(read().status,i<2?'PASS':'STOP')
+  }
+  for(const c of cards.slice(-3))votes[0][c.id].best='unclear'
+  assert.deepEqual(read().agreement,[3,6,6])
+  assert.equal(read().status,'INCONCLUSIVE')
+  delete votes[0][cards[0].id]
+  assert.throws(read)
+})
