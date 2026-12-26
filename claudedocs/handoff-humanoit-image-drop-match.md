@@ -179,18 +179,20 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
      - Votes are in `/tmp/hd-hair-review/r1–3.json`.
      - **Operator decision (2026-12-25):** continue with ties only; loose is parked. This is a post-hoc scope change, so a product claim needs a fresh confirmation.
      - **#59 audit:** round 0 dropped Twin twists (D1). Round 1 had no 🔴; its 🟡 items were fixed in 17b0c73. On the GPU stock shelf at 17b0c73, the first preview took 682 ms and both took 1273 ms (medians); all 7 heads passed.
-     - **Gathered confirmation: INCONCLUSIVE (2026-12-25), registered before collection.**
-     - Fresh set: `/tmp/hd-gather-conf` (49 candidates: 11 single, 16 paired, 22 controls; 783 of the 900-request budget used).
-     - GPU screen (`screen.json`, 17b0c73) eligible counts: single 5, paired 4, controls 12, against 12/12/12. Quotas could not be met; denominators were not shrunk; no fits were run and no renders were viewed.
-     - The set is still unseen by development. **Do not tune on it.**
-     - **IN FLIGHT: head-tilt (roll) tolerance for the hair draft** (operator choice, 2026-12-25).
-     - The cause: `scanHair` (`src/app/match-image/hair-draft.js:44`) refuses an eye-line tilt over about 6.9°. It refused 23/49: 20 of those 23 tilt ≥8.3°, while every eligible photo tilts ≤7.7°.
-     - Codex prompt 63, branch `feat/hair-roll` off 3ce47de. Development uses only the spent `/tmp/hd-hair-set` pools plus synthetic rotations.
-     - After the fix: re-screen the 49, top up single-tie photos with one more collection round, then run the confirmation as registered.
-     - forcing for (a): user
+     - **Head-tilt fix SHIPPED #61 (41cf81e):** the hair draft measures tilted heads in a levelled eye frame and accepts eye-line roll up to 26° (was about 6.9°; upstream `photo-hair.py` still refuses above .12). The operator accepted the output change inside the old tolerance (round-0 Q1). Round 1 had no 🔴. GPU rotation check: 24/24 eligible loose sources within ±25°, 4/4 refused at ±30°.
+       - Open note (recorded on #61): `hair.js` `measureHair`'s fringe box is not levelled for tilted faces.
+     - **Gathered confirmation: final verdict INCONCLUSIVE on support (2026-12-25), registered before collection. Nothing was selected, fitted, rendered or voted on.**
+       - Three collection rounds: `/tmp/hd-gather-conf{,2,3}` (96 candidates, 2,146 requests). Blinded readers labelled 85 (A/B agreed on 74; C broke 11 ties).
+       - Eligible distinct subjects at 6233d8f: single 10 (bar 12), paired 12, controls 16. Sources for single-tie photos are exhausted.
+       - The tilt fix raised eligibility on the first 49 from 21 to 36.
+       - The shelf stays opt-in with no likeness claim. The sets are still unseen by development: **do not tune on them.**
+     - **Hair item CLOSED** (operator choice 2026-12-25: move to the lower-face refit, item (c)).
    - (b) Seam/opening: shipped as an opt-in picker choice (item 0).
-   - (c) Lower-contour refit at the delivered expression. A smile of ≥ .4 currently zeroes the lower-face landmarks, and identity is never refit after pull drops. Also, face and jaw (+9.3% and +7.3%) share the eye-span denominator, while jaw-to-face width is actually −1.8%.
-   - (d) Optional photo-light preview. A front drop never runs `fitLight` (`appearance/solve.js` runs it only in light modes), and the ΔL of −9.6 is confounded by hair.
+   - (c) **CLOSED (stage-0 STOP): lower-contour refit at the delivered expression** (operator choice 2026-12-25). A smile of ≥ .4 currently zeroes the lower-face landmarks, and identity is never refit after pull drops. Also, face and jaw (+9.3% and +7.3%) share the eye-span denominator, while jaw-to-face width is actually −1.8%.
+     - Plan with criteria frozen before measurement: `/tmp/hd-mouth-cx/plan-contour.md`. Instrument: `feat/match-contour` (9fe1d5e, eval-only, no `src/` change; pushed to fork, not a PR). Codex report: `report-contour0.md`.
+     - **Stage 0: registered STOP (2026-12-25).** On 26/26 public front smiles at least 40% of the jaw outline is switched off (that half holds), but the smile hardly moves the fitted jaw shape: only 12/25 rows move more than .25 pp against a bar of 2/3, and the median is .20. Refitting at the delivered expression did not help either: 8/25 wins and a median gain of 0; on 10 rows the fit changed nothing. The pilot was identical to the control and between-run noise was 0. Output: `/tmp/hd-mouth-cx/contour0-gpu.diwBOd0F`; amendment in `plan-contour.md`.
+     - **Item CLOSED.** There was no stage 1 and no public call for donor photos.
+   - (d) **ACTIVE (2026-12-25, next in rank after (c) stopped): optional photo-light preview.** Stage 0 is with Codex (prompt 66, plan `/tmp/hd-mouth-cx/plan-light.md`). A front drop never runs `fitLight` (`appearance/solve.js` runs it only in light modes), and the ΔL of −9.6 is confounded by hair.
    - (e) Separate lip gloss from facial oil.
    - (f) Loose hair regrooming (parked from stage 1; needs a fix for the profile ledge and a fresh test).
    - forcing: user
@@ -206,7 +208,7 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
 8. humanoit: skin drift ideas (target the light from the studio light; beard mask). forcing: none
 9. humanoit: wrap-up cleanup. forcing: none
    - Worktrees: `humanoit-mouth-cx` (Codex's working tree), `humanoit-mouth3`, `-mouth12`, `-mouth-picker`, `-pose*`, `humanoit-doc-seam`, plus the older list.
-   - Scratch: `/tmp/hd-mouth*`, `/tmp/hd-mouth-cx`, `/tmp/hd-mouth-vlm*`, `/tmp/hd-lipsculpt` (restricted derived asset), `/tmp/rx-review-*`, `/tmp/hd-panel2*` (sealed), `/tmp/hd-hair-*`, `/tmp/hd-gather-conf*` (keep until the confirmation runs).
+   - Scratch: `/tmp/hd-mouth*`, `/tmp/hd-mouth-cx`, `/tmp/hd-mouth-vlm*`, `/tmp/hd-lipsculpt` (restricted derived asset), `/tmp/rx-review-*`, `/tmp/hd-panel2*` (sealed), `/tmp/hd-hair-*`, `/tmp/hd-gather-conf*` and `/tmp/hd-gather-read*` (keep: unseen by development, reusable for a future hair confirmation), `/tmp/hd-mouth-cx/contour0-gpu.*`.
    - Private operator data: everything under `/tmp/hd-eval/private` (mode 700), plus `~/opening-study.*` and `~/opening-picker.*`. Keep it until the effort ends.
 
 ## Defects (batched)
