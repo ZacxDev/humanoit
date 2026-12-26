@@ -170,5 +170,5 @@ test('CI runs every match-eval test file (package.json test:public)', ()=>{
   const listed=scripts['test:public'].split(/\s+/).filter(w=>/^tests\/app\/match-eval.*\.test\.mjs$/.test(w)).sort()
   const files=readdirSync(new URL('./',import.meta.url)).filter(f=>/^match-eval.*\.test\.mjs$/.test(f)).map(f=>'tests/app/'+f).sort()
   assert.deepEqual(listed,files)
-  assert.deepEqual(files,['tests/app/match-eval-exp0.test.mjs','tests/app/match-eval-gate.test.mjs','tests/app/match-eval-pose.test.mjs','tests/app/match-eval-renderer.test.mjs','tests/app/match-eval.test.mjs'])
+  assert.deepEqual(files,['tests/app/match-eval-exp0.test.mjs','tests/app/match-eval-gate.test.mjs','tests/app/match-eval-gloss.test.mjs','tests/app/match-eval-pose.test.mjs','tests/app/match-eval-renderer.test.mjs','tests/app/match-eval.test.mjs'])
 })
