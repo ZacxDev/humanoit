@@ -196,7 +196,11 @@ Drag-and-drop a photo onto the humanoit editor viewport and have the character m
      - Stage 0 (GPU, 126 rows × 2): INCONCLUSIVE on missing even-lit controls (1, needs 8). Hair and display processing do not explain the lightness gap. The light search cut the cheek-gradient error 20.6 → 1.8, but that score is effectively in-sample (fit and score gains correlate .994).
      - Control top-up stopped after batch 1 (`/tmp/hd-light-ctrl`): 0/7 visually even studio headshots passed the cheek proxy (|ΔL*| 5–21). The proxy does not track how evenly lit a face looks.
      - Stage 0b blinded visual check (3 readers, 44 panels, frozen bars): relit won only 11/38 (bar 20) and drew 3 majority harms (cap 2). Registered INCONCLUSIVE (5 rows lacked safety votes), but neither bar is reachable. No preview.
-   - (e) **ACTIVE (2026-12-26): separate lip gloss from facial oil.** Stage 0 is with Codex (prompt 71, plan `/tmp/hd-mouth-cx/plan-gloss.md`).
+   - (e) **CLOSED (2026-12-26): separate lip gloss from facial oil.** Plan and amendment: `/tmp/hd-mouth-cx/plan-gloss.md`. Instrument: `feat/match-gloss` (604eb1e, eval-only, pushed to fork, not a PR).
+     - Stage 0a found 31 usable public mouths. Three blind readers agreed on only 2 glossy and 10 matte lips, against a bar of ≥6 per class, so the result is INCONCLUSIVE on support and nothing was rendered.
+     - Descriptive only: the existing lip estimator called all 10 agreed-matte lips glossy.
+     - Advancing would need consented paired captures (gloss on and off, same person), which means contacting third parties.
+   - **The roadmap in `report-fresh.md` is exhausted** as of 2026-12-26: (a), (c), (d) and (e) stopped or were inconclusive under pre-registered tests; (b) shipped opt-in; (f) is parked.
    - (f) Loose hair regrooming (parked from stage 1; needs a fix for the profile ledge and a fresh test).
    - forcing: user
 2. humanoit: pose #15 (`feat/match-pose-arms` ba12eac, draft) misses criterion 1 by about 1°. #16 is parked. forcing: none
